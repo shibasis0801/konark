@@ -85,6 +85,7 @@ async function start(){
  if(S.photo8k)S.ultra=true;
  const eight=()=>S.game?S.quality==='8k':S.photo8k&&S.ultra;
  let temporalAA=false;
+ let eightSeed=0;
  const size=(resample=false)=>{
    if(S.quality!=='fluid')S.fluid60=false;
    if(refining){interrupted=true;return}
@@ -94,6 +95,10 @@ async function start(){
    if(eight()){
      temporalAA=true;
      if(!resample)eightRate.rest();
+     // Open each shape of window near the same count of fresh samples. A
+     // 16:9 output has a third more pixels to fill than the ultrawide one.
+     const whole=output8k(innerWidth,innerHeight),pixels=whole.x*whole.y;
+     if(S.game&&pixels!==eightSeed){eightSeed=pixels;eightRate.set(Math.min(.86,Math.sqrt(18800000/pixels)))}
      const {x,y,w,h}=output8k(innerWidth,innerHeight,S.game?eightRate.ratio:1,S.game?.3:.4);
      inputSize.set(w,h);
      if(canvas.width!==x||canvas.height!==y||renderer.getPixelRatio()!==1)renderer.setDrawingBufferSize(x,y,1);

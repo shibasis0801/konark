@@ -1,5 +1,7 @@
 # Konark • The first sign of home
 
+> **In this repository.** The web game lives in [`web/`](web/) and is played at [konark.shibasis.dev](https://konark.shibasis.dev/). Its own [notes](web/README.md) and [roadmap](web/ROADMAP.md) are the current ones. The stills are in [`8K/`](8K/). The offline `Konark.html` and the `Konark-source.zip` archive described below are build outputs and are not kept in version control: `node build.mjs` and `node offline.mjs` in `web/` write them again.
+
 Open [Konark.html](Konark.html) in a desktop browser with WebGL 2 and hardware acceleration. Graphics, local reference photographs, plates and sound work offline. The first load decodes about 97 MiB of embedded code and assets. The external source links require a connection.
 
 ## Walk or sail

@@ -4,17 +4,32 @@
 
 [Play the game](https://konark.shibasis.dev/) · [Check the measured results](https://konark.shibasis.dev/benchmark/) · [Enter the hall](https://konark.shibasis.dev/#hall)
 
+## Status at a glance
+
+Updated 14 Dec 2026, after the improvement pass that followed the first build. The measurements below are from the live site as it stands after that pass.
+
+| Part of this plan | State | In the build now | Still open |
+|---|---|---|---|
+| 1. Slow frames | Partly done | The frame governor judges a late frame by the display’s own refresh, counts a failed rise once and recovers. A display-refresh mode runs above 60 fps. Near shadows and the water’s mirror are redrawn on alternate frames. The ultrawide 8K picture holds 59.9 fps with a 95th-percentile interval of 18.8 ms. | Courtyard sectors and culling. KTX2 streaming. The recorded 20-minute route on the visible Dell. A fixed simulation clock with interpolation. The WebGPU prototype. The water’s mirror still draws about five million triangles on every fourth frame, and that frame decides how many fresh samples a 16∶9 picture can keep. |
+| 2. Measured reference corridor | Not started | The carved panels are brought to one reflectance, which removes the exposure steps between source photographs. Nothing is measured. | Surveys, capture, measured meshes and the error report. This is what stands between the temple at arm’s length and a photograph. |
+| 3. The scene in motion | Partly done | Sea mist and haze from the same sun, sunbeams through the shadow map, lens bloom, thin sails and leaves, swaying palms, clear shallows, swash and wet sand. Villagers walk, carry and gesture on a skeleton driven by motion capture. Gusts ruffle the water and heel the ship. | Measured materials for the sail, hull and rope. Cloth simulation. A path-traced reference and baked room light. Motion vectors for sails, skin and foliage. Recorded performances, foot placement, hand contacts, fingers and voices. |
+| 4. A reason to come home | Mostly done | Gusts to read on the water. A fisher adrift to take in tow, and a family that meets you when you bring him home. A hard arrival spills cargo and leaves a way to recover it. Landings are graded by speed. Checkpoints, key remapping, controller play and rumble. The automated helm brings all seven ships home with their cargo at four frame rates, including after a spill. | A choice between helping, cargo and the tide. The crew throwing a line at the jetty. The trader, the procession and a finale that changes with who returned. Subtitles, motion comfort, spatial sound and dialogue. The ten-player test. |
+
+The scene is not photoreal yet. The sea, the sky, the air and the shoreline now hold up at a distance and in motion. The people, the foliage and the carved stone do not hold up at arm’s length, and sections 2 and 3 say what that takes.
+
 ## What the current build can do
 
-The published build was tested on an M4 Pro with Chrome 156 and Metal. The Dell U4025QW was set to 120 Hz. The open Chrome tab had a 3,304 × 1,418 viewport at 2× and a verified 7,680 × 3,296 WebGL buffer. Frame rates below count game updates in separate headless browser runs. They exclude physical panel presentation.
+The published build was tested on an M4 Pro with Chrome 159 and Metal. The Dell U4025QW was set to 120 Hz. The open Chrome tab had a 3,304 × 1,418 viewport at 2× and a verified 7,680 × 3,296 WebGL buffer. Frame rates below count game updates in separate headless browser runs. They exclude physical panel presentation.
 
 | Sailing test | Output pixels | Average fps | Mean frame interval | 95th percentile |
 |---|---:|---:|---:|---:|
-| Default 8K, Dell window dimensions | 7,680 × 3,296 | 55.5 | 18.00 ms | 25.9 ms |
-| Default 8K, 16∶9 offshore | 7,680 × 4,320 | 51.4 | 19.46 ms | 26.8 ms |
-| Fixed 8K, 16∶9 near the jetty | 7,680 × 4,320 | 23.7 | 42.13 ms | 51.9 ms |
+| Default 8K, Dell window dimensions | 7,680 × 3,296 | 59.9 | 16.68 ms | 18.8 ms |
+| Default 8K, 16∶9 offshore | 7,680 × 4,320 | 59.7 | 16.76 ms | 22.2 ms |
+| Fixed 8K, 16∶9 near the jetty | 7,680 × 4,320 | 26.7 | 37.39 ms | 42.6 ms |
 
-The live routes differ. Compare the five matched cameras in the benchmark to isolate preset cost. Across those views, temporal 8K reduced render time by 40–53% at the initial sample grid. It reuses earlier detail while drawing fresh samples at 40–100% of each output dimension. Fixed 8K draws every pixel anew. At the jetty, reaching 60 fps at fixed 8K would require about 2.53× the measured throughput.
+The live routes differ. Compare the five matched cameras in the benchmark to isolate preset cost. Across those views, temporal 8K reduced render time by 40–53% at the initial sample grid. It reuses earlier detail while drawing fresh samples at 30–66% of each output dimension in play. Fixed 8K draws every pixel anew. At the jetty, reaching 60 fps at fixed 8K would require about 2.24× the measured throughput. The five matched cameras were measured on the first build and have not been repeated since.
+
+The first build measured 55.5, 51.4 and 23.7 fps in the same three tests, with 95th-percentile intervals of 25.9, 26.8 and 51.9 ms.
 
 ## 1. Get the slow frames under control
 
@@ -60,7 +75,7 @@ Implement helm feel and readable water cues first, then docking, persistent cons
 |---|---|---|
 | Rendering engineer | Replay harness, visible Dell traces and a courtyard culling experiment | Can we save at least 5.6 ms from the 19.61 ms courtyard sample while keeping the 8K picture stable? |
 | Heritage specialist and environment artist | Survey inventory, a measured floor patch, wheel and door with held-out photos | What is accurately recoverable and where do we need a designed reconstruction? |
-| Gameplay engineer and designer | Wind-driven approach, rescue choice, recoverable docking and a shore consequence | Can a first-time player learn the sea cues and influence the ending? |
+| Gameplay engineer and designer | The wind cues, the rescue, the recoverable docking and the family ashore are in the build. Next: a real choice between helping, cargo and the tide, and a finale that changes with it | Can a first-time player learn the sea cues and influence the ending? |
 | Character, animation and audio team | One complete crew-to-shore handoff in motion with local voices | Do feet, hands, cloth and sound all agree with the player’s actions? |
 
 The first release review should use an uninterrupted playthrough, the same camera tests, an error report for the surveyed surfaces and a trace showing sustained performance. Expand route by route after that review.
