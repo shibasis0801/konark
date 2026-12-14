@@ -113,6 +113,19 @@ export const crowd={
   transformed.xz=mat2(cos(rigTurn),-sin(rigTurn),sin(rigTurn),cos(rigTurn))*transformed.xz;`
 };
 
+// How a loop is named to the shader: its first pose, its length, its rate.
+export const loop=name=>new T.Vector3(clips[name].first,clips[name].count,clips[name].rate);
+// A crowd that can be drawn out of its standing loops into one movement and
+// back: a wave, or the walk up to where they will stand. `drawn` runs 0 to 1.
+export const led={
+ ...crowd,
+ declare:crowd.declare+'uniform float drawn;uniform vec3 rigLead;\n',
+ blend:`if(drawn>.001){
+   float rigOther=rigLead.x+mod(floor(chronos*rigLead.z+rigPhi*97.),rigLead.y);
+   rigNow=rigNow*(1.-drawn)+rigPose(rigOther)*drawn;
+ }`
+};
+
 // Bone weights for clothing, from where each vertex sits in the rest pose.
 const torso=y=>{
  const pelvis=1-smooth(.93,1.07,y),chest=smooth(1.1,1.27,y);

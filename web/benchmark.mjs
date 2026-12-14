@@ -76,6 +76,16 @@ try{
      // A free standing view: at_x_z_heading_tilt (degrees; heading 0 faces north, inland).
      game.g.gaze=undefined;
      if(view.startsWith('at_')){const [x,z,h=0,t=0]=view.slice(3).split('_').map(Number);Object.assign(game.g,{x,z,yaw:h*Math.PI/180,gaze:t*Math.PI/180,phase:'foot',run:32})}
+     // The fisher's homecoming, so many seconds after the ship ties up:
+     // home_seconds_x_z_heading_tilt.
+     p.ahead=0;
+     if(view.startsWith('home_')){
+       const [seconds,x=12.3,z=96,h=0,t=0]=view.slice(5).split('_').map(Number);
+       Object.assign(game.g,{x:20,z:140,phase:'sail',run:30,rescued:false});game.g.skiff.state='tow';
+       p.prime();p.update(1016);
+       Object.assign(game.g,{x,z,yaw:h*Math.PI/180,gaze:t*Math.PI/180,phase:'foot',run:40,rescued:true});game.g.skiff.state='home';
+       p.ahead=Math.round(seconds*20)
+     }
      if(view==='setdown')Object.assign(game.g,{x:9.5,z:71.5,yaw:-.2,phase:'foot',run:54.4,found:[true,true,true]});
      // Close views of the villagers: stand a few steps south of the nearest one.
      const cast={people:['company',14,72,2.5],crowd:['company',16,70,5.5],walker:['walker',11,74,3.1],east:['walker',31,73,4.2],west:['walker',-12,75,4.2],porter:['walker-carrying',12,60,3.2],vendor:['company',17.5,66.4,2.2]}[view.replace(/\d+$/,'')];
@@ -112,9 +122,10 @@ try{
        row.tris+=tris;row.pass[pass]=(row.pass[pass]||0)+tris;
        return res
      };
+     for(let k=1;k<=p.ahead;k++)p.update(1000+k*50);
      p.wait();const a=performance.now();
      for(let j=0;j<frames;j++){
-       r.info.reset();p.update(1000+(j+1)*(1000/60));
+       r.info.reset();p.update(1000+p.ahead*50+(j+1)*(1000/60));
      }
      const b=performance.now();
      p.wait();const d=performance.now();

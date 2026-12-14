@@ -119,7 +119,7 @@ export function gameplay(S,api){
        clear();shade();rumble(.5,.3,220);
        notice(['Made fast','A steady landing','A clean landing · the crew cheer'][g.landing],touch.matches?'Walk with the stick. Drag to look around.':(padUsed?'Left stick to walk · Right stick to look · RT to run':K('up')+K('left')+K('down')+K('right')+' to walk · Mouse to look · '+K('run')+' to run'),4.7);
        queue.push({at:g.run+5.2,top:g.rescued?'The fisher is home':g.cargo?'Your cargo is bound for the market':'Back on shore',
-         line:g.rescued?'His family is waiting where the jetty meets the sand.':g.cargo?'The porters will carry it up from the ship.':'',time:4.6});
+         line:g.rescued?'His family have seen him. They are waving from the head of the jetty.':g.cargo?'The porters will carry it up from the ship.':'',time:4.6});
        save();break;
      case 'take':notice('“Welcome home from '+from(g.ship)+'.”','The lamp keeper hands you the flame. Take it up the steps.',4.35);save();break;
      case 'guide':notice(g.phase==='foot'?'Find the keeper at the gate':'Climb the central stair','Follow the gold diamond',2.25);break;

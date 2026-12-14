@@ -3,7 +3,7 @@ import {spill,lamps} from './firelight.js';
 import bytes from './cast.bin';
 import edgePairs from './selvage.json';
 import {Batch,grid,PI,TAU,dice,col,sin,cos,mix,v,clamp,smooth} from './geometry.js';
-import {bind,pose,shadow,crowd,idle} from './rig.js';
+import {bind,pose,shadow,crowd,idle,led} from './rig.js';
 
 // Three poses share one topology, including the garment seams. All distances
 // here are in metres. The portrait atlas and the dyed linen use separate UVs.
@@ -316,15 +316,21 @@ const seeded=(template,list)=>{
  shape.setAttribute('rigSeed',new T.InstancedBufferAttribute(Float32Array.from(list,([x,,z,,,seed])=>seed??Math.abs(x*5.31+z*.93)),1));
  return shape
 };
-export function company(parent,m,time,actors,call=null,id=0){
+// `lead` names one movement the whole group can be drawn into, and how far:
+// {clip:{value:loop(name)},drawn:{value:0..1}}.
+export function company(parent,m,time,actors,call=null,id=0,lead=null){
  const candidate=new T.Object3D(),poses=new T.Group();
  const set=call?[0xe3c693,0xa94d27,0xd8a441]:[0xe5a553,0xf1d8ae,0x9d3725,0xd7cd98,0x658a78];
  parent.add(poses);
  const mat=actorMaterial(m);
- const live=s=>{s.uniforms.chronos=time;s.uniforms.signal=call||{value:50};s.uniforms.rigIdle=idle};
- mat.onBeforeCompile=s=>{portrait(s,m);live(s);pose(s,crowd)};
- mat.customProgramCacheKey=()=>'company';
- const depth=shadow('company',crowd,null,live);
+ const live=s=>{
+   s.uniforms.chronos=time;s.uniforms.signal=call||{value:50};s.uniforms.rigIdle=idle;
+   if(lead){s.uniforms.drawn=lead.drawn;s.uniforms.rigLead=lead.clip}
+ };
+ const moves=lead?led:crowd,name=lead?'company-led':'company';
+ mat.onBeforeCompile=s=>{portrait(s,m);live(s);pose(s,moves)};
+ mat.customProgramCacheKey=()=>name;
+ const depth=shadow(name,moves,null,live);
  for(let i=0;i<set.length;i++){
    const list=actors.filter((a,j)=>(j+id)%set.length===i);
    if(!list.length)continue;
