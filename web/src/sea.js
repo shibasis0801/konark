@@ -9,6 +9,7 @@ export const sun=v(.88,.51,.445).normalize();
 // xy: how far the gust patches drift downwind each second, z: seconds, w: strength.
 export const gustWind={value:new T.Vector4(0,0,0,0)};
 import {lightLevel} from './firelight.js';
+import {slim} from './stage.js';
 export {lightLevel};
 const moon='normalize(vec3(-.681,.154,.82))';
 export const shore=x=>92+4.1*sin(.031*x)+2.1*cos(.073*x)+1.26*sin(.14*x);
@@ -113,7 +114,7 @@ export function atmosphere(scene,m,renderer,clock){
      irradiance*=mix(vec3(1.),mix(vec3(.76,.94,1.19),vec3(1.28,1.02,.74),.5+.5*skyFillSide)*(1.+.4*skyFillSide),low);
    #endif`);
  const hemi=new T.HemisphereLight(0xcce4ff,0xe8ccb0,1.135);scene.add(hemi);
- const phone=matchMedia('(max-width: 700px)').matches;
+ const phone=slim;
  const generator=phone?null:new T.PMREMGenerator(renderer);
  let surround=null;
  if(!phone){

@@ -1,4 +1,5 @@
 import {ports} from './fleet.js';
+import {owner,fullscreen} from './stage.js';
 const shapes={
    camera:'<path d="M3.5 6.8H7l1.7-2.6h6.6L17 6.8h3.5a1.5 1.5 0 0 1 1.5 1.5V18a1.5 1.5 0 0 1-1.5 1.5h-17A1.5 1.5 0 0 1 2 18V8.3a1.5 1.5 0 0 1 1.5-1.5Z"/><circle cx="12" cy="13" r="3.85"/>',
    sound:'<path d="M3 9h4l5-5v16l-5-5H3zM16 8q4 4 0 8m3-11q7 7 0 14"/>',
@@ -57,10 +58,10 @@ export function install(S,{change,scrub,canvas,paint,size,save}){
  by('tip').innerHTML=icon('tip')+'Drag to orbit &nbsp;·&nbsp; Scroll to zoom';
  by('fleet').innerHTML=icon('fleet')+'<span>Fleet · 7</span>'+icon('more');
  label('sound','mute','Turn on sea sounds');
- function full(){label('full',document.fullscreenElement?'small':'full',document.fullscreenElement?'Exit fullscreen':'Enter fullscreen')}
- full();if(!document.fullscreenEnabled)by('full').hidden=true;
- document.addEventListener('fullscreenchange',full);
- by('full').onclick=async()=>{try{document.fullscreenElement?await document.exitFullscreen():await document.documentElement.requestFullscreen()}catch{by('full').hidden=true}};
+ function full(){label('full',owner.fullscreenElement?'small':'full',owner.fullscreenElement?'Exit fullscreen':'Enter fullscreen')}
+ full();if(!owner.fullscreenEnabled)by('full').hidden=true;
+ owner.addEventListener('fullscreenchange',full);
+ by('full').onclick=()=>fullscreen();
  const sound=()=>{
    try{audio??=soundscape();audible=!audible;audio(audible);label('sound',audible?'sound':'mute',audible?'Turn off sea sounds':'Turn on sea sounds');by('sound').setAttribute('aria-pressed',audible)}catch{label('sound','mute','Audio unavailable')}
  };

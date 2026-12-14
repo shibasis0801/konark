@@ -3,6 +3,7 @@ import {chromium} from 'playwright-core';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import {hands} from './touching.mjs';
 const host='https://konark.shibasis.dev',local=!process.argv.includes('--live');
 const gpu=process.platform==='darwin'?['--use-angle=metal','--enable-gpu']:['--enable-gpu'];
 if(!local&&process.argv.includes('--fresh-dns')){
@@ -29,13 +30,15 @@ try{
  const t=Date.now();
  const response=await page.goto(host+'/',{waitUntil:'domcontentloaded',timeout:75000});
  assert.equal(response.status(),200);
- await page.locator('body.ready').waitFor({state:'attached',timeout:70000});
+ // A phone is given the game in a frame, turned on its side while the phone is upright.
+ const hand=narrow?await hands(page):null,view=hand?hand.view:page;
+ await view.locator('body.ready').waitFor({state:'attached',timeout:70000});
  console.log(local?'Local web build':'Live HTTPS site','interactive in',Date.now()-t,'ms',await page.title());
 
  const {width,height}=page.viewportSize(),{x,y}=output8k(width,height);
- assert.equal(await page.locator('#resolution').inputValue(),narrow?'auto':'8k');
+ assert.equal(await view.locator('#resolution').inputValue(),narrow?'auto':'8k');
  if(!narrow){
-   const actual=await page.locator('#sea').evaluate(c=>{
+   const actual=await view.locator('#sea').evaluate(c=>{
      const gl=c.getContext('webgl2');return [gl.drawingBufferWidth,gl.drawingBufferHeight,gl.isContextLost()]
    });
    assert.deepEqual(actual,[x,y,false]);console.log('Default 8K drawing buffer',x,y)
@@ -43,27 +46,27 @@ try{
  const label=(local?'':'published-')+(narrow?'touch':'play');
  const ss=async name=>{
     await page.waitForTimeout(345);
-    const stamp=await page.evaluate(()=>[document.getElementById('timeScore').textContent,document.getElementById('progressText').textContent,document.getElementById('use').textContent]);
+    const stamp=await view.evaluate(()=>[document.getElementById('timeScore').textContent,document.getElementById('progressText').textContent,document.getElementById('use').textContent]);
     console.log(name,Date.now()-t,...stamp);
     fs.mkdirSync('review',{recursive:true});
     await page.screenshot({path:'review/'+label+'-'+name+'.jpg',quality:92})
  };
- const click=async selector=>{const l=page.locator(selector);if(narrow)await l.tap();else await l.click()};
+ const click=selector=>narrow?hand.touch(selector):view.locator(selector).click();
  const pauseGame=()=>narrow?click('#pauseGame'):page.keyboard.press('Escape');
  const toggleView=()=>narrow?click('#switchEye'):page.keyboard.press('v');
- const stage=key=>page.locator('#voyage[data-stage="'+key+'"]').waitFor();
- const near=(m,limit=87000)=>page.waitForFunction(m=>parseInt(document.getElementById('progressText').textContent,10)<=m,m,{timeout:limit});
- const wait=(f,time=90000)=>page.waitForFunction(f,undefined,{timeout:time});
+ const stage=key=>view.locator('#voyage[data-stage="'+key+'"]').waitFor();
+ const near=(m,limit=87000)=>view.waitForFunction(m=>parseInt(document.getElementById('progressText').textContent,10)<=m,m,{timeout:limit});
+ const wait=(f,time=90000)=>view.waitForFunction(f,undefined,{timeout:time});
  const press=k=>page.keyboard.press(k);
  const down=k=>page.keyboard.down(k),up=k=>page.keyboard.up(k);
- await page.evaluate(()=>{
+ await view.evaluate(()=>{
     const frames=window.tracked=[];
     let prev=performance.now();
     const frame=now=>{if(now>prev)frames.push(now-prev);prev=now;requestAnimationFrame(frame)};
     requestAnimationFrame(frame)
  });
  // The wind indicator advances once per rendered game frame.
- const measure=(count,warmup=0)=>page.evaluate(([count,warmup,sample,retina])=>new Promise((resolve,reject)=>{
+ const measure=(count,warmup=0)=>view.evaluate(([count,warmup,sample,retina])=>new Promise((resolve,reject)=>{
    const t=[],sizes=[],starts=[],sampling=[],c=document.getElementById('sea');
    const obs=new MutationObserver(()=>{
      t.push(performance.now());
@@ -91,10 +94,10 @@ try{
     const names=['Bali','Champa','Malay Peninsula','Java','Sumatra','Sri Lanka','Nicobars'];
     for(let i=1;i<8;i++){
        if(narrow)await click('#nextShip');else await press('ArrowRight');
-       assert.equal(await page.locator('#courseName').textContent(),names[i%7]);
+       assert.equal(await view.locator('#courseName').textContent(),names[i%7]);
        await ss('start-'+i);
        await click('#begin');await stage('sail');
-       assert.ok((await page.locator('#notify').textContent()).includes(names[i%7]));
+       assert.ok((await view.locator('#notify').textContent()).includes(names[i%7]));
        await toggleView();await ss('bow-'+i);
        await pauseGame();await click('#reset');await stage('ready')
     }
@@ -107,7 +110,7 @@ try{
     record('Temporal 8K on a 2× display',timing);
     assert.deepEqual(timing.sizes,[x+'×'+y]);
     assert.ok(timing.sampling.every(t=>t.includes('Temporal 8K')));
-    const version=await page.locator('script[src*="landfall-"]').getAttribute('src');
+    const version=await view.locator('script[src*="landfall-"]').getAttribute('src');
     const stats={source:local?'Local build':host,version,browser:browser.version(),viewport:page.viewportSize(),deviceScaleFactor:2,...timing};
     fs.writeFileSync('review/'+(wide?'wide':'retina')+'-'+(local?'local':'live')+'.json',JSON.stringify(stats,null,2)+'\n')
  }
@@ -117,11 +120,11 @@ try{
     record(narrow?'Auto':'Temporal 8K',result)
  }
  await pauseGame();await ss('menu');
- const first=await page.locator('#progressText').textContent();
- await page.waitForTimeout(450);assert.equal(await page.locator('#progressText').textContent(),first);
+ const first=await view.locator('#progressText').textContent();
+ await page.waitForTimeout(450);assert.equal(await view.locator('#progressText').textContent(),first);
  if(wide){
-    await page.locator('#resolution').selectOption('native');
-    await page.locator('body[data-textures="original"]').waitFor({state:'attached',timeout:75000});
+    await view.locator('#resolution').selectOption('native');
+    await view.locator('body[data-textures="original"]').waitFor({state:'attached',timeout:75000});
     await click('#resume');
     const native=await measure(142,12);
     assert.deepEqual(native.sizes,['6608×2836']);
@@ -133,33 +136,33 @@ try{
  }
  if(max){
     for(const size of [3840,7680]){
-       await page.locator('#resolution').selectOption(String(size));
-       await page.locator('body[data-textures="original"]').waitFor({state:'attached',timeout:75000});
+       await view.locator('#resolution').selectOption(String(size));
+       await view.locator('body[data-textures="original"]').waitFor({state:'attached',timeout:75000});
        await page.waitForTimeout(400);
-       const dims=await page.locator('#sea').evaluate(c=>{const gl=c.getContext('webgl2');return [gl.drawingBufferWidth,gl.drawingBufferHeight,gl.isContextLost()]});
+       const dims=await view.locator('#sea').evaluate(c=>{const gl=c.getContext('webgl2');return [gl.drawingBufferWidth,gl.drawingBufferHeight,gl.isContextLost()]});
        assert.deepEqual(dims,[size,size*9/16,false]);
        await click('#resume');
-       const A=await page.locator('#progressText').textContent();
+       const A=await view.locator('#progressText').textContent();
        const timing=sample?await measure(360,20):await measure(64,10);
        await ss('ultra-'+size);
        await pauseGame();
-       const B=await page.locator('#progressText').textContent();
+       const B=await view.locator('#progressText').textContent();
        console.log('Drawing buffer and progress',dims,A,B);record(size===3840?'Fixed 4K':'Fixed 8K',timing);
        assert.notEqual(A,B)
     }
     if(sample){
        assert.equal(samples.length,3);
-       const version=await page.locator('script[src*="landfall-"]').getAttribute('src');
+       const version=await view.locator('script[src*="landfall-"]').getAttribute('src');
        const results={source:local?'Local build':host,version,browser:browser.version(),viewport:page.viewportSize(),samples};
        fs.writeFileSync('review/sailing-'+(local?'local':'live')+'.json',JSON.stringify(results,null,2)+'\n')
     }
-    await page.locator('#resolution').selectOption('high');
+    await view.locator('#resolution').selectOption('high');
     assert.deepEqual(errors,[])
  }
  if(process.argv.includes('--frame')){
     const [job]=await Promise.all([page.waitForEvent('download',{timeout:140000}),click('#gameCapture')]);
     await job.saveAs(path.resolve('review/game-photo.jpg'));
-    await page.locator('#pauseMenu[open]').waitFor({timeout:30000});
+    await view.locator('#pauseMenu[open]').waitFor({timeout:30000});
     console.log('Downloaded game capture',job.suggestedFilename());
  }
  await click('#resume');await toggleView();
@@ -171,20 +174,20 @@ try{
      await down('a');await page.waitForTimeout(3190);await up('a');await ss('wake');
      await page.waitForTimeout(1870);await ss('trail')
    }else await page.waitForTimeout(3600);
-   console.log('Animation frame times',await page.evaluate(()=>{const sorted=window.tracked.sort((a,b)=>a-b);return [sorted.length,sorted[Math.floor(sorted.length*.5)],sorted[Math.floor(sorted.length*.95)]]}));
+   console.log('Animation frame times',await view.evaluate(()=>{const sorted=window.tracked.sort((a,b)=>a-b);return [sorted.length,sorted[Math.floor(sorted.length*.5)],sorted[Math.floor(sorted.length*.95)]]}));
    assert.deepEqual(errors,[]);
  }else if(narrow){
-   const b=await page.locator('#stick').boundingBox();
-   const session=await page.context().newCDPSession(page);
-   const send=(type,dx=0,dy=0)=>session.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x:b.x+b.width/2+dx,y:b.y+b.height/2+dy,id:111}]});
-   await send('touchStart');await send('touchMove',23,-19);
-   await page.waitForTimeout(780);await send('touchEnd');
+   // The left thumb swings the oar to starboard for a moment.
+   const b=await hand.box('#stick'),before=parseFloat(await view.locator('#ticks').evaluate(e=>e.style.backgroundPosition));
+   await hand.finger.down(1,b.cx,b.cy);await hand.finger.move(1,b.cx+26,b.cy-12,3);
+   await page.waitForTimeout(900);await hand.finger.up(1);
+   assert.ok(parseFloat(await view.locator('#ticks').evaluate(e=>e.style.backgroundPosition))<before-3,'The oar turns her to starboard');
    await ss('turned');await pauseGame();await click('#reset');await stage('ready');
    await click('#openGallery');await click('#returnGame');await stage('ready');
    assert.deepEqual(errors,[]);console.log('Touch controls and reset passed')
  }else{
    await near(176);await ss('cargo');
-   console.log('Animation frame times',await page.evaluate(()=>{const sorted=window.tracked.sort((a,b)=>a-b);return [sorted.length,sorted[Math.floor(sorted.length*.5)],sorted[Math.floor(sorted.length*.95)]]}));
+   console.log('Animation frame times',await view.evaluate(()=>{const sorted=window.tracked.sort((a,b)=>a-b);return [sorted.length,sorted[Math.floor(sorted.length*.5)],sorted[Math.floor(sorted.length*.95)]]}));
    await near(49);await ss('bay');
    await near(15);await down('s');
    await wait(()=>document.getElementById('use').classList.contains('urgent'),9000);
@@ -193,9 +196,9 @@ try{
    // Use the goal marker to verify first-person axes and a held gaze on the pier.
    const marker=async()=>{
       await page.waitForTimeout(130);
-      return page.locator('#targets .pin').first().evaluate(el=>el.style.transform.match(/-?\d+(?=px)/g).map(Number))
+      return view.locator('#targets .pin').first().evaluate(el=>el.style.transform.match(/-?\d+(?=px)/g).map(Number))
    };
-   const grabbed=await page.evaluate(()=>!!document.pointerLockElement);
+   const grabbed=await view.evaluate(()=>!!document.pointerLockElement);
    const home=await marker();
    if(!grabbed){await page.mouse.move(445,342);await page.mouse.down()}
    await page.mouse.move(550,281);const turned=await marker();
@@ -212,16 +215,16 @@ try{
    await down('w');await near(10);await up('w');await ss('stairs');
    await down('w');await near(2);await up('w');await ss('shrine');
    await press('e');await stage('lit');
-   await page.locator('#victory').waitFor();await ss('home');
-   assert.match(await page.locator('#again').textContent(),/Champa/);
+   await view.locator('#victory').waitFor();await ss('home');
+   assert.match(await view.locator('#again').textContent(),/Champa/);
    await click('#wander');await page.waitForTimeout(840);await ss('explore');
    await down('Shift');await down('w');await near(4);await up('w');await up('Shift');
    await ss('beach');await press('e');
-   await page.locator('#voyage.offering').waitFor();
+   await view.locator('#voyage.offering').waitFor();
    await page.waitForTimeout(5650);await ss('wish');await press('e');
    await press('Escape');await click('#gallery');await click('#returnGame');await stage('lit');
    await press('Escape');await click('#reset');await stage('ready');
-   assert.equal(await page.locator('#fleetDots .safe').count(),1);
+   assert.equal(await view.locator('#fleetDots .safe').count(),1);
    assert.deepEqual(errors,[]);
    console.log('Played the whole voyage, including pause, landing, steps, offering, free roam, photo mode and replay.')
  }

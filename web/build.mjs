@@ -78,8 +78,13 @@ if(!quick&&!prepare)for(const name of views){
 }
 const links=views.map(name=>'<a href="/views/'+name+'.jpg" target="_blank" rel="noopener">'+name+'</a>').join(' · ');
 if(!quick&&!prepare)execFileSync('sips',['-Z','1460','-s','formatOptions','88',sourceViews+'Landfall.jpg','--out',output+'/preview.jpg']);
-const early=Object.values(lite).map(u=>'<link rel="preload" as="image" href="'+u+'">').join('');
-write('index.html',read('src/page.html').replace('url(/preview.jpg)',prepare?'none':'url(/preview.jpg)').replace('</head>',early+'</head>').replace('<!-- APP -->','<script src="'+js+'" defer></script>').replace('<!-- VIEWS -->',links));
+// The maps are asked for the way the scene will ask for them, so that each is
+// fetched once. The game's script is fetched early wherever the page opens. On a phone the page
+// that opens is only a shell around the game (see src/page.html), so the script
+// is started by the page itself, and only where it will run.
+const early='<link rel="preload" as="script" href="'+js+'">'+Object.values(lite).map(u=>'<link rel="preload" as="image" href="'+u+'" crossorigin>').join('');
+const start='<script>window.konarkShell||document.body.appendChild(Object.assign(document.createElement("script"),{src:"'+js+'"}))</script>';
+write('index.html',read('src/page.html').replace('url(/preview.jpg)',prepare?'none':'url(/preview.jpg)').replace('</head>',early+'</head>').replace('<!-- APP -->',start).replace('<!-- VIEWS -->',links));
 write('references/index.html',read('src/index-template.html').replace("const photos=[","const photos="+JSON.stringify(["24 Chariot Wheels, illustrative intricate carving in one at the Konarka Sun Temple.jpg","Closeup of the center of a stone wheel - Konark Sun Temple, Orissa, India.jpg","Konark Sun Temple Statue of Sun God.jpg","Main doorway of Sun Temple, Konark.jpg"]).slice(0,-1)+",").replaceAll('href="Konark.html"','href="/"'));
 write('_headers',`/*
   X-Content-Type-Options: nosniff
@@ -91,9 +96,14 @@ write('_headers',`/*
   Cache-Control: public, max-age=0, must-revalidate
 `);
 write('_redirects','/Konark.html / 301\n/Photo-index.html /references/ 301\n');
+// Kept on a home screen, the game opens without the browser around it and on its side.
+write('app.webmanifest',JSON.stringify({name:'Konark · The first sign of home',short_name:'Konark',description:'Sail home to the Sun Temple of Konark around 1280 CE.',
+ start_url:'/#play',scope:'/',display:'fullscreen',display_override:['fullscreen','standalone'],orientation:'landscape',background_color:'#12252b',theme_color:'#12252b',
+ icons:[192,512].flatMap(size=>['any','maskable'].map(purpose=>({src:'/icon-'+size+'.png',sizes:size+'x'+size,type:'image/png',purpose})))}));
+for(const size of [180,192,512])fs.copyFileSync('icons/icon-'+size+'.png',output+'/icon-'+size+'.png');
 const deployed=fs.readdirSync(output,{recursive:true}).filter(f=>fs.statSync(output+'/'+f).isFile());
 for(const name of deployed){
- if(!/^(media\/[a-z0-9]+-[a-f0-9]+\.(jpg|webp|js)|views\/[A-Za-z]+\.jpg|preview\.jpg|index\.html|references\/index\.html|benchmark\/index\.html|_headers|_redirects)$/.test(name))throw Error('Unexpected public file '+name);
+ if(!/^(media\/[a-z0-9]+-[a-f0-9]+\.(jpg|webp|js)|views\/[A-Za-z]+\.jpg|preview\.jpg|index\.html|references\/index\.html|benchmark\/index\.html|_headers|_redirects|app\.webmanifest|icon-(180|192|512)\.png)$/.test(name))throw Error('Unexpected public file '+name);
  if(fs.statSync(output+'/'+name).size>25*1024*1024)throw Error('Oversized asset '+name)
 }
 console.log('Built',deployed.length,'files, initial textures',(total/1e6).toFixed(2),'MB, original upgrades',Object.keys(full).length);

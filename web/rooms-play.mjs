@@ -2,6 +2,7 @@ import {chromium} from 'playwright-core';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import {hands} from './touching.mjs';
 import {pathToFileURL} from 'node:url';
 const host='https://konark.shibasis.dev',local=!process.argv.includes('--live');
 const gpu=process.platform==='darwin'?['--use-angle=metal','--enable-gpu']:['--enable-gpu'];
@@ -16,7 +17,9 @@ try{
  const narrow=process.argv.includes('--phone'),offline=process.argv.includes('--offline'),clock=process.argv.includes('--pace');
  const ultra=process.argv.includes('--8k'),dir=process.argv.includes('--direct');
  fs.mkdirSync('review',{recursive:true});
- const page=await browser.newPage(clock?{viewport:{width:1920,height:1080}}:narrow?{viewport:{width:393,height:852},hasTouch:true,isMobile:true}:{viewport:{width:1224,height:705}});
+ // A phone is given the game in a frame the page keeps on its side.
+ let view;
+ const page=view=await browser.newPage(clock?{viewport:{width:1920,height:1080}}:narrow?{viewport:{width:393,height:852},hasTouch:true,isMobile:true}:{viewport:{width:1224,height:705}});
  page.setDefaultTimeout(16000);
  const errors=[];
  page.on('pageerror',e=>{errors.push(e.message);console.log(e.message.slice(0,200))});
@@ -37,11 +40,11 @@ try{
  const keys=process.argv.filter(k=>k.startsWith('--at=')).map(k=>k.slice(5));
  const take=async key=>{
    await page.waitForTimeout(local?1020:1450);
-   const goal=await page.locator('#goal').textContent();
-   console.log('At',key,goal,await page.evaluate(()=>[window.innerWidth,document.querySelector('canvas').width,document.querySelector('#voyage').dataset.stage]));
+   const goal=await view.locator('#goal').textContent();
+   console.log('At',key,goal,await view.evaluate(()=>[window.innerWidth,document.querySelector('canvas').width,document.querySelector('#voyage').dataset.stage]));
    if(clock){
-     await page.waitForFunction(()=>document.body.dataset.textures==='original',null,{timeout:60000});
-     const stats=await page.evaluate(()=>new Promise(ok=>{
+     await view.waitForFunction(()=>document.body.dataset.textures==='original',null,{timeout:60000});
+     const stats=await view.evaluate(()=>new Promise(ok=>{
        const start=performance.now(),ticks=[];
        const tracker=new MutationObserver(()=>{
          const t=performance.now();if(t<start+700)return;
@@ -58,49 +61,50 @@ try{
      assert(stats);assert.deepEqual(stats.size,[7680,4320]);console.log('150 frames',stats)
    }
    await page.screenshot({path:'review/interior-'+(narrow?'phone-':'')+key+'.jpg',quality:94,timeout:15000});
-   assert.equal(await page.locator('#voyage').getAttribute('data-stage'),'lit');
+   assert.equal(await view.locator('#voyage').getAttribute('data-stage'),'lit');
    assert(!errors.length);
    if(ultra){
      await page.keyboard.press('p');
-     const [download]=await Promise.all([page.waitForEvent('download',{timeout:110000}),page.locator('#gameCapture').click()]);
+     const [download]=await Promise.all([page.waitForEvent('download',{timeout:110000}),view.locator('#gameCapture').click()]);
      await download.saveAs('review/Konark-'+key+'-8K.jpg');
      assert.equal(await download.failure(),null);
-     await page.locator('#resume').click()
+     await view.locator('#resume').click()
    }
  };
  const url=offline?pathToFileURL(path.resolve('Konark.html')).href:host+'/';
  await page.goto(url+(dir?'#'+(keys[0]||'hall'):''),{waitUntil:'domcontentloaded',timeout:75000});
- await page.locator('body.ready').waitFor({state:'attached',timeout:70000});
- assert.equal(await page.locator('#resolution').inputValue(),narrow?'auto':'8k');
+ if(narrow)view=(await hands(page)).view;
+ await view.locator('body.ready').waitFor({state:'attached',timeout:70000});
+ assert.equal(await view.locator('#resolution').inputValue(),narrow?'auto':'8k');
  console.log('ready',Date.now()-t);
  if(!dir){
    await page.screenshot({path:'review/interior-'+(narrow?'phone-':'')+'title.jpg',quality:90});
-   await page.locator('#explore').click()
+   await view.locator('#explore').click()
  }
  if(!keys.length||keys.includes('hall'))await take('hall');
  for(const key of keys.length?keys:['sanctum','dance-hall','mayadevi','vaishnava','village','boat-shed']){
    if(key==='hall')continue;
-   await page.evaluate(k=>location.hash=k,key);
+   await view.evaluate(k=>location.hash=k,key);
    await take(key)
  }
  if(process.argv.includes('--actions')){
     const travel=async k=>{
        await page.keyboard.press('p');
-       await page.locator('#walkTo').selectOption(k);
+       await view.locator('#walkTo').selectOption(k);
        await page.waitForTimeout(780)
     };
     await travel('hall');
-    assert.equal(await page.locator('#goal').textContent(),'Jagamohana');
+    assert.equal(await view.locator('#goal').textContent(),'Jagamohana');
     await page.keyboard.down('a');
-    await page.locator('#use').waitFor({state:'visible',timeout:2800});
+    await view.locator('#use').waitFor({state:'visible',timeout:2800});
     await page.keyboard.up('a');
-    assert.match(await page.locator('#use').textContent(),/Ring bell/);
-    const before=await page.evaluate(()=>window.tones);
+    assert.match(await view.locator('#use').textContent(),/Ring bell/);
+    const before=await view.evaluate(()=>window.tones);
     await page.keyboard.press('e');await page.waitForTimeout(135);
-    assert((await page.evaluate(()=>window.tones))>=before+18);
+    assert((await view.evaluate(()=>window.tones))>=before+18);
     await travel('sanctum');
     await page.keyboard.down('s');
-    await page.waitForFunction(()=>document.querySelector('#goal').textContent==='Sanctum passage');
+    await view.waitForFunction(()=>document.querySelector('#goal').textContent==='Sanctum passage');
     await page.keyboard.up('s');
     await travel('dance-hall');
     await page.keyboard.down('w');
@@ -108,13 +112,13 @@ try{
     await page.keyboard.down('a');await page.waitForTimeout(1210);await page.keyboard.up('a');
     await page.keyboard.down('ArrowLeft');await page.waitForTimeout(575);await page.keyboard.up('ArrowLeft');
     await page.screenshot({path:'review/inside-drum.jpg'});
-    assert.match(await page.locator('#use').textContent(),/Play drum/);
-    const count=await page.evaluate(()=>window.tones);
-    await page.locator('#use').click();await page.waitForTimeout(111);
-    assert((await page.evaluate(()=>window.tones))>=count+8);
-    await page.keyboard.press('p');await page.locator('#reset').click();
-    await page.locator('#begin').waitFor({state:'visible'});await page.locator('#begin').click();
-    await page.locator('#voyage[data-stage=sail]').waitFor({state:'attached'});
+    assert.match(await view.locator('#use').textContent(),/Play drum/);
+    const count=await view.evaluate(()=>window.tones);
+    await view.locator('#use').click();await page.waitForTimeout(111);
+    assert((await view.evaluate(()=>window.tones))>=count+8);
+    await page.keyboard.press('p');await view.locator('#reset').click();
+    await view.locator('#begin').waitFor({state:'visible'});await view.locator('#begin').click();
+    await view.locator('#voyage[data-stage=sail]').waitFor({state:'attached'});
     console.log('Pause travel, bell, west passage, drum, return to ship and sailing passed')
  }
  assert.deepEqual(errors,[]);

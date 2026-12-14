@@ -78,13 +78,13 @@ export function completion(gl){
 // that take a period and a third are queueing, and the count comes down
 // before any is dropped. A rise that fails is not tried again for a minute,
 // then two, then four.
-export function governor({min,max,start=1,step=1.075}){
+export function governor({min,max,start=1,step=1.075,crawl=false}){
  const ladder=[];
  for(let r=min;r<max*1.001;r*=step)ladder.push(r);
  const nearest=value=>ladder.reduce((best,r,i)=>Math.abs(r-value)<Math.abs(ladder[best]-value)?i:best,0);
  let level=nearest(start),top=ladder.length-1;
  let last=-1,ms=0,count=0,miss=0,seen=0,ignore=0,calm=0,queued=0,quiet=-1;
- let holdRise=0,lastRise=-Infinity,stuck=0,finish=0,roof=Infinity,roofUntil=0,backoff=0;
+ let holdRise=0,lastRise=-Infinity,stuck=0,finish=0,roof=Infinity,roofUntil=0,backoff=0,slow=0;
  const tally=new Array(7).fill(0);
  function clear(){last=-1;ms=count=miss=seen=0;tally.fill(0)}
  // Do not shade beyond the physical display or carry a tier from a larger window.
@@ -101,8 +101,21 @@ export function governor({min,max,start=1,step=1.075}){
    const late=(Math.ceil(period/refresh-.02)+.45)*refresh;
    if(quiet<0)quiet=now+2600;
    const dt=now-last;
-   if(last<0||dt>15*period||dt<=0||now<quiet){clear();last=now;if(readings)readings.length=0;return false}
-   last=now;
+   if(last<0||dt>15*period||dt<=0||now<quiet){
+     // One long gap is a pause: a hidden page, an open menu. Where the caller
+     // asks (crawl), four in a row are a device that cannot draw this picture
+     // at any speed: give up every step at once, and after that count each
+     // four more as a second spent stuck at the bottom.
+     const crawling=crawl&&last>=0&&dt>15*period&&now>=quiet&&++slow>=4;
+     if(!(crawl&&last>=0&&dt>15*period))slow=0;
+     clear();last=now;if(readings)readings.length=0;
+     if(!crawling)return false;
+     slow=0;
+     if(level===0){stuck++;return false}
+     level=0;calm=queued=0;holdRise=now+5000;
+     return true
+   }
+   last=now;slow=0;
    if(ignore>0){ignore--;return false}
    if(readings)for(const mark of readings){tally[mark]++;seen++}
    ms+=Math.min(dt,4*period);count++;

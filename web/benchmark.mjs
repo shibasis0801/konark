@@ -4,6 +4,7 @@ import {chromium} from 'playwright-core';
 import {build} from 'esbuild';
 import {readFileSync as read,writeFileSync as write,mkdirSync} from 'node:fs';
 import {resolve} from 'node:path';
+import {hands} from './touching.mjs';
 import assert from 'node:assert/strict';
 const args=process.argv.slice(2),flag=k=>args.includes('--'+k);
 const target=args.find(s=>!s.startsWith('--'))||'current';
@@ -43,8 +44,10 @@ try{
    return route.fulfill({path:resolve('public'+(file==='/'?'/index.html':file))})
  });
  await page.goto(host+'/',{waitUntil:'domcontentloaded',timeout:45000});
- await page.waitForFunction(()=>!!window.probe,null,{timeout:30000});
- await page.evaluate(async initial=>{
+ // A phone is given the game in a frame the page keeps on its side.
+ const within=phone?(await hands(page)).view:page;
+ await within.waitForFunction(()=>!!window.probe,null,{timeout:30000});
+ await within.evaluate(async initial=>{
    const p=window.probe;
    await p.load();
    document.getElementById('gameSound').click();
@@ -145,7 +148,7 @@ try{
  if(flag('breakdown')){
     const series=[];
     for(const view of ['sea','court','hall']){
-      const model=await page.evaluate(view=>{
+      const model=await within.evaluate(view=>{
         const p=window.probe,r=p.renderer;
         const oldMirror=p.water.onBeforeRender,render=r.render,update=p.light.update;
         const modes=['full','floor','skipPresent','skipResolve',...(view==='sea'?['reuseMirror']:[]),'reuseShadows'];
@@ -198,7 +201,7 @@ try{
       for(let i=0;i<5;i++){
          for(let j=0;j<model.length;j++){
             const name=model[(i+j)%model.length];
-            const row=await page.evaluate(name=>window.probe.check(name,15),name);
+            const row=await within.evaluate(name=>window.probe.check(name,15),name);
             assert.deepEqual(row.samples,name==='floor'?[3072,1728]:[3840,2160]);
             assert.deepEqual([row.width,row.height],[7680,4320]);
             timings[name].push(row.ms)
@@ -214,13 +217,13 @@ try{
  const only=args.find(s=>s.startsWith('--only='))?.slice(7).split(',');
  const views=only||(flag('look')?['sea','bay','approach','landing','coast','market','gate','court','night','hall','sanctum','village']:null)||(flag('places')?['sea','court','hall','sanctum','village']:flag('route')?['sea','bay','approach']:flag('tour')?['sea','gate','court','landing','market','coast','night']:flag('sea')?['sea']:flag('court')?['court']:['sea','gate','court']);
  for(const view of views)for(const quality of flag('paired')?['7680','8k']:flag('output')?['8k']:flag('native')?['native']:flag('auto')?['auto']:phone||flag('high')?['high']:flag('ultra')?['7680']:flag('quick')?['high','7680']:['high','3840','7680']){
-   const run=(frames,stats=false)=>page.evaluate(args=>window.probe.run(...args),[view,quality,frames,stats]);
+   const run=(frames,stats=false)=>within.evaluate(args=>window.probe.run(...args),[view,quality,frames,stats]);
    const stats=await run(5,true);
    const file=view;
    write(base+'/'+file+'-'+quality+'.json',JSON.stringify(stats,null,1));
    if(flag('stats'))console.log(view,stats.groups,stats.meshes.slice(0,15).map(([k,v])=>k+' '+Math.round(v.tris/1000)+'k').join(', '));
    if(flag('images')&&(quality==='high'||quality==='auto'||quality==='native')){
-     const png=await page.evaluate(([v,q,n])=>{const p=window.probe;p.run(v,q,n);return p.renderer.domElement.toDataURL()},[view,quality,+(args.find(s=>s.startsWith('--still='))?.slice(8)||10)]);
+     const png=await within.evaluate(([v,q,n])=>{const p=window.probe;p.run(v,q,n);return p.renderer.domElement.toDataURL()},[view,quality,+(args.find(s=>s.startsWith('--still='))?.slice(8)||10)]);
      write(base+'/'+file+'.png',Buffer.from(png.split(',')[1],'base64'))
    }
    // One piece of the game's own buffer at its true size, in any mode:
@@ -228,7 +231,7 @@ try{
    // A fifth number scales the saved piece: 0.5,0.5,7680,3296,0.25.
    const piece=args.find(s=>s.startsWith('--crop='))?.slice(7).split(',').map(Number);
    if(piece){
-     const png=await page.evaluate(([v,q,n,[fx,fy,w,h,scale=1]])=>{
+     const png=await within.evaluate(([v,q,n,[fx,fy,w,h,scale=1]])=>{
        const p=window.probe;p.run(v,q,n);
        const source=p.renderer.domElement,canvas=document.createElement('canvas');canvas.width=Math.round(w*scale);canvas.height=Math.round(h*scale);
        const ctx=canvas.getContext('2d',{alpha:false});ctx.imageSmoothingQuality='high';
@@ -240,7 +243,7 @@ try{
    if(flag('patches')){
      // Sixteen native-resolution patches on a regular grid. Copy straight
      // from the game buffer so the comparison never depends on CSS scale.
-     const png=await page.evaluate(([v,q])=>{
+     const png=await within.evaluate(([v,q])=>{
        const p=window.probe;p.run(v,q,12);
        const canvas=document.createElement('canvas'),s=240;canvas.width=canvas.height=4*s;
        const source=p.renderer.domElement,ctx=canvas.getContext('2d',{alpha:false});

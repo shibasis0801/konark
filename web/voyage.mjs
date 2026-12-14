@@ -2,6 +2,7 @@ import {chromium} from 'playwright-core';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import {hands} from './touching.mjs';
 const url='https://konark.shibasis.dev/';
 const browser=await chromium.launch({headless:true,args:process.platform==='darwin'?['--use-angle=metal','--enable-gpu']:['--enable-gpu'],...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{channel:'chrome'})});
 try{
@@ -15,22 +16,25 @@ try{
  });
  const start=Date.now();
  await page.goto(url);
- await page.waitForSelector('body.ready',{state:'attached',timeout:45000});
- console.log('Narrow viewport ready in',Date.now()-start,'ms');
- await page.locator('#openGallery').tap();
- await page.locator('#play').tap();
- const slider=page.locator('#progress');
+ // A phone held upright is given the game in a frame turned on its side.
+ const {view,touch}=await hands(page);
+ await view.waitForSelector('body.ready',{state:'attached',timeout:45000});
+ assert.deepEqual(await view.evaluate(()=>[innerWidth,innerHeight]),[852,393]);
+ console.log('Phone ready in',Date.now()-start,'ms');
+ await touch('#openGallery');
+ await touch('#play');
+ const slider=view.locator('#progress');
  const before=+await slider.inputValue();
  await page.waitForTimeout(1400);assert.ok(+await slider.inputValue()>before);
- await page.locator('#play').tap();
+ await touch('#play');
  fs.mkdirSync('review',{recursive:true});
  await page.screenshot({path:'review/narrow.jpg',quality:89});
  await page.emulateMedia({reducedMotion:'reduce'});
- await page.locator('[data-view=deck]').tap();
+ await touch('[data-view=deck]');
  const names=['Bali','Champa','Malay Peninsula','Java','Sumatra','Sri Lanka','Nicobars'];
  for(let i=0;i<names.length;i++){
-    await page.locator('#fleet').tap();await page.locator('#ships button').nth(i).tap();
-    assert.equal(await page.locator('#origin b').innerText(),names[i]);
+    await touch('#fleet');await touch(view.locator('#ships button').nth(i));
+    assert.equal(await view.locator('#origin b').innerText(),names[i]);
     await page.waitForTimeout(110);
  }
  console.log('Autoplay, touch controls and all seven deck views passed.');
@@ -38,7 +42,7 @@ try{
  await page.waitForTimeout(190);
  await page.screenshot({path:'review/horizon.jpg',quality:87});
  await slider.evaluate(e=>{e.value='10000';e.dispatchEvent(new Event('input',{bubbles:true}))});
- await page.locator('[data-view=court]').tap(); await page.locator('#pavement').tap();
+ await touch('[data-view=court]');await touch('#pavement');
  await page.waitForTimeout(360);
  await page.screenshot({path:'review/walk.jpg',quality:87});
  assert.deepEqual(errors,[]);console.log('Voyage endpoints and paving view passed.');

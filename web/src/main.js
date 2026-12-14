@@ -18,6 +18,7 @@ import {ports,fleet,landfall} from './fleet.js';
 import {install} from './interface.js';
 import {finish} from './film.js';
 import {past} from './rig.js';
+import {slim,roomy,handheld,weary} from './stage.js';
 import {walk} from './walk.js';
 import {inspector} from './inspect.js';
 import {village} from './village.js';
@@ -28,7 +29,7 @@ import {photograph} from './photograph.js';
 
 async function start(){
  const canvas=document.getElementById('sea');
- const renderer=new T.WebGLRenderer({canvas,antialias:matchMedia('(max-width:700px)').matches,alpha:false,powerPreference:'high-performance',preserveDrawingBuffer:false});
+ const renderer=new T.WebGLRenderer({canvas,antialias:slim||handheld,alpha:false,powerPreference:'high-performance',preserveDrawingBuffer:false});
  renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap;
  renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;
  renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.01;
@@ -61,9 +62,9 @@ async function start(){
  controls.enableZoom=true;
  // Shaded pixels per frame, relative to each mode's opening size. 8K
  // reconstruction shades between 30% and 67% of the output grid per axis.
- const rate=governor({min:.587,max:2,start:1}),eightRate=governor({min:.6,max:1.34,start:.86}),fluidRate=governor({min:.66,max:2,start:1});
+ const rate=governor({min:.587,max:2,start:1,crawl:handheld}),eightRate=governor({min:.6,max:1.34,start:.86}),fluidRate=governor({min:.66,max:2,start:1});
  const screenRate=refreshRate();
- const S={quality:'auto',view:'landfall',index:0,progress:.695,playing:!matchMedia('(prefers-reduced-motion: reduce)').matches,hidden:false,ultra:innerWidth>760,busy:false,refine:false,frame:0};
+ const S={quality:'auto',view:'landfall',index:0,progress:.695,playing:!matchMedia('(prefers-reduced-motion: reduce)').matches,hidden:false,ultra:innerWidth>760&&!slim&&!handheld,busy:false,refine:false,frame:0};
  let last=0,previous,anim=null,drag=false,rendered=false,manual=false,dirty=true;
  const due=cadence();
  const originals=stream(m.tex,()=>{dirty=true});
@@ -81,13 +82,13 @@ async function start(){
  const gl=renderer.getContext();
  const maxSurface=Math.min(renderer.capabilities.maxTextureSize,gl.getParameter(gl.MAX_RENDERBUFFER_SIZE),...gl.getParameter(gl.MAX_VIEWPORT_DIMS));
  const inputSize=new T.Vector2();
- const capable=innerWidth>700&&renderer.extensions.has('EXT_color_buffer_float');
+ const capable=roomy()&&renderer.extensions.has('EXT_color_buffer_float');
  const default8k=capable&&maxSurface>=7680&&!matchMedia('(pointer:coarse)').matches&&!navigator.connection?.saveData;
  if(default8k)S.quality='8k';
  S.photo8k=default8k;
  if(S.photo8k)S.ultra=true;
  const eight=()=>S.game?S.quality==='8k':S.photo8k&&S.ultra;
- let temporalAA=false;
+ let temporalAA=false,lightened=false;
  let eightSeed=0;
  const size=(resample=false)=>{
    if(S.quality!=='fluid')S.fluid60=false;
@@ -113,8 +114,8 @@ async function start(){
    }
    const gameWidth=Number(S.quality)||0,auto=S.quality==='auto',native=S.quality==='native',fluid=S.quality==='fluid';
    const panel=Math.min(devicePixelRatio||1,Math.sqrt(20480000/area),maxSurface/Math.max(innerWidth,innerHeight));
-   const wide=innerWidth>700&&!navigator.connection?.saveData;
-   temporalAA=S.game&&(auto||native||fluid)&&innerWidth>700&&capable;
+   const wide=roomy()&&!lightened&&!navigator.connection?.saveData;
+   temporalAA=S.game&&(auto||native||fluid)&&roomy()&&capable&&!lightened;
    if(!resample){rate.rest();fluidRate.rest()}
    let gameRatio=Math.min(devicePixelRatio||1.2,1.5,Math.sqrt((S.quality==='smooth'?990000:2180000)/area));
    if(S.game&&auto){
@@ -122,7 +123,16 @@ async function start(){
      // should not open with the same sample count as a small laptop.
      if(wide)gameRatio=Math.min(panel,1.5,Math.sqrt(6100000/area));
      rate.limit(wide?panel/gameRatio:1);
-     const floor=Math.min(gameRatio,Math.sqrt((wide?1650000:534000)/area));
+     let floor=Math.min(gameRatio,Math.sqrt((wide?1650000:534000)/area));
+     if(wide&&handheld){
+       // In the hands: fewer samples to open with, room to climb where the
+       // device has it, and a long way down before the full picture is given up.
+       // A foldable is a phone while shut and a tablet once opened.
+       const small=Math.min(screen.width,screen.height)<=700;
+       gameRatio=Math.min(panel,Math.sqrt((small?640000:1900000)/area));
+       rate.limit(Math.min(panel,Math.sqrt((small?1150000:3300000)/area))/gameRatio);
+       floor=Math.min(gameRatio,Math.sqrt((small?235000:700000)/area))
+     }
      gameRatio=Math.max(floor,gameRatio*rate.ratio);
    }
    // Twice the frames from the same GPU: a smaller picture, rebuilt from
@@ -344,6 +354,12 @@ async function start(){
        const refresh=1000/screenRate.hz,period=Math.max(1000/hz,refresh),seen=finished.collect();
        if(!(S.quality==='8k'&&now<=streamAfter+900)&&governed.sample(now,period,finished.marks,seen,refresh))size(true);
        if(S.quality==='fluid'&&!S.fluid60&&hz>60&&fluidRate.stuck>=3){S.fluid60=true;fluidRate.set(1);size(true)}
+       // A phone that cannot hold the full picture with the fewest samples
+       // draws straight to the screen from here on, and opens that way next time.
+       if(handheld&&S.quality==='auto'&&draw.post&&rate.stuck>=4){
+         lightened=true;frame.post=draw.post=false;weary();rate.set(1);size(true);
+         game.tell('A lighter picture','This device could not hold the full one. Pause to choose again.',5.5)
+       }
      }else finished.clear();
      settle--;update(now);finishAfter=now+515;
      if(governed)finished.submit(1000/hz);
@@ -430,7 +446,7 @@ async function start(){
      if(key==='paving')walker.kneel()
    }else if(study.visit(key==='surya'?'sun':key)&&!navigator.connection?.saveData)originals.load();
  }
- game=gameplay(S,{ships,camera,canvas,size,save,maxSurface,capable,refresh:()=>screenRate.hz,paint(){dirty=true},sound:interfaceAPI.gameSound,
+ game=gameplay(S,{ships,camera,canvas,size,save,maxSurface,capable,light:()=>!draw.post,refresh:()=>screenRate.hz,paint(){dirty=true},sound:interfaceAPI.gameSound,
    enter(){
       if(S.inspecting)study.toggle(false);
       S.refine=false;S.game=true;S.index=game.g.ship;S.progress=.695;

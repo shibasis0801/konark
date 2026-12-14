@@ -2,6 +2,7 @@ import * as T from 'three';
 import {reconstruction} from './reconstruct.js';
 import {temporal} from './temporal.js';
 import {trails} from './trail.js';
+import {slim} from './stage.js';
 import {sun,lightLevel} from './sea.js';
 import {bloomChain} from './bloom.js';
 
@@ -10,7 +11,7 @@ import {bloomChain} from './bloom.js';
 // antialiased renderer and the fog built into each material.
 export function finish(renderer,scene,camera,light){
   const key=light.key,air=light.air;
-  if(!renderer.extensions.has('EXT_color_buffer_float')||matchMedia('(max-width:700px)').matches)
+  if(!renderer.extensions.has('EXT_color_buffer_float')||slim)
     return Object.assign(()=>renderer.render(scene,camera),{post:false});
   const resolution=new T.Vector2(),crop=new T.Vector4(0,0,1,1);
   const rt=new T.WebGLRenderTarget(1,1,{
@@ -246,7 +247,9 @@ export function finish(renderer,scene,camera,light){
   const glare=bloomChain(renderer,post,quadCamera,screen);
   const superRes=reconstruction(renderer,camera,post,quadCamera,screen,moved.texture);
   const display=new T.Vector2();
-  return Object.assign((playing=false,fast=false,raw=null,output8k=false,ship=null)=>{
+  const run=Object.assign((playing=false,fast=false,raw=null,output8k=false,ship=null)=>{
+    // A device that could not keep up draws straight to the screen from here on.
+    if(!run.post){renderer.setRenderTarget(null);renderer.render(scene,camera);return}
     u.nearFar.value.set(camera.near,camera.far);u.edgeFilter.value=fast;
     u.bloomGain.value=.052+.05*Math.min(1,Math.max(0,lightLevel.value-1));
     u.frame.value=playing?(u.frame.value+1)%64:0;
@@ -309,6 +312,7 @@ export function finish(renderer,scene,camera,light){
       screen.material=single
     }
     renderer.setRenderTarget(null);renderer.render(post,quadCamera)
-  },{post:true})
+  },{post:true});
+  return run
 }
 

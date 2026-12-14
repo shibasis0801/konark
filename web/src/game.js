@@ -6,6 +6,9 @@ import {navigation} from './navigation.js';
 import {ground} from './harbour.js';
 import {voices} from './sound.js';
 import {mouseLook} from './mouselook.js';
+import {handheld,pocket,able,shell,owner,android,fullscreen,mark,awake,buzz,weary} from './stage.js';
+import {thumbs} from './touch.js';
+import {motion} from './sensors.js';
 
 const id=x=>document.getElementById(x);
 const reduced=matchMedia('(prefers-reduced-motion: reduce)'),touch=matchMedia('(pointer:coarse)');
@@ -22,14 +25,16 @@ const keyName=k=>k.length===1?k.toUpperCase():k==='capslock'?'Caps':k[0].toUpper
 export function gameplay(S,api){
  const {ships,camera,canvas}=api,menu=id('pauseMenu'),root=id('voyage'),keys=new Set(),voice=voices();
  const nav=navigation(event),{g,sailing,target,distance}=nav;
- let phase='',useTimer=-1,bow=false,aim=0,pitch=0,focus=0,stick=null,stickX=0,stickY=0;
- let activeSound=true,initiated=false,lastAudio=false,twilight=null,zoom=1,braking=false,fast=false;
+ let phase='',useTimer=-1,bow=false,aim=0,pitch=0,focus=0;
+ let activeSound=true,initiated=false,lastAudio=false,twilight=null,zoom=1;
  let launching=false,blend=0,walkPitch=0,knelt=false,lower=0,best=null,reveal=false,tipStamp=0;
- let haste=0,pressing=false,lever=null;
+ let haste=0,pressing=false,vigil=false,asking=false,settled=0,stooped=null,windowed=false;
  let gustTip=false,skiffTip=false,greeted=false;
  let joypad=null,padUsed=false,padTurn=0,padMove=0,padSail=0,padSlow=false,padRun=false,padLoop=0,padStamp=0;
  const queue=[],padHeld=[];
  const active=()=>S.game&&S.playing&&!menu.open&&!S.busy&&g.phase!=='ready'&&!reveal;
+ // Played with the thumbs, on the glass.
+ const byTouch=()=>root.dataset.mouse==='touch';
  // Keys. What is stored is checked before use, since it may be older than this build.
  let bound={...defaults},inverse={},rebinding=null;
  try{
@@ -52,7 +57,10 @@ export function gameplay(S,api){
    offer()
  }
  function forget(){try{localStorage.removeItem(checkKey)}catch{}offer()}
- const mouse=mouseLook(canvas,{active,turn:lookAround,interact:act,center,pause});
+ const mouse=mouseLook(canvas,{active,turn:lookAround,interact:act,center,pause,pinch:by=>{if(!launching){zoom=clamp(zoom/by,.46,1.22);api.paint()}}});
+ const thumb=thumbs({sea:sailing,jump:hop,crouch:()=>{if(active()&&!launching&&!sailing())eye()}});
+ // The device's own turning looks around, and its tilt steers.
+ const sense=motion({look:(right,up)=>{if(active()&&!launching)lookAround(right,-up)}});
  const keyFor=i=>i?storeKey+'.'+i:storeKey;
  const results=ports.map((_,i)=>{try{return JSON.parse(localStorage.getItem(keyFor(i)))||null}catch{return null}});
  const dots=ports.map(()=>id('fleetDots').appendChild(document.createElement('i')));
@@ -107,7 +115,7 @@ export function gameplay(S,api){
      case 'hoist':
        blend=reduced.matches?1:0;
        document.activeElement?.blur();mouse.request();save();
-       notice('Home from '+from(g.ship),touch.matches?'Steer with the stick. Pass close to drifting cargo to recover it.':(padUsed?'Left stick steers. RT raises the sail and LT lowers it, as far as you choose.':K('left')+' and '+K('right')+' steer. Hold '+K('up')+' or '+K('down')+' to set how much sail she carries.'),6.2);
+       notice('Home from '+from(g.ship),byTouch()?(sense.live&&sense.steer?'Tilt to steer, or swing the oar with your left thumb.':'Swing the oar with your left thumb to steer.')+' Slide the sail lever to set your speed.':(padUsed?'Left stick steers. RT raises the sail and LT lowers it, as far as you choose.':K('left')+' and '+K('right')+' steer. Hold '+K('up')+' or '+K('down')+' to set how much sail she carries.'),6.2);
        queue.push({at:g.run+7.4,top:'Set your own pace',line:'More sail is more speed. Sail close to drifting cargo to recover it.',time:4.8});break;
      case 'conch':notice('The fleet answers','The lookouts are marking lost cargo.',2.76);break;
      case 'land':rumble(.3*clamp(g.thud/3.6),.2,80);break;
@@ -120,7 +128,7 @@ export function gameplay(S,api){
      case 'moor':
        S.view='foot';bow=false;aim=0;pitch=0;zoom=1;walkPitch=.107;knelt=false;lower=0;
        clear();shade();rumble(.5,.3,220);
-       notice(['Made fast','A steady landing','A clean landing · the crew cheer'][g.landing],touch.matches?'Walk with the stick. Drag to look around.':(padUsed?'Left stick to walk · Right stick to look · RT to run · A to jump':K('up')+K('left')+K('down')+K('right')+' to walk · Mouse to look · '+K('run')+' to run · Space to jump'),4.7);
+       notice(['Made fast','A steady landing','A clean landing · the crew cheer'][g.landing],byTouch()?'Your left thumb walks, and runs past the ring. Drag to look'+(sense.live&&sense.look?', or turn the device.':'.'):(padUsed?'Left stick to walk · Right stick to look · RT to run · A to jump':K('up')+K('left')+K('down')+K('right')+' to walk · Mouse to look · '+K('run')+' to run · Space to jump'),4.7);
        queue.push({at:g.run+5.2,top:g.rescued?'The fisher is home':g.cargo?'Your cargo is bound for the market':'Back on shore',
          line:g.rescued?'His family have seen him. They are waving from the head of the jetty.':g.cargo?'The porters will carry it up from the ship.':'',time:4.6});
        save();break;
@@ -147,8 +155,7 @@ export function gameplay(S,api){
    }
  }
  function clear(){
-   keys.clear();braking=fast=false;mouse.clear();focus=0;stick=null;stickX=stickY=0;padTurn=padMove=padSail=0;padSlow=padRun=false;lever=null;
-   id('stick').firstElementChild.style.transform='none'
+   keys.clear();mouse.clear();thumb.clear();focus=0;padTurn=padMove=padSail=0;padSlow=padRun=false
  }
  function enter(){
     if(menu.open)menu.close();clear();api.sound(false);api.enter();phase='';setSound();
@@ -165,7 +172,7 @@ export function gameplay(S,api){
     if(!S.game){api.sound(false);api.enter()}
     S.view='foot';S.playing=true;document.activeElement?.blur();
     setSound(gesture);
-    if(gesture){history.replaceState(null,'','#'+key);mouse.request()}
+    if(gesture){mark('#'+key);mouse.request()}
     api.paint();return true
  }
  function leave(){
@@ -173,10 +180,10 @@ export function gameplay(S,api){
     if(menu.open)menu.close();clear();mouse.release();api.leave();setSound()
  }
  function gallery(){
-   leave();history.replaceState(null,'','#landfall')
+   leave();mark('#landfall')
  }
  function reset(start=false,ship=g.ship){
-   if(g.exploring)history.replaceState(null,'','#play');
+   if(g.exploring)mark('#play');
    if(menu.open)menu.close();clear();if(!start)mouse.release();nav.reset(ship);select();blend=0;useTimer=-1;phase='';tipStamp=0;
    gustTip=skiffTip=greeted=false;queue.length=0;forget();
    aim=0;pitch=0;zoom=1;reveal=false;launching=false;bow=false;walkPitch=0;knelt=false;lower=0;
@@ -204,7 +211,11 @@ export function gameplay(S,api){
  function pause(){
    if(!S.game||menu.open||S.busy)return;
    S.playing=false;clear();mouse.release();setSound();
-   id('walkTo').hidden=!g.exploring;
+   id('walkTo').hidden=!g.exploring||handheld;
+   if(handheld)id('walkList').hidden=!g.exploring;
+   id('flipScreen').hidden=!shell||shell.angle()===0||sense.live;showSense();
+   copy(picture,'Picture · '+(api.light()?'Light':'Full'));
+   for(const show of steps)show();
    id('checkpoint').hidden=g.exploring||g.phase==='ready'||!kept();
    rebinding=null;id('keyMap').hidden=true;id('controls').setAttribute('aria-expanded','false');
    copy(id('missionBrief'),g.exploring?'The western passage leads to the sanctum. The dance pavilion stands beyond the east steps. Cross the outer gates to visit the village.':'Bring the ship from '+from(g.ship)+' to the jetty. Recover the lost cargo, and throw a line to the fisher adrift if you can spare the time. Dark, ruffled water marks a gust. Come alongside slowly: a hard knock sends cargo over the side. Ashore, carry the keeper’s flame up the south steps.');
@@ -249,18 +260,76 @@ export function gameplay(S,api){
     nav.jump()
  }
  function mute(){activeSound=!activeSound;setSound(true)}
+ // A tap that starts or resumes play is the moment a phone may be asked for
+ // its sense of movement, and for a screen held on its side.
+ function showSense(){
+   const look=id('motionLook'),steer=id('tiltSteer');
+   look.parentElement.hidden=steer.parentElement.hidden=!sense.offered;
+   look.checked=sense.look&&!sense.refused;steer.checked=sense.steer&&!sense.refused;
+   look.disabled=steer.disabled=sense.refused
+ }
+ function engage(){
+   if(!handheld)return;
+   // The system's question may take the window's attention for a moment.
+   asking=true;settled=performance.now()+1500;
+   sense.ask().then(()=>{asking=false;settled=performance.now()+700;showSense();phase=''});
+   // Once the player has left fullscreen it is theirs to ask for again.
+   if(android&&!windowed&&owner.fullscreenEnabled&&!owner.fullscreenElement)fullscreen(true)
+ }
+ const tapped=act=>e=>{engage();return act(e)};
  id('gameSound').onclick=mute;
- id('explore').onclick=()=>explore('hall',true);
+ id('explore').onclick=tapped(()=>explore('hall',true));
  id('walkTo').onchange=e=>{if(e.target.value)explore(e.target.value,true);e.target.value=''};
- id('begin').onclick=act;id('use').onclick=act;
- id('returnGame').onclick=()=>{if(S.busy)return;history.replaceState(null,'','#play');enter()};
+ id('begin').onclick=tapped(act);id('use').onclick=act;
+ id('returnGame').onclick=tapped(()=>{if(S.busy)return;mark('#play');enter()});
  id('openGallery').onclick=id('gallery').onclick=gallery;
- id('dismissGame').onclick=id('resume').onclick=resume;id('pauseGame').onclick=pause;
+ id('dismissGame').onclick=id('resume').onclick=tapped(resume);id('pauseGame').onclick=pause;
  id('reset').onclick=()=>{reset(false);resume()};
- id('resumeVoyage').onclick=id('checkpoint').onclick=recall;offer();
- id('again').onclick=()=>reset(true,next());id('wander').onclick=free;
- id('switchEye').onclick=eye;id('leap').onclick=hop;id('expand').hidden=!document.fullscreenEnabled;
- id('expand').onclick=async()=>{try{await(document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen());copy(id('expand'),document.fullscreenElement?'Windowed':'Fullscreen')}catch{}};
+ id('resumeVoyage').onclick=id('checkpoint').onclick=tapped(recall);offer();
+ id('again').onclick=tapped(()=>reset(true,next()));id('wander').onclick=free;
+ for(const [name,field] of [['motionLook','look'],['tiltSteer','steer']])id(name).onchange=e=>{
+   sense[field]=e.target.checked;sense.save();
+   if(e.target.checked)sense.ask().then(showSense)
+ };
+ showSense();
+ id('flipScreen').onclick=()=>shell?.flip();
+ // The full picture or the light one. The choice takes a fresh start to apply.
+ if(pocket)id('game4').hidden=true;
+ const picture=id('pictureMode');
+ picture.hidden=!handheld||!able;
+ picture.onclick=()=>{save();weary(!api.light());location.reload()};
+ const steps=[];
+ if(handheld){
+   // The system would draw a list its own way up, which is not the picture's
+   // when that is turned. Step through the choices instead.
+   for(const list of document.querySelectorAll('select:not(#walkTo)')){
+     const step=document.createElement('button');
+     step.type='button';step.id=list.id+'Step';
+     const show=()=>copy(step,list.selectedOptions[0]?.textContent??'');
+     step.onclick=()=>{
+       const open=Array.from(list.options).filter(o=>!o.disabled&&!o.hidden);
+       if(!open.length)return;
+       list.value=open[(open.indexOf(list.selectedOptions[0])+1)%open.length].value;
+       list.dispatchEvent(new Event('change',{bubbles:true}));show()
+     };
+     list.addEventListener('change',show);list.hidden=true;list.after(step);steps.push(show);
+     new MutationObserver(show).observe(list,{childList:true,subtree:true,characterData:true});show()
+   }
+   // Places to walk to, as buttons.
+   const places=document.createElement('div');
+   places.id='walkList';places.hidden=true;
+   for(const o of Array.from(id('walkTo').options).filter(o=>o.value)){
+     const go=document.createElement('button');
+     go.type='button';copy(go,o.textContent);go.onclick=tapped(()=>explore(o.value,true));places.append(go)
+   }
+   id('walkTo').after(places)
+ }
+ id('switchEye').onclick=eye;id('expand').hidden=!owner.fullscreenEnabled;
+ id('expand').onclick=async()=>{await fullscreen();copy(id('expand'),owner.fullscreenElement?'Windowed':'Fullscreen')};
+ owner.addEventListener('fullscreenchange',()=>{
+   if(!owner.fullscreenElement)windowed=true;
+   copy(id('expand'),owner.fullscreenElement?'Windowed':'Fullscreen')
+ });
  id('timeOfDay').onclick=()=>{
    twilight=twilight===null?0:twilight===0?1:twilight===1?1.9:null;
    copy(id('timeOfDay'),'Light · '+(twilight===null?'Natural':twilight===0?'Daylight':twilight===1?'Sunset':'Dusk'));api.paint()
@@ -293,7 +362,7 @@ export function gameplay(S,api){
  // Controls: one row for each action. Choose a row, then press the new key.
  const keyMap=id('keyMap');
  function commandText(){
-   copy(id('commands'),touch.matches?'Steer with the stick and drag to look. Hold Slow to drop sail, then push forward to hoist it. Tap the action when close.':'Move the mouse to look · Left click or '+K('act')+' to interact\nHold right click to focus · Scroll to zoom · '+K('center')+' resets the view\n'+K('left')+' / '+K('right')+' to steer · hold '+K('up')+' / '+K('down')+' to raise or lower the sail, as far as you choose · '+K('view')+' for bow view\n'+K('up')+K('left')+K('down')+K('right')+' to walk · '+K('run')+' to run · Space to jump · '+K('crouch')+' to crouch · '+K('mute')+' for sound\nController: left stick to steer and walk · right stick to look · RT and LT for the sail · A to interact');
+   copy(id('commands'),byTouch()?'At sea: '+(sense.live&&sense.steer?'tilt the device or swing the oar':'swing the oar with your left thumb')+' to steer, and slide the lever to set the sail. Hold it at the bottom to stop.\nOn foot: the left thumb walks, and runs past the ring. Drag to look'+(sense.live&&sense.look?' or turn the device':'')+', pinch to zoom, tap twice to level the view.':'Move the mouse to look · Left click or '+K('act')+' to interact\nHold right click to focus · Scroll to zoom · '+K('center')+' resets the view\n'+K('left')+' / '+K('right')+' to steer · hold '+K('up')+' / '+K('down')+' to raise or lower the sail, as far as you choose · '+K('view')+' for bow view\n'+K('up')+K('left')+K('down')+K('right')+' to walk · '+K('run')+' to run · Space to jump · '+K('crouch')+' to crouch · '+K('mute')+' for sound\nController: left stick to steer and walk · right stick to look · RT and LT for the sail · A to interact');
  }
  function labels(){
    commandText();
@@ -338,7 +407,11 @@ export function gameplay(S,api){
  },true);
  labels();
  document.addEventListener('visibilitychange',()=>{if(document.hidden&&S.game&&g.phase!=='ready')pause();setSound()});
- window.addEventListener('blur',()=>{if(active())pause();else clear()});
+ window.addEventListener('blur',()=>{
+   // Not for the moment the system asks its question, or the screen turns.
+   if(asking||performance.now()<settled)return;
+   if(active())pause();else clear()
+ });
  // Use the same physical movement cluster on different keyboard layouts.
  const binding=e=>/^Key[A-Z]$/.test(e.code)?e.code.slice(3).toLowerCase():e.key.toLowerCase();
  const kd=e=>{
@@ -367,7 +440,8 @@ export function gameplay(S,api){
  // recentre, Start to pause. It is read once a frame while one is connected.
  const dead=n=>Math.abs(n)<.17?0:(n-Math.sign(n)*.17)/.83;
  function rumble(strong,weak,ms){
-   if(!padUsed||reduced.matches)return;
+   if(reduced.matches)return;
+   if(!padUsed){if(byTouch())buzz(Math.round(8+ms*.35*Math.max(strong,weak)));return}
    try{joypad?.vibrationActuator?.playEffect?.('dual-rumble',{startDelay:0,duration:ms,strongMagnitude:strong,weakMagnitude:weak})?.catch?.(()=>{})}catch{}
  }
  function focusStep(n){
@@ -454,36 +528,26 @@ export function gameplay(S,api){
    const units=e.deltaMode===1?16:e.deltaMode===2?innerHeight:1;
    zoom=clamp(zoom*Math.exp(.001*units*e.deltaY),.46,1.22);e.preventDefault();api.paint()
  },{passive:false});
- const pad=id('stick');
- function steer(e){
-   if(stick!==e.pointerId)return;
-   const rect=pad.getBoundingClientRect(),dx=e.clientX-rect.left-rect.width/2,dy=e.clientY-rect.top-rect.height/2;
-   const d=Math.max(31,Math.hypot(dx,dy));
-   stickX=dx/d;stickY=-dy/d;
-   pad.firstElementChild.style.transform='translate('+(31*stickX)+'px,'+(-31*stickY)+'px)'
- }
- pad.onpointerdown=e=>{pad.setPointerCapture(e.pointerId);stick=e.pointerId;steer(e)};
- pad.onpointermove=steer;
- pad.onlostpointercapture=()=>{stick=null;stickX=stickY=0;pad.firstElementChild.style.transform='none'};
- id('brake').onpointerdown=e=>{id('brake').setPointerCapture(e.pointerId);braking=fast=true};
- id('brake').onlostpointercapture=()=>{braking=fast=false};
  const down=k=>Number(keys.has(k));
  function step(dt,peers){
    lower=reduced.matches?Number(knelt):mix(lower,Number(knelt),1-Math.exp(-dt*18));
    const close=mouse.focusing()&&!launching?1:0;
    focus=reduced.matches?close:mix(focus,close,1-Math.exp(-dt*24));
-   if(launching&&(keys.size||stick||padMove||padTurn))act();
+   if(launching&&(keys.size||thumb.held||padMove||padTurn))act();
    if(g.phase==='sail')blend=clamp(blend+dt/1.48);
    const ship=sailing();
-   const sides=down('d')-down('a')+stickX+padTurn,arrows=down('arrowright')-down('arrowleft');
-   const quick=fast||down('shift')>0||(!ship&&padRun);
+   // Tilt steers the ship while it is under way and no thumb is on the oar.
+   const afloat=ship&&g.phase==='sail'&&byTouch();
+   sense.steering=afloat;sense.looking=byTouch()&&!(afloat&&sense.steer);
+   const sides=down('d')-down('a')+thumb.x+padTurn+(afloat&&!thumb.held?sense.tilt:0),arrows=down('arrowright')-down('arrowleft');
+   const quick=thumb.run||down('shift')>0||(!ship&&padRun);
    // Running stands the walker up.
    if(!ship&&quick&&knelt)knelt=false;
-   const going=!ship&&!reveal&&quick&&(stickY||down('w')||down('arrowup')||down('s')||down('arrowdown')||padMove||sides)?1:0;
+   const going=!ship&&!reveal&&quick&&(thumb.y||down('w')||down('arrowup')||down('s')||down('arrowdown')||padMove||sides)?1:0;
    haste=reduced.matches?0:mix(haste,going,1-Math.exp(-dt*5.5));
    nav.step(dt,{
-       brake:braking||(ship&&padSlow),fast:quick,low:knelt,set:ship?lever:null,
-       forward:reveal?0:clamp(stickY+down('w')+down('arrowup')-down('s')-down('arrowdown')+(ship?padSail:padMove),-1,1),
+       brake:ship&&padSlow,fast:quick,low:knelt,set:ship?thumb.set:null,
+       forward:reveal?0:clamp(thumb.y+down('w')+down('arrowup')-down('s')-down('arrowdown')+(ship?padSail:padMove),-1,1),
        turn:reveal?0:clamp(ship?-(arrows+sides):arrows,-1,1),
        strafe:reveal||ship?0:clamp(sides,-1,1)
    },peers);
@@ -503,7 +567,7 @@ export function gameplay(S,api){
      notice('“You brought him home.”','The fisher’s family will float a lamp for your ship tonight.',5.4)
    }
    if(reveal&&g.celebrate>2.98){root.classList.add('finished');id('victory').hidden=false}
-   if(g.phase==='sail'&&distance(target())<55&&!tipStamp){tipStamp=1;notice('Ease into the landing',touch.matches?'Hold Slow to reef the sail. Tie up beside the pier.':'Hold S to slow down. Press E to tie up by the pier.',4.3)}
+   if(g.phase==='sail'&&distance(target())<55&&!tipStamp){tipStamp=1;notice('Ease into the landing',byTouch()?'Slide the sail lever down to slow her. Tie up beside the pier.':'Hold S to slow down. Press E to tie up by the pier.',4.3)}
    if(activeSound&&initiated)voice.step(g)
  }
  function view(mobile){
@@ -573,7 +637,11 @@ export function gameplay(S,api){
  }
  function hud(){
    const sea=sailing(),t=target(),d=distance(t),finish=g.phase==='lit',wish=finish&&g.release===null;
-   root.classList.toggle('offering',launching);root.classList.toggle('aloft',g.air>0);
+   root.classList.toggle('offering',launching);root.classList.toggle('aloft',g.air>0);root.classList.toggle('afloat',sea);
+   if(stooped!==knelt){stooped=knelt;id('duck').setAttribute('aria-pressed',String(knelt))}
+   // Keep the screen lit while the voyage is under way.
+   const under=S.game&&S.playing&&g.phase!=='ready'&&!menu.open;
+   if(under!==vigil){vigil=under;if(handheld)awake(under)}
    if(phase!==g.phase){
       phase=g.phase;root.dataset.stage=phase;
       copy(id('chapter'),sea?'I   ·   The homecoming':phase==='foot'?'II   ·   The south gate':!finish?'III   ·   The offering':'Konark   ·   Free roam');
@@ -582,8 +650,8 @@ export function gameplay(S,api){
       // Key names come from a fixed list of plain keys, so they are safe to place in markup.
       id('keys').innerHTML=padUsed?(sea?'<span>Steer <kbd>L</kbd></span><span>Raise / lower sail <kbd>RT</kbd><kbd>LT</kbd></span><span>Look <kbd>R</kbd> &nbsp; View <kbd>X</kbd></span>':'<span>Move <kbd>L</kbd> &nbsp; Look <kbd>R</kbd></span><span>Jump <kbd>A</kbd> &nbsp; Run <kbd>RT</kbd> &nbsp; Crouch <kbd>X</kbd></span>')
         :(sea?'<span>Steer <kbd>'+K('left')+'</kbd><kbd>'+K('right')+'</kbd></span><span>Raise / lower sail <kbd>'+K('up')+'</kbd><kbd>'+K('down')+'</kbd></span><span>View <kbd>'+K('view')+'</kbd> &nbsp; Recenter <kbd>'+K('center')+'</kbd></span>':'<span>Move <kbd>'+K('up')+K('left')+K('down')+K('right')+'</kbd></span><span>Jump <kbd>Space</kbd> &nbsp; Run <kbd>'+K('run')+'</kbd> &nbsp; Crouch <kbd>'+K('crouch')+'</kbd></span>');
-      copy(id('brake'),sea?'Slow':'Run');id('switchEye').title=sea?'Change view ('+K('view')+')':'Crouch ('+K('crouch')+')';
-      id('leap').hidden=sea;
+      id('switchEye').title=sea?'Change view ('+K('view')+')':'Crouch ('+K('crouch')+')';
+      id('leap').hidden=id('duck').hidden=sea;
       id('updates').style.opacity=useTimer>g.run?'1':'0';
    }
    if(g.phase==='ready')return;
@@ -615,7 +683,7 @@ export function gameplay(S,api){
    if(!side.hidden){
       const left=bearing<0;
       side.style.left=left?'var(--edge)':'auto';
-      side.style.right=left?'auto':'var(--edge)';
+      side.style.right=left?'auto':'var(--edge-r)';
       copy(side,left?'◂  '+label:label+'  ▸')
    }
    const parcels=g.parcels;
@@ -629,6 +697,7 @@ export function gameplay(S,api){
      const set=Math.round(g.throttle*100);
      copy(id('sailText'),g.throttle===0?'Sail down':(g.brake?'Reefing · ':g.gust>.55?'Gust · sail ':'Sail ')+set+'%');
      id('sailDraw').style.width=Math.round(g.power*100)+'%';id('sailSet').style.left=set+'%';
+     thumb.show(g.throttle,g.power);
      id('windNeedle').setAttribute('transform','rotate('+((g.yaw-g.wind)*180/PI)+')');
      if(nav.canTow()){action='Throw a line';urgent=true}
      else if(nav.canDock()){action='Tie up & go ashore';urgent=true}
@@ -652,6 +721,6 @@ export function gameplay(S,api){
    // Leave the title still for reduced motion. Direct input still updates it.
    return reduced.matches&&g.phase==='ready'
  }
- return {g,sailing,enter,explore,leave,view,step,hud,light:()=>twilight??nav.level(),reduced:fixed}
+ return {g,sailing,enter,explore,leave,view,step,hud,tell:notice,light:()=>twilight??nav.level(),reduced:fixed}
 }
 

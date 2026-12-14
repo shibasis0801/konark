@@ -1,11 +1,106 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Konark · The first sign of home</title>
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script>
+// On a phone or tablet this page becomes a shell. It holds the game in a
+// frame and keeps that frame in landscape, turning it a quarter when the
+// device is held upright. src/stage.js is the game's side of it.
+(function(){
+ var d=document,root=d.documentElement;
+ var handheld=matchMedia('(pointer:coarse)').matches||!!(navigator.userAgentData&&navigator.userAgentData.mobile);
+ if(handheld)root.classList.add('handheld');
+ if(self!==top){try{parent.konarkShell&&parent.konarkShell.fit()}catch(e){}return}
+ if(!handheld)return;
+ root.classList.add('shell');
+ var frame=null,edge=null,quarter=90,turn=false;
+ // Held upright, as the system sees it. A tall window on a screen that is
+ // itself on its side, as when two apps share it, is left as it is.
+ function upright(){
+   var o=screen.orientation;
+   if(o&&o.type)return o.type.indexOf('portrait')===0;
+   if(typeof orientation==='number')return orientation%180===0;
+   return true
+ }
+ // Where the frame may go. Two screens with a gap between them: the larger one.
+ function room(){
+   var v=window.visualViewport,w=Math.round(v?v.width:innerWidth),h=Math.round(v?v.height:innerHeight),box={x:0,y:0,w:w,h:h};
+   var parts=(window.viewport&&viewport.segments)||(v&&v.segments)||null;
+   if(parts&&parts.length===2){
+     var a=parts[0],b=parts[1],gap=Math.max(b.left-a.right,b.top-a.bottom);
+     if(gap>1){var s=a.width*a.height>=b.width*b.height?a:b;box={x:Math.round(s.left),y:Math.round(s.top),w:Math.round(s.width),h:Math.round(s.height)}}
+   }
+   return box
+ }
+ function fit(){
+   if(!frame)return;
+   var b=room(),s=frame.style;
+   turn=b.h>b.w&&upright();
+   s.width=(turn?b.h:b.w)+'px';s.height=(turn?b.w:b.h)+'px';
+   s.transform='translate('+b.x+'px,'+b.y+'px)'+(!turn?'':quarter===90?' translateX('+b.w+'px) rotate(90deg)':' translateY('+b.h+'px) rotate(-90deg)');
+   root.classList.toggle('turned',turn);
+   // The notch and the home bar stay where they are on the device, so the
+   // room kept clear for them turns with the picture.
+   var c=getComputedStyle(edge),e=[c.paddingTop,c.paddingRight,c.paddingBottom,c.paddingLeft].map(function(n){return parseFloat(n)||0});
+   var m=!turn?e:quarter===90?[e[1],e[2],e[3],e[0]]:[e[3],e[0],e[1],e[2]];
+   try{
+     var inner=frame.contentDocument.documentElement;
+     ['top','right','bottom','left'].forEach(function(side,i){inner.style.setProperty('--safe-'+side,m[i]+'px')});
+     inner.classList.toggle('turned',turn)
+   }catch(x){}
+ }
+ window.konarkShell={
+   fit:fit,
+   // How far the frame is turned clockwise, and which way it turns when it does.
+   angle:function(){return turn?quarter:0},
+   facing:function(){return quarter},
+   face:function(q){if((q===90||q===270)&&q!==quarter){quarter=q;fit()}},
+   flip:function(){quarter=quarter===90?270:90;fit()},
+   // Fullscreen, and where the system can hold the screen on its side, that too.
+   immerse:function(){
+     if(!root.requestFullscreen)return Promise.resolve(false);
+     try{
+       return root.requestFullscreen({navigationUI:'hide'}).then(function(){
+         var o=screen.orientation;
+         return o&&o.lock?o.lock('landscape').catch(function(){}):0
+       }).then(function(){return true},function(){return false})
+     }catch(x){return Promise.resolve(false)}
+   },
+   start:function(){
+     edge=d.createElement('i');edge.id='stageEdge';
+     frame=d.createElement('iframe');frame.id='stage';frame.title=d.title;
+     frame.allow='fullscreen; accelerometer; gyroscope; magnetometer; gamepad; screen-wake-lock; autoplay';
+     frame.src=location.pathname+location.search+location.hash;
+     frame.addEventListener('load',function(){fit();try{frame.contentWindow.focus()}catch(x){}});
+     d.body.append(edge,frame);fit()
+   }
+ };
+ addEventListener('resize',fit);addEventListener('orientationchange',fit);
+ if(window.visualViewport)visualViewport.addEventListener('resize',fit);
+ if(screen.orientation&&screen.orientation.addEventListener)screen.orientation.addEventListener('change',fit);
+ if(navigator.devicePosture&&navigator.devicePosture.addEventListener)navigator.devicePosture.addEventListener('change',fit);
+ // An address typed or followed on this page goes to the game.
+ addEventListener('hashchange',function(){
+   try{if(frame&&frame.contentWindow.location.hash!==location.hash)frame.contentWindow.location.replace(location.pathname+location.search+location.hash)}catch(x){}
+ });
+ d.addEventListener('gesturestart',function(e){e.preventDefault()});
+ d.addEventListener('DOMContentLoaded',function(){Array.prototype.slice.call(d.body.children).forEach(function(n){if(n!==frame&&n!==edge)n.remove()})})
+})();
+</script><title>Konark · The first sign of home</title>
 <meta name="description" content="Sail home to the Sun Temple of Konark around 1280 CE. Explore a 3D reconstruction of the Odishan coast, the carved stone chariot and seven returning vessels.">
 <meta property="og:title" content="Konark · The first sign of home"><meta property="og:description" content="Take the helm, bring your ship home and light the lamps at Konark.">
 <meta property="og:type" content="website"><meta property="og:image" content="https://konark.shibasis.dev/preview.jpg"><meta property="og:url" content="https://konark.shibasis.dev/">
 <meta name="twitter:card" content="summary_large_image"><meta name="theme-color" content="#12252b">
+<link rel="manifest" href="/app.webmanifest"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Konark"><link rel="apple-touch-icon" href="/icon-180.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='9' fill='%2312252b'/%3E%3Cg stroke='%23f7d391' stroke-width='2' fill='none'%3E%3Ccircle cx='20' cy='20' r='15'/%3E%3Cpath d='M5 20h30M20 5v30M9 9l22 22M9 31 31 9'/%3E%3Ccircle cx='20' cy='20' r='4' fill='%2312252b'/%3E%3C/g%3E%3C/svg%3E">
 <style>
-:root{--ivory:#fff7e8;--amber:#f7d391;--deep:#12252b;--line:#fff5db42;--shade:#12232ad1;--pad:clamp(18px,3.1vw,54px);color-scheme:dark}
+:root{--ivory:#fff7e8;--amber:#f7d391;--deep:#12252b;--line:#fff5db42;--shade:#12232ad1;--pad:clamp(18px,3.1vw,54px);color-scheme:dark;
+--safe-top:env(safe-area-inset-top,0px);--safe-right:env(safe-area-inset-right,0px);--safe-bottom:env(safe-area-inset-bottom,0px);--safe-left:env(safe-area-inset-left,0px)}
+html.shell,html.shell body{position:fixed;inset:0;background:#000;touch-action:none;overscroll-behavior:none}
+html.handheld,html.handheld body{overscroll-behavior:none;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+html.handheld *{-webkit-tap-highlight-color:transparent}
+html.handheld:not(.shell) body{touch-action:pan-x pan-y}
+html.handheld :is(#save8k,#ultra8,#refineHint){display:none}
+html.shell body>:not(#stage,#stageEdge){display:none!important}
+#stage{position:absolute;left:0;top:0;border:0;transform-origin:0 0;background:var(--deep)}
+#stageEdge{position:fixed;left:0;top:0;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
 *{box-sizing:border-box}
 body,html{width:100%;height:100%;margin:0;background:var(--deep);color:var(--ivory);overflow:hidden;font:14px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
 button,input{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}button{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;background:none;min-height:40px;padding:0;white-space:nowrap;transition:background .24s,color .24s}button:hover{color:var(--amber)}button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(--amber);outline-offset:3px}a{color:var(--amber)}
@@ -27,7 +122,7 @@ svg{height:20px;width:20px;flex-shrink:0;stroke:currentColor;fill:none;stroke-li
 @media(max-width:406px){.tools button.round{width:32px;height:34px;min-height:34px}.brand #mark{display:none}}
 #control{pointer-events:none;opacity:0;transition:opacity .3s;user-select:none}#control button,#control input,#fleetBox,dialog{pointer-events:auto}.ready #control{opacity:1}.ready.clean #control{opacity:0;visibility:hidden}
 .grad{background:linear-gradient(180deg,#06121c8a 0%,#09172247 9%,transparent 22%,transparent 72%,#061c273d 82%,#041921c7 100%)}
-header,footer{position:absolute;left:var(--pad);right:var(--pad)}header{top:max(24px,env(safe-area-inset-top));display:flex;align-items:center;justify-content:space-between}
+header,footer{position:absolute;left:var(--pad);right:var(--pad)}header{top:max(24px,var(--safe-top));display:flex;align-items:center;justify-content:space-between}
 .brand{display:flex;align-items:center;gap:14px;text-shadow:0 2px 12px #07152169}
 #mark svg{width:52px;height:52px;display:block;stroke-width:.99;color:var(--amber);filter:drop-shadow(0 1px 4px #46250044)}
 h1{font:400 clamp(24px,2.29vw,36px)/1.1 Georgia,"Times New Roman",serif;letter-spacing:.168em;text-transform:uppercase;margin:0 0 5px}
@@ -38,7 +133,7 @@ h1{font:400 clamp(24px,2.29vw,36px)/1.1 Georgia,"Times New Roman",serif;letter-s
 #load{z-index:12;place-content:center;text-align:center;background:radial-gradient(ellipse at 50% 35%,#294757,#0e2028 74%);font:19px/1.6 Georgia,serif;padding:12%}#load:not([hidden]){display:grid}
 #load b{font:normal 36px Georgia,serif;letter-spacing:.17em;color:var(--amber);margin-left:.17em}#load span{margin-top:12px;font:11px system-ui;letter-spacing:.2em;text-transform:uppercase}
 [hidden]{display:none!important}
-footer{bottom:max(20px,env(safe-area-inset-bottom));display:grid;gap:17px}
+footer{bottom:max(20px,var(--safe-bottom));display:grid;gap:17px}
 .dock{display:grid;grid-template-columns:1fr auto 1fr;gap:20px}
 .views{padding:5px;gap:2px;border-radius:40px;justify-self:center}
 .views button{padding:0 clamp(10px,1.4vw,23px);border-radius:30px;font-size:13px;font-weight:500}
@@ -75,10 +170,10 @@ dialog{margin:auto;width:min(560px,92vw);max-height:86dvh;background:#12282ff7;b
 @media(max-width:1220px){#tip{display:none}.dock{grid-template-columns:auto 1fr;gap:12px}.views{justify-self:end}.views button{padding:0 15px}}
 @media(max-width:932px){.views button{padding:0 11px;gap:6px}.views button svg{display:none}.dock{gap:7px}#fleet{padding:0 11px;gap:6px}.tools{gap:5px}#mark svg{width:41px;height:41px}.brand{gap:8px}.brand .eyebrow{font-size:8px}#fleetBox{bottom:111px}}
 @media(max-width:731px){
- :root{--pad:14px}#foot{top:71px}header{top:max(16px,env(safe-area-inset-top))}.views{width:100%;justify-content:space-between;border-radius:18px;padding:4px;gap:1px}.views button{font-size:10px;min-height:48px;flex:1;padding:3px;flex-direction:column;gap:3px;border-radius:14px}.views button svg{width:18px;height:18px;display:block}
+ :root{--pad:14px}#foot{top:71px}header{top:max(16px,var(--safe-top))}.views{width:100%;justify-content:space-between;border-radius:18px;padding:4px;gap:1px}.views button{font-size:10px;min-height:48px;flex:1;padding:3px;flex-direction:column;gap:3px;border-radius:14px}.views button svg{width:18px;height:18px;display:block}
  .dock{display:flex;flex-direction:column;align-items:stretch;gap:10px}#fleet{align-self:flex-start;font-size:12px;padding:0 13px;min-height:40px}.brand{gap:7px}h1{font-size:20px;letter-spacing:.12em;margin-bottom:3px}.brand .eyebrow{letter-spacing:.11em}#mark svg{width:35px;height:35px}
  .round{width:36px;min-height:36px;height:36px}.tools{gap:4px}.tools svg{width:17px}.timeline{gap:8px}.timeline label,.timeline span{font-size:8px;letter-spacing:.088em}.timeline #play{height:33px;min-height:33px;width:33px}.timeline input{height:38px}
- footer{gap:7px;bottom:max(10px,env(safe-area-inset-bottom))}#fleetBox{bottom:158px;max-height:calc(100dvh - 234px)}#origin{top:75px}#origin b{font-size:19px}#notes{padding:16px 23px}.grad{background:linear-gradient(#0c19258c,transparent 21%,transparent 64%,#061920c9)}
+ footer{gap:7px;bottom:max(10px,var(--safe-bottom))}#fleetBox{bottom:158px;max-height:calc(100dvh - 234px)}#origin{top:75px}#origin b{font-size:19px}#notes{padding:16px 23px}.grad{background:linear-gradient(#0c19258c,transparent 21%,transparent 64%,#061920c9)}
 }
 @media(max-height:520px){#foot{top:52px}header{top:9px}footer{gap:1px;bottom:4px}.views button{min-height:32px;font-size:11px}#fleetBox{bottom:92px;max-height:calc(100dvh - 155px)}#origin{top:53px}#origin .eyebrow{display:none}#origin b{font-size:16px}#fleet{min-height:35px}#mark svg{width:37px;height:37px}h1{font-size:21px}}
 @media(max-width:365px){#mark{display:none}.tools{gap:3px}.round{width:34px;height:34px;min-height:34px}.views button{font-size:9px}}
@@ -121,7 +216,7 @@ body.picking #sea{cursor:crosshair}body.picking #sea:active{cursor:grabbing}
 @media(prefers-reduced-motion:reduce){#load span:after{animation:none}}
 #cameraBox #textureInfo{color:var(--amber);margin:11px 0 1px}
 #stills{line-height:2}
-#voyage{display:none;position:fixed;inset:0;pointer-events:none;user-select:none;touch-action:none;text-shadow:0 2px 5px #04101ebd;--gold:#ffda94;--edge:clamp(24px,3.55vw,84px);--base:max(env(safe-area-inset-bottom),clamp(24px,4.55vh,70px))}
+#voyage{display:none;position:fixed;inset:0;pointer-events:none;user-select:none;touch-action:none;text-shadow:0 2px 5px #04101ebd;--gold:#ffda94;--edge:clamp(24px,3.55vw,84px);--edge-r:var(--edge);--base:max(var(--safe-bottom),clamp(24px,4.55vh,70px))}
 #voyage button,#returnGame{pointer-events:auto}
 #returnGame{position:absolute;top:86px;right:var(--pad);height:33px;min-height:33px;border-radius:24px;background:#08161d98;border:1px solid #ffdfae75;padding:0 14px;color:var(--amber);font-size:12px}
 #returnGame:hover{background:#112332}
@@ -131,9 +226,9 @@ body.gaming #sea{cursor:default}
 body.gaming:has(#voyage[data-mouse=free]:not([data-stage=ready],.finished)) #sea{cursor:crosshair}
 body.gaming:has(#voyage[data-mouse=drag]:not([data-stage=ready],.finished)) #sea{cursor:grab}
 #voyage[data-mouse=locked] :is(#switchEye,#gameBar){display:none}
-#lockHelp{display:none;position:absolute;right:var(--edge);top:max(28px,env(safe-area-inset-top));align-items:center;gap:16px;font-size:12px}
+#lockHelp{display:none;position:absolute;right:var(--edge);top:max(28px,var(--safe-top));align-items:center;gap:16px;font-size:12px}
 #voyage[data-mouse=locked] #lockHelp{display:flex}
-#lookHelp{position:absolute;right:var(--edge);top:max(79px,env(safe-area-inset-top));font-size:12px;line-height:1.45}
+#lookHelp{position:absolute;right:var(--edge);top:max(79px,var(--safe-top));font-size:12px;line-height:1.45}
 #lookHelp span,#clickKey{display:none}
 #voyage[data-mouse=free] #captureHelp,#voyage[data-mouse=drag] #dragHelp,#voyage[data-mouse=locked] #clickKey{display:inline-flex}
 #clickKey{align-items:center;gap:8px}
@@ -143,10 +238,10 @@ body.gaming:has(#voyage[data-mouse=drag]:not([data-stage=ready],.finished)) #sea
 #voyage:not([data-mouse=free]) #startHelp{display:none}
 .gameShade,#changeover{position:absolute;inset:0;background:linear-gradient(180deg,#100c0978,#090e121e 16%,transparent 33%,transparent 65%,#020a107e 100%);pointer-events:none}
 #changeover{background:#1a0e08;opacity:0}
-#intro{position:absolute;left:6.1vw;bottom:max(env(safe-area-inset-bottom),9.6vh);text-shadow:0 3px 28px #29130685}
+#intro{position:absolute;left:max(6.1vw,calc(var(--safe-left) + 10px));bottom:max(var(--safe-bottom),9.6vh);text-shadow:0 3px 28px #29130685}
 #voyage.offering .inPlay:not(#use,#updates),#voyage:not([data-stage=ready]) #intro,#voyage[data-stage=ready] .inPlay,#voyage.finished .inPlay{display:none!important}
 #voyage[data-stage=ready] .gameShade{background:linear-gradient(4deg,#020e18b0,transparent 53%),radial-gradient(ellipse at 11% 87%,#04131bb3 0%,transparent 52%)}
-#gameBar{display:flex;position:absolute;top:max(24px,env(safe-area-inset-top));right:var(--edge);gap:12px}
+#gameBar{display:flex;position:absolute;top:max(24px,var(--safe-top));right:var(--edge);gap:12px}
 #gameBar button,#switchEye{background:#1014165e;backdrop-filter:blur(10px);border:1px solid #ffecd852;box-shadow:0 2px 10px #20090014}
 #gameBar button:hover,#switchEye:hover{background:#0a1416be}
 #gameSound:not([data-off=true]) .strike{display:none}#gameSound[data-off=true] svg{opacity:.67}
@@ -161,7 +256,7 @@ body.gaming:has(#voyage[data-mouse=drag]:not([data-stage=ready],.finished)) #sea
 #voyage .primary,#pauseMenu .primary{color:#271d17;background:#ffdc9e;box-shadow:inset 0 0 0 1px #fff3c985,0 2px 13px #20110634}
 #voyage .primary:hover,#pauseMenu .primary:hover{background:#ffedc4}
 #begin svg{width:25px;height:23px;margin-left:28px}
-#quest{position:absolute;left:var(--edge);top:max(4.43vh,26px,env(safe-area-inset-top));text-shadow:0 2px 6px #271404e6}
+#quest{position:absolute;left:var(--edge);top:max(4.43vh,26px,var(--safe-top));text-shadow:0 2px 6px #271404e6}
 #chapter{font-size:10px;letter-spacing:.19em}
 #goal{font:normal clamp(19px,1.75vw,35px)/1.29 Georgia,serif;margin:5px 0 4px}
 #progressText,#tipLine,#timeScore{font-size:13px;color:#ffedd2;letter-spacing:.02em}
@@ -173,7 +268,7 @@ body.gaming:has(#voyage[data-mouse=drag]:not([data-stage=ready],.finished)) #sea
 #sailBar{position:relative;width:92px;height:4px;margin-top:7px;border-radius:2px;background:#fff3e038;box-shadow:0 1px 3px #0007}
 #sailDraw{position:absolute;left:0;top:0;bottom:0;border-radius:2px;background:var(--gold)}
 #sailSet{position:absolute;top:-4px;width:2px;height:12px;margin-left:-1px;border-radius:1px;background:#fffaf0;box-shadow:0 0 3px #000a}
-#heading{position:absolute;top:max(22px,env(safe-area-inset-top));left:50%;width:min(32vw,430px);transform:translateX(-50%);height:40px;overflow:hidden;mask-image:linear-gradient(90deg,transparent,#000 20% 80%,transparent)}
+#heading{position:absolute;top:max(22px,var(--safe-top));left:50%;width:min(32vw,430px);transform:translateX(-50%);height:40px;overflow:hidden;mask-image:linear-gradient(90deg,transparent,#000 20% 80%,transparent)}
 #ticks{position:absolute;width:100%;height:17px;border-bottom:1px solid #ffebc496;background:repeating-linear-gradient(90deg,#fff9 0 1px,transparent 1px 13px) bottom/100% 4px no-repeat}
 #bearing{position:absolute;top:12px;height:12px;width:12px;background:#ffc977;transform:translateX(-50%) rotate(45deg);border:1px solid #463620}
 #heading:after{content:"";position:absolute;top:21px;left:50%;border:4px solid transparent;border-bottom-color:white;transform:translateX(-50%)}
@@ -184,11 +279,11 @@ body.gaming:has(#voyage[data-mouse=drag]:not([data-stage=ready],.finished)) #sea
 #updates{position:absolute;left:50%;bottom:calc(var(--base) + 70px);transform:translateX(-50%);text-align:center;width:min(96%,610px);line-height:1.5;transition:opacity .38s}
 #notify{font:23px Georgia,serif;letter-spacing:.012em;margin-bottom:4px}
 #timeScore{position:absolute;left:var(--edge);top:calc(max(4.43vh,26px) + 87px);font-size:12px;font-variant-numeric:tabular-nums}
-#frameRate{position:absolute;left:50%;top:max(10px,env(safe-area-inset-top));transform:translateX(-50%);font:500 11px/1.2 ui-monospace,Menlo,monospace;font-variant-numeric:tabular-nums;color:#ffedd2;opacity:.82;white-space:nowrap}
+#frameRate{position:absolute;left:50%;top:max(10px,var(--safe-top));transform:translateX(-50%);font:500 11px/1.2 ui-monospace,Menlo,monospace;font-variant-numeric:tabular-nums;color:#ffedd2;opacity:.82;white-space:nowrap}
 #showRate{width:100%}
 #keys{position:absolute;right:var(--edge);bottom:var(--base);display:flex;gap:10px;flex-direction:column;align-items:end;font-size:12px}
 kbd{display:inline-flex;align-items:center;justify-content:center;min-width:22px;padding:3px 5px;background:#090f13a1;border-radius:4px;border:1px solid #ffedd6a6;color:#ffefd5;margin-left:4px;font:600 11px system-ui}
-#switchEye{width:40px;height:40px;min-height:40px;border-radius:50%;position:absolute;right:calc(var(--edge) + 106px);top:max(24px,env(safe-area-inset-top))}
+#switchEye{width:40px;height:40px;min-height:40px;border-radius:50%;position:absolute;right:calc(var(--edge) + 106px);top:max(24px,var(--safe-top))}
 #use{position:absolute;left:50%;bottom:var(--base);transform:translate(-50%,0);border-radius:4px;background:#09171d96;border:1px solid #ffecd484;padding:0 19px 0 10px;min-height:44px;font-size:14px;gap:12px}
 #use.urgent{background:#ffda93;color:#2e2419;border-color:#fff9d9;animation:halo 2s ease infinite}
 #use.urgent kbd{background:none;border-color:#635024;color:#2e2419}
@@ -199,12 +294,17 @@ kbd{display:inline-flex;align-items:center;justify-content:center;min-width:22px
 #pauseMenu h2,#victory b{font:normal 43px/1.2 Georgia,serif;margin:6px auto 12px;display:block}
 #pauseMenu p,#victory p{line-height:1.54;color:#fff5dfd6;font-size:14px}
 #pauseMenu>button{width:49%;padding:0 8px;border:1px solid #ffffff24;margin-top:8px;font-size:13px}
-#lookOptions{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 20px;padding:14px 0;border-block:1px solid #ffe8ae30;font-size:13px;margin-bottom:8px}
-#lookOptions label{display:flex;align-items:center;gap:8px;cursor:pointer}
-#lookOptions input{margin:0;accent-color:#ffdc9e}
-#lookOptions label:first-child{width:100%;gap:14px}
-#sensitivity{flex:1;min-width:40px}
-#speedValue{color:var(--amber);text-align:right;font-variant-numeric:tabular-nums;min-width:40px}
+:is(#lookOptions,#handOptions){display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 20px;padding:14px 0;border-block:1px solid #ffe8ae30;font-size:13px;margin-bottom:8px}
+:is(#lookOptions,#handOptions) label{display:flex;align-items:center;gap:8px;cursor:pointer}
+:is(#lookOptions,#handOptions) input{margin:0;accent-color:#ffdc9e}
+:is(#lookOptions,#handOptions) label:first-child{width:100%;gap:14px}
+#sensitivity,#touchSpeed{flex:1;min-width:40px}
+#speedValue,#touchSpeedValue{color:var(--amber);text-align:right;font-variant-numeric:tabular-nums;min-width:40px}
+#handOptions label{min-height:40px}#handOptions input[type=checkbox]{width:20px;height:20px}
+#handOptions button{min-height:40px;padding:0 14px;border:1px solid #ffffff24;border-radius:4px;font:550 13px system-ui,sans-serif}
+#visitsStep,#skyModeStep{flex:1;width:auto!important;height:auto!important;min-height:34px!important;padding:0 10px;border:1px solid #fff2;border-radius:9px;background:#19323c;color:var(--amber);font:500 13px system-ui}
+#walkList{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:6px;margin-top:8px}
+#walkList button{min-height:44px;padding:0 8px;border:1px solid #ffffff24;border-radius:4px;font:550 13px system-ui,sans-serif}
 #keyMap{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;padding:12px 0;border-block:1px solid #ffe8ae30;margin-bottom:8px}
 #keyMap[hidden]{display:none}
 #keyMap button{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:36px;padding:0 10px;border:1px solid #ffffff24;border-radius:4px;font:500 12px system-ui,sans-serif;color:inherit;background:none;text-align:left;cursor:pointer}
@@ -224,11 +324,11 @@ kbd{display:inline-flex;align-items:center;justify-content:center;min-width:22px
 #victory b{font-size:clamp(38px,4vw,70px);margin-top:9px}
 @keyframes halo{50%{box-shadow:0 0 20px #ffaf4688}}
 @media(pointer:coarse),(max-width:800px){
- #voyage{--edge:18px;--base:max(22px,env(safe-area-inset-bottom))}
- #gameBar{gap:7px;top:max(18px,env(safe-area-inset-top))}
+ #voyage{--edge:18px;--base:max(22px,var(--safe-bottom))}
+ #gameBar{gap:7px;top:max(18px,var(--safe-top))}
  #gameBar button,#switchEye{width:37px;height:37px;min-height:37px}
- #switchEye{right:calc(var(--edge) + 88px);top:max(18px,env(safe-area-inset-top))}
- #quest{top:max(20px,env(safe-area-inset-top));max-width:calc(100% - 165px)}
+ #switchEye{right:calc(var(--edge) + 88px);top:max(18px,var(--safe-top))}
+ #quest{top:max(20px,var(--safe-top));max-width:calc(100% - 165px)}
  #keys,#use kbd,#heading{display:none}#touchPad{display:block}
  #voyage:not([data-mouse=touch]) #touchPad{display:none}
  #voyage:not([data-mouse=touch]) #use kbd{display:inline-flex}
@@ -236,7 +336,6 @@ kbd{display:inline-flex;align-items:center;justify-content:center;min-width:22px
  #touchPad button,#stick{position:absolute;width:104px;height:104px;bottom:var(--base);left:var(--edge);border:1px solid #ffedd88a;pointer-events:auto;touch-action:none;background:#10222c4f;border-radius:100%}
  #stick span{width:42px;height:42px;position:absolute;top:30px;left:30px;background:#ffe0afbf;border:2px solid #fff4e6a8;border-radius:50%;box-shadow:0 3px 10px #030f148a}
  #touchPad button{left:auto;right:var(--edge);width:63px;height:63px;background:#04141c85;font-size:13px}
- #touchPad #leap{right:calc(var(--edge) + 76px)}
  #use{left:auto;right:var(--edge);bottom:calc(var(--base) + 77px);transform:none;padding:0 13px}
  #navGear{bottom:calc(var(--base) + 113px);gap:5px}#dial svg{width:55px;height:55px}#knots{font-size:23px!important}
  #progressText,#tipLine{font-size:11px}#timeScore{top:122px;font-size:10px}
@@ -251,8 +350,62 @@ kbd{display:inline-flex;align-items:center;justify-content:center;min-width:22px
  #navGear{bottom:var(--base);left:calc(var(--edge) + 119px)}#updates{bottom:31%;width:52%}
  #quest{top:15px}#goal{font-size:17px}#timeScore{top:87px}#victory{bottom:3%}
 }
+/* Thumbs. A phone, tablet or foldable is always shown on its side: the
+   left thumb steers or walks, the right sets the sail or jumps. */
+#walkZone,#sailLever{display:none}
+#voyage[data-mouse=touch]{--edge:max(16px,var(--safe-left));--edge-r:max(16px,var(--safe-right));--base:max(16px,var(--safe-bottom),3.6vh);--thumb:clamp(100px,27vh,134px);--tap:clamp(60px,16.5vh,78px);--lever:clamp(54px,14.5vh,68px);-webkit-user-select:none;-webkit-touch-callout:none}
+#voyage[data-mouse=touch] #gameBar{right:var(--edge-r);gap:10px;top:max(12px,var(--safe-top))}
+#voyage[data-mouse=touch] :is(#gameBar button,#switchEye){width:44px;height:44px;min-height:44px}
+#voyage[data-mouse=touch] #switchEye{right:calc(var(--edge-r) + 108px);top:max(12px,var(--safe-top))}
+#voyage[data-mouse=touch]:not(.afloat) #switchEye{display:none}
+#voyage[data-mouse=touch] #quest{top:max(14px,var(--safe-top));max-width:min(46%,calc(100% - 230px))}
+#voyage[data-mouse=touch] #stick{width:var(--thumb);height:var(--thumb);left:var(--edge);bottom:var(--base);transition:opacity .2s}
+#voyage[data-mouse=touch] #stick span{width:42%;height:42%;top:29%;left:29%}
+#voyage[data-mouse=touch].afloat #stick:before,#voyage[data-mouse=touch].afloat #stick:after{content:'‹';position:absolute;top:50%;left:8%;transform:translateY(-56%);font:300 26px/1 system-ui;color:#ffedd8b8;text-shadow:none}
+#voyage[data-mouse=touch].afloat #stick:after{content:'›';left:auto;right:8%}
+#voyage[data-mouse=touch]:not(.afloat) #walkZone{display:block;position:absolute;left:0;top:24%;bottom:0;width:46%;pointer-events:auto;touch-action:none}
+#voyage[data-mouse=touch]:not(.afloat) #stick{pointer-events:none;opacity:.55}
+#voyage[data-mouse=touch]:not(.afloat) #stick.held{opacity:1}
+#stick.fast{border-color:#ffd58c;box-shadow:0 0 0 3px #ffcf7a55,0 0 22px #ffb85440}
+#stick.fast:after{content:'Run';position:absolute;left:50%;top:-22px;transform:translateX(-50%);font:600 10px system-ui;letter-spacing:.14em;text-transform:uppercase;color:var(--gold)}
+#voyage[data-mouse=touch].afloat #sailLever{display:block;position:absolute;right:var(--edge-r);bottom:var(--base);width:var(--lever);height:clamp(140px,42vh,260px);pointer-events:auto;touch-action:none;--set:0;--draw:0}
+#sailLever i{position:absolute;inset:0;border-radius:calc(var(--lever)/2);border:1px solid #ffedd88a;background:#10222c5c;overflow:hidden}
+#sailLever i:after{content:'';position:absolute;left:0;right:0;bottom:0;height:calc(var(--draw)*100%);background:linear-gradient(0deg,#ffda9422,#ffda9452)}
+#sailLever b{position:absolute;left:5px;right:5px;aspect-ratio:1;bottom:calc(5px + var(--set)*(100% - var(--lever)));border-radius:50%;background:#ffe0afd0;border:2px solid #fff4e6b8;box-shadow:0 3px 10px #030f148a}
+#sailLever:before{content:'Sail';position:absolute;bottom:calc(100% + 7px);left:50%;transform:translateX(-50%);font:600 10px system-ui;letter-spacing:.16em;text-transform:uppercase;color:var(--gold)}
+#sailLever.held i{background:#10222c8f;border-color:#ffd58c}
+#voyage[data-mouse=touch] #touchPad button{width:var(--tap);height:var(--tap);right:var(--edge-r);bottom:var(--base);font:600 12px system-ui;letter-spacing:.05em}
+#voyage[data-mouse=touch] #touchPad #duck{width:calc(var(--tap)*.82);height:calc(var(--tap)*.82);right:calc(var(--edge-r) + var(--tap) + 12px)}
+#touchPad #duck{font-size:11px;letter-spacing:0}
+#touchPad #duck[aria-pressed=true]{background:#ffda93d9;color:#2e2419;border-color:#fff9d9;text-shadow:none}
+#touchPad button:active{background:#ffe2b052}
+#voyage[data-mouse=touch] #use{left:auto;transform:none;min-height:48px;padding:0 16px;right:var(--edge-r);bottom:calc(var(--base) + var(--tap) + 12px)}
+#voyage[data-mouse=touch].afloat #use{right:calc(var(--edge-r) + var(--lever) + 14px);bottom:var(--base)}
+#voyage[data-mouse=touch] #navGear{left:calc(var(--edge) + var(--thumb) + 14px);bottom:var(--base)}
+#voyage[data-mouse=touch] #updates{width:min(50%,440px)}
+#voyage[data-mouse=touch] #lookHelp{right:var(--edge-r)}
+@media(min-width:640px){#voyage[data-mouse=touch] #heading{display:block;top:max(10px,var(--safe-top));width:min(28vw,300px)}}
+@media(max-width:520px){
+ #voyage[data-mouse=touch] #navGear{left:var(--edge);bottom:calc(var(--base) + var(--thumb) + 12px)}
+ #voyage[data-mouse=touch].afloat #use{right:var(--edge-r);bottom:calc(var(--base) + clamp(140px,42vh,260px) + 30px)}
+ #voyage[data-mouse=touch] #updates{width:92%}
+}
+/* In the hands the menu opens on its buttons, with the reading below them. */
+html.handheld #pauseMenu{width:min(740px,94vw);padding:16px 22px 18px}
+html.handheld #pauseMenu[open]{display:flex;flex-wrap:wrap;align-content:flex-start;align-items:center;gap:8px 1.55%}
+html.handheld #pauseMenu>*{order:4;flex:0 0 100%;margin:0}
+html.handheld #pauseMenu>.menuHead{order:0;flex:1 0 100%}
+html.handheld #pauseMenu>h2{order:0;font-size:27px;line-height:1.2;margin:-48px 0 0;pointer-events:none}
+html.handheld #pauseMenu>.menuHead .eyebrow{visibility:hidden}
+html.handheld #pauseMenu>button{order:1;flex:0 0 32.3%;width:auto;min-height:46px}
+html.handheld #pauseMenu>#walkList{order:2}
+html.handheld #pauseMenu>#handOptions{order:3;padding:8px 0}
+html.handheld #pauseMenu>#keyMap{order:3}
+html.handheld #pauseMenu p{font-size:12.5px}html.handheld #commands{padding:0;line-height:1.55}
+html.handheld #gameCapture{display:none}
+@media(max-width:560px){html.handheld #pauseMenu>button{flex-basis:49.2%}}
 #voyage:not([data-stage=ready]) #shipsAtSea{display:none}
-#shipsAtSea{display:flex;position:absolute;bottom:max(env(safe-area-inset-bottom),9.6vh);right:5vw;align-items:center;text-align:center;text-shadow:0 1px 5px #000b}
+#shipsAtSea{display:flex;position:absolute;bottom:max(var(--safe-bottom),9.6vh);right:5vw;align-items:center;text-align:center;text-shadow:0 1px 5px #000b}
 #shipsAtSea>span{min-width:151px;line-height:1}
 #courseName{display:block;font:23px/1.2 Georgia,serif}
 #fleetLog{display:block;font:600 9px/1.4 system-ui;letter-spacing:.16em;text-transform:uppercase;color:var(--gold);margin-bottom:3px}
@@ -264,8 +417,8 @@ kbd{display:inline-flex;align-items:center;justify-content:center;min-width:22px
 #fleetDots .safe{background:#ffce78;box-shadow:0 0 6px #ffd16d}
 #fleetDots .chosen{outline:1px solid #ffecb9;outline-offset:2px}
 @media(max-width:740px) and (min-height:491px){
- #shipsAtSea{right:auto;left:calc(6.1vw - 12px);bottom:max(env(safe-area-inset-bottom),4.6vh)}
- #intro{bottom:calc(max(env(safe-area-inset-bottom),4.6vh) + 63px)}
+ #shipsAtSea{right:auto;left:calc(6.1vw - 12px);bottom:max(var(--safe-bottom),4.6vh)}
+ #intro{bottom:calc(max(var(--safe-bottom),4.6vh) + 63px)}
  #shipsAtSea>span{min-width:154px}
  #courseName{font-size:20px}
 }
@@ -281,6 +434,7 @@ kbd{display:inline-flex;align-items:center;justify-content:center;min-width:22px
 @media(max-width:480px){#intro .gameBtns{gap:1px}#intro button{padding:0 2.15vw;font-size:clamp(11px,3.2vw,13px)}#intro{left:4vw}#intro .primary svg{display:none}}
 </style></head>
 <body>
+<script>window.konarkShell&&konarkShell.start()</script>
 <canvas id="sea" aria-label="Sail home to Konark. Use WASD to sail or walk, move the mouse to look, click or press E to interact, and press Escape to pause."></canvas><canvas id="frozen" aria-hidden="true" hidden></canvas><canvas id="still" aria-hidden="true" hidden></canvas><div class="light"></div><span id="refine" hidden></span>
 <div id="load" role="status"><b>KONARK</b><span>Approaching the coast of Kalinga</span></div>
 <section id="voyage" aria-label="Konark game" data-stage="ready">
@@ -318,7 +472,7 @@ kbd{display:inline-flex;align-items:center;justify-content:center;min-width:22px
   </div>
   <div id="timeScore" class="inPlay"></div><div id="frameRate" hidden></div>
   <div id="keys" class="inPlay"></div>
-  <div class="inPlay" id="touchPad"><div id="stick"><span></span></div><button class="round" id="brake" aria-label="Brake or run">Slow</button><button class="round" id="leap" aria-label="Jump" hidden>Jump</button></div>
+  <div class="inPlay" id="touchPad"><div id="walkZone"></div><div id="stick"><span></span></div><div id="sailLever" role="slider" aria-label="Sail" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i><b></b></div><button class="round" id="duck" aria-label="Crouch" aria-pressed="false" hidden>Crouch</button><button class="round" id="leap" aria-label="Jump" hidden>Jump</button></div>
   <button class="inPlay" id="switchEye" aria-label="Switch view" title="Change view (V)"><svg viewBox="0 0 24 24"><path d="M2 12s7-14 20 0c-13 14-20 0-20 0Z"/><circle cx="12" cy="12" r="3.4"/></svg></button>
   <button id="use" class="inPlay"><span id="clickKey" aria-label="Left click or"><svg viewBox="0 0 16 22" aria-hidden="true"><rect x="1" y="1" width="14" height="20" rx="7"/><path d="M8 1v9H1V8a7 7 0 0 1 7-7Z" fill="currentColor"/></svg></span><kbd>E</kbd><span></span></button>
   <div id="victory" hidden><span id="winTop"></span><b>Home at last</b><p></p><div class="gameBtns"><button id="wander" class="primary">Walk to the pier</button><button id="again">Sail again</button></div></div>
@@ -332,6 +486,12 @@ kbd{display:inline-flex;align-items:center;justify-content:center;min-width:22px
    <label>Mouse sensitivity<input type="range" id="sensitivity" min="20" max="250" step="5" value="100"><output id="speedValue" for="sensitivity">100%</output></label>
    <label><input type="checkbox" id="captureMouse" checked>Capture mouse</label>
    <label><input type="checkbox" id="invertY">Invert Y</label>
+ </div>
+ <div id="handOptions" hidden>
+   <label>Look speed<input type="range" id="touchSpeed" min="40" max="220" step="5" value="100"><output id="touchSpeedValue" for="touchSpeed">100%</output></label>
+   <label><input type="checkbox" id="motionLook" checked>Turn the device to look</label>
+   <label><input type="checkbox" id="tiltSteer" checked>Tilt to steer</label>
+   <button type="button" id="pictureMode" hidden>Picture · Full</button><button type="button" id="flipScreen" hidden>Flip the picture</button>
  </div>
  <div id="keyMap" hidden aria-label="Keys"></div>
  <button class="primary" id="resume">Resume</button><button id="reset">Choose ship</button>
