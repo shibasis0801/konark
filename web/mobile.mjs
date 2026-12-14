@@ -2,8 +2,11 @@
 // attitude, then opens the built game as each kind of device and plays it
 // with real touches: through the frame the shell turns on its side, with
 // the sail lever, the oar, the walking thumb, two fingers at once, a pinch,
-// and readings from the device's own sense of movement.
-//   node mobile.mjs [--live] [--headed] [--shots] [--only=phone,wide,tablet,fold,desk]
+// and readings from the device's own sense of movement. Chrome stands in for
+// that sensor, so a reading reaches the game the way a phone's does: through
+// the browser, into the frame, at the browser's own pace, and only when it
+// has changed. `--made` sends events made up inside the page instead.
+//   node mobile.mjs [--live] [--headed] [--shots] [--made] [--only=phone,wide,tablet,fold,desk,odd]
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright-core';
 import {mkdirSync,existsSync} from 'node:fs';
@@ -13,7 +16,7 @@ import {attitude,turnBetween,across,lean,upright} from './src/attitude.js';
 import {hands} from './touching.mjs';
 const args=process.argv.slice(2),flag=k=>args.includes('--'+k);
 const only=args.find(a=>a.startsWith('--only='))?.slice(7).split(',');
-const host='https://konark.shibasis.dev',live=flag('live'),shots=flag('shots');
+const host='https://konark.shibasis.dev',live=flag('live'),shots=flag('shots'),made=flag('made');
 if(shots)mkdirSync('review/mobile',{recursive:true});
 const {sin,cos,asin,atan2,PI,abs,hypot}=Math,DEG=180/PI;
 
@@ -62,6 +65,7 @@ function posture(angle,{heading=0,back=.4,roll=0}={}){
 const devices={
  phone:{viewport:{width:393,height:852},deviceScaleFactor:3,isMobile:true,hasTouch:true},
  wide:{viewport:{width:852,height:393},deviceScaleFactor:3,isMobile:true,hasTouch:true},
+ small:{viewport:{width:320,height:568},deviceScaleFactor:2,isMobile:true,hasTouch:true},
  tablet:{viewport:{width:1180,height:820},deviceScaleFactor:2,isMobile:true,hasTouch:true},
  fold:{viewport:{width:884,height:1104},deviceScaleFactor:2,isMobile:true,hasTouch:true},
  desk:{viewport:{width:1280,height:720}}
@@ -92,8 +96,28 @@ async function open(name,store={}){
  await page.goto(host+'/#play',{waitUntil:'domcontentloaded',timeout:45000});
  const {view,session,finger,box,touch}=await hands(page,name!=='desk');
  await view.waitForSelector('#begin',{state:'visible',timeout:45000});
- const sense=async(angle,pose)=>view.evaluate(([alpha,beta,gamma])=>{dispatchEvent(new DeviceOrientationEvent('deviceorientation',{alpha,beta,gamma}))},posture(angle,pose).angles);
- return {name,page,view,context,session,finger,box,touch,sense}
+ // The browser's sensor has to be there before the game first listens for it,
+ // as a phone's is, so it is set before the first touch.
+ const reading=(angle,pose)=>{const [alpha,beta,gamma]=posture(angle,pose).angles;return {alpha,beta,gamma}};
+ let sensor=false;
+ if(name!=='desk'&&!made){
+   const angle=await page.evaluate(()=>(screen.orientation.angle+konarkShell.angle())%360);
+   await session.send('DeviceOrientation.setDeviceOrientationOverride',reading(angle,{}));
+   sensor=true
+ }
+ const sense=(angle,pose)=>sensor?session.send('DeviceOrientation.setDeviceOrientationOverride',reading(angle,pose))
+   :view.evaluate(({alpha,beta,gamma})=>{dispatchEvent(new DeviceOrientationEvent('deviceorientation',{alpha,beta,gamma}))},reading(angle,pose));
+ // A device held in one attitude. A hand is never quite still, and a browser
+ // passes on only a reading that has changed, so this one trembles a little.
+ let tremble=1;
+ const hold=async(angle,pose,ms)=>{
+   for(const end=Date.now()+ms;Date.now()<end;){
+     tremble=-tremble;
+     await sense(angle,{...pose,roll:(pose.roll??0)+.003*tremble});
+     await page.waitForTimeout(40)
+   }
+ };
+ return {name,page,view,context,session,finger,box,touch,sense,hold}
 }
 const text=(view,id)=>view.evaluate(id=>document.getElementById(id).textContent,id);
 const until=async(d,what,test,ms=9000)=>{
@@ -154,7 +178,7 @@ async function handheld(name){
    await until(d,'The oar did not come back to rest',async()=>!await has(d,'#stick','held'));
    // Tilting the device steers, level leaves her alone, and a thumb on the oar comes first.
    const angle=await turnedBy(d);
-   const hold=async(pose,ms)=>{for(const end=Date.now()+ms;Date.now()<end;){await d.sense(angle,pose);await page.waitForTimeout(40)}};
+   const hold=(pose,ms)=>d.hold(angle,pose,ms);
    await hold({roll:0},500);
    const level=await yaw(d);await hold({roll:0},900);
    assert.ok(abs(await yaw(d)-level)<.02,name+': level leaves the helm alone');
@@ -191,14 +215,14 @@ async function handheld(name){
    // Held the other way up, the picture turns to match.
    if(turn){
      const other=(angle+180)%360;
-     for(let i=0;i<4;i++){await d.sense(other,{});await page.waitForTimeout(40)}
+     await d.hold(other,{},200);
      assert.equal(await page.evaluate(()=>konarkShell.angle()),270,name+': the picture turns over with the device');
      assert.ok(/rotate\(-90deg\)/.test(await page.evaluate(()=>document.getElementById('stage').style.transform)));
      // Touches still land where they are seen.
      await d.touch('#pauseGame');await view.waitForSelector('#pauseMenu[open]');
      await d.touch('#resume');
      await until(d,'The menu did not close when turned over',()=>view.evaluate(()=>!document.getElementById('pauseMenu').open));
-     for(let i=0;i<4;i++){await d.sense(angle,{});await page.waitForTimeout(40)}
+     await d.hold(angle,{},200);
      assert.equal(await page.evaluate(()=>konarkShell.angle()),90)
    }
    await d.context.close()
@@ -267,12 +291,15 @@ async function handheld(name){
    assert.ok(off(near)>off(again)*1.15,name+': a pinch brought the view nearer ('+again+' to '+near+')');
    await tap2();
    // Turning the device looks around: to the right, then up.
-   const angle=await turnedBy(d),start=await yaw(d),level=await pin(d);
-   for(let i=0;i<=10;i++){await d.sense(angle,{heading:.02*i});await page.waitForTimeout(25)}
+   const angle=await turnedBy(d);
+   // A phone's readings never stop, so the turn begins from one a moment old.
+   await d.hold(angle,{},240);await d.sense(angle,{});await page.waitForTimeout(60);
+   const start=await yaw(d),level=await pin(d);
+   for(let i=1;i<=10;i++){await d.sense(angle,{heading:.02*i});await page.waitForTimeout(25)}
    await page.waitForTimeout(150);
    const round=-(await yaw(d)-start);
    assert.ok(abs(round-.2)<.03,name+': turning the device a fifth of a radian turned the view '+round);
-   for(let i=0;i<=10;i++){await d.sense(angle,{heading:.2,back:.4-.012*i});await page.waitForTimeout(25)}
+   for(let i=1;i<=10;i++){await d.sense(angle,{heading:.2,back:.4-.012*i});await page.waitForTimeout(25)}
    await page.waitForTimeout(150);
    assert.ok((await pin(d))[1]>level[1]+25,name+': tipping the device back looked up');
    await shot(d,'foot');
@@ -319,6 +346,30 @@ if(!only||only.includes('odd')){
    await until(d,'The game did not follow the folded screen',()=>d.view.evaluate(()=>innerWidth===800&&innerHeight===360&&document.getElementById('sea').clientWidth===800));
    await d.context.close()
  }
+ // The smallest phone, with a voyage to continue: nothing on the title lies over anything else.
+ {
+   const d=await open('small',{'konark.v3.checkpoint':voyage()}),{view}=d;
+   await view.waitForSelector('#resumeVoyage',{state:'visible',timeout:45000});
+   const names=['#begin','#resumeVoyage','#explore','#openGallery','#prevShip','#nextShip'],boxes=[];
+   for(const name of names)boxes.push(await d.box(name));
+   for(let i=0;i<names.length;i++)for(let j=i+1;j<names.length;j++){
+     const a=boxes[i],b=boxes[j];
+     assert.ok(a.x+a.w<=b.x+.5||b.x+b.w<=a.x+.5||a.y+a.h<=b.y+.5||b.y+b.h<=a.y+.5,names[i]+' lies over '+names[j]+' on the smallest phone')
+   }
+   await shot(d,'title');
+   await d.context.close()
+ }
+ // A phone with a slow processor draws less, and keeps the full picture and its pace.
+ {
+   const d=await open('wide'),{view,session}=d;
+   await d.touch('#begin');await stage(d,'sail');
+   await session.send('Emulation.setCPUThrottlingRate',{rate:4});
+   await until(d,'A slow processor did not thin what is drawn',()=>view.evaluate(()=>+localStorage.getItem('konark.v3.thin')>=1),45000);
+   await session.send('Emulation.setCPUThrottlingRate',{rate:1});
+   assert.equal(await view.evaluate(()=>localStorage.getItem('konark.v3.light')),null,'A slow processor is no reason for the light picture');
+   assert.match(await text(view,'renderSize'),/samples/);
+   await d.context.close()
+ }
  // A device that has shown it cannot hold the full picture opens with the light one, and can be asked to try again.
  {
    const d=await open('wide',{'konark.v3.light':'1','konark.v3.checkpoint':voyage()}),{page,view}=d;
@@ -345,7 +396,34 @@ if(!only||only.includes('odd')){
    assert.equal(await text(view,'pictureMode'),'Picture · Light');
    await d.context.close()
  }
- console.log('odd: a tall window, folding and unfolding, and the light picture, chosen and forced, passed')
+ console.log('odd: a tall window, folding and unfolding, the smallest phone, a slow processor, and the light picture, chosen and forced, passed')
+}
+
+if(!live&&(!only||only.includes('arrival'))){
+ // Down a slow line the loading screen says how much has arrived, and then
+ // what the last wait is for. The game's script is the last file in.
+ const context=await browser.newContext(devices.wide),page=await context.newPage();
+ page.on('pageerror',e=>errors.push('arrival: '+e.message));
+ await page.route(host+'/**',async route=>{
+   const file=new URL(route.request().url()).pathname,path=resolve('public'+(file==='/'?'/index.html':file));
+   if(file.endsWith('.js'))await new Promise(r=>setTimeout(r,1800));
+   return existsSync(path)?route.fulfill({path}):route.fulfill({status:404,body:'Missing'})
+ });
+ await page.goto(host+'/#play',{waitUntil:'commit',timeout:45000});
+ const said=new Set;
+ for(const end=Date.now()+60000;Date.now()<end;){
+   const frame=page.frames().find(f=>f!==page.mainFrame());
+   const now=frame&&await frame.evaluate(()=>{const load=document.getElementById('load'),told=document.getElementById('arrived');return load&&told?{told:told.textContent,over:load.hidden}:null}).catch(()=>null);
+   if(now?.told)said.add(now.told);
+   if(now?.over)break;
+   await page.waitForTimeout(60)
+ }
+ const shares=[...said].filter(s=>/^\d+%$/.test(s)).map(parseFloat);
+ assert.ok(shares.length&&shares.every(n=>n>=0&&n<100),'The loading screen gave no share of what had arrived: '+[...said]);
+ assert.ok(said.has('Raising the temple'),'The loading screen did not say what the last wait was for: '+[...said]);
+ assert.ok(await page.evaluate(()=>!document.getElementById('load')),'The page that only holds the game shows no loading screen of its own');
+ await context.close();
+ console.log('arrival: the share that has arrived, then what the last wait is for')
 }
 assert.deepEqual(errors,[]);
 await browser.close();

@@ -11,8 +11,19 @@ import {bloomChain} from './bloom.js';
 // antialiased renderer and the fog built into each material.
 export function finish(renderer,scene,camera,light){
   const key=light.key,air=light.air;
-  if(!renderer.extensions.has('EXT_color_buffer_float')||slim)
-    return Object.assign(()=>renderer.render(scene,camera),{post:false});
+  // The scene itself. Every placement in it is worked out once, here, for
+  // whatever is drawn ahead of the picture (the water's mirror, see
+  // reflection.js) and for the picture.
+  const view=run=>{
+    const own=scene.matrixWorldAutoUpdate;
+    if(own){scene.updateMatrixWorld();scene.matrixWorldAutoUpdate=false}
+    try{run.before?.(renderer,scene,camera);renderer.render(scene,camera)}
+    finally{scene.matrixWorldAutoUpdate=own}
+  };
+  if(!renderer.extensions.has('EXT_color_buffer_float')||slim){
+    const direct=Object.assign(()=>view(direct),{post:false});
+    return direct
+  }
   const resolution=new T.Vector2(),crop=new T.Vector4(0,0,1,1);
   const rt=new T.WebGLRenderTarget(1,1,{
     type:T.HalfFloatType,samples:Math.min(4,renderer.capabilities.maxSamples),
@@ -249,7 +260,7 @@ export function finish(renderer,scene,camera,light){
   const display=new T.Vector2();
   const run=Object.assign((playing=false,fast=false,raw=null,output8k=false,ship=null)=>{
     // A device that could not keep up draws straight to the screen from here on.
-    if(!run.post){renderer.setRenderTarget(null);renderer.render(scene,camera);return}
+    if(!run.post){renderer.setRenderTarget(null);view(run);return}
     u.nearFar.value.set(camera.near,camera.far);u.edgeFilter.value=fast;
     u.bloomGain.value=.052+.05*Math.min(1,Math.max(0,lightLevel.value-1));
     u.frame.value=playing?(u.frame.value+1)%64:0;
@@ -278,7 +289,7 @@ export function finish(renderer,scene,camera,light){
     else superRes.reset();
     if(reconstruct&&!upscale)aa.begin(rt,display,resolution);
     else aa.reset();
-    renderer.setRenderTarget(rt);renderer.render(scene,camera);
+    renderer.setRenderTarget(rt);view(run);
     // The people's own movement, while the lens still has this frame's offset.
     if(reconstruct)moved.draw(resolution);else moved.reset();
     if(reconstruct&&!upscale)aa.restore();

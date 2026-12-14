@@ -10,8 +10,10 @@ export function reflections(water,state){
  // being drawn into: the browser drops that draw, and the whole beach went
  // missing from the reflection. Lend it a plain damp tone for that pass.
  const damp=new T.DataTexture(new Uint8Array([96,90,80,255]),1,1);damp.needsUpdate=true;
- let last=-1,fov=-1,aspect=-1,phase=-1;
+ let last=-1,fov=-1,aspect=-1,phase=-1,ahead=null;
  water.onBeforeRender=function(r,scene,c,...args){
+   // Drawn ahead of this pass already (see before, below).
+   if(ahead===c){ahead=null;return}
    const now=u.time.value,s=state();
    const fast=s.game&&!s.busy&&(s.quality==='auto'||s.quality==='smooth'||s.quality==='fluid');
    // Broad, rippled highlights need less resolution than the eye buffer.
@@ -26,8 +28,10 @@ export function reflections(water,state){
       return
    }
    // The near shadows are redrawn on odd frames. Keep to even ones, so
-   // that no frame pays for both.
-   if(play&&last>=0&&now-last<.11&&(s.frame&1)){u.eye.value.copy(c.position);return}
+   // that no frame pays for both. A device that is thinning what it draws
+   // (see detail.js) redraws the mirror half as often again.
+   const every=s.thin>=2?4:2;
+   if(play&&last>=0&&now-last<.055*every&&(s.frame%every)){u.eye.value.copy(c.position);return}
    if(play)s.mirrorDetail?.(true);
    u.mirrorSampler.value=damp;
    try{render.call(this,r,scene,c,...args)}
@@ -35,7 +39,23 @@ export function reflections(water,state){
    eye.copy(c.position);orientation.copy(c.quaternion);
    fov=c.fov;aspect=c.aspect;phase=u.lightLevel.value;last=now
  };
- return (camera,target)=>{
+ // The mirror drawn ahead of the picture, and not from inside it. The
+ // renderer keeps one record of the lights for each depth of drawing, and
+ // looks up afresh the program of every material that is drawn at one depth
+ // and then at another: twice a frame, for every surface in both. Drawn
+ // ahead, the mirror and the picture share the one record.
+ const before=(r,scene,c)=>{
+   ahead=null;
+   for(let o=water;o;o=o.parent)if(!o.visible)return;
+   if(c.parent===null&&c.matrixWorldAutoUpdate)c.updateMatrixWorld();
+   // The shadows are drawn by the picture's own pass, with its own detail.
+   const due=r.shadowMap.needsUpdate;
+   r.shadowMap.needsUpdate=false;
+   try{water.onBeforeRender(r,scene,c)}
+   finally{r.shadowMap.needsUpdate=due}
+   ahead=c
+ };
+ return Object.assign((camera,target)=>{
    const p=camera.position;
    if(p.z>=83.1)return true;
    // The sanctuary has one opening, into a long enclosed passage due east.
@@ -49,5 +69,5 @@ export function reflections(water,state){
    const visible=dz>0&&!(Math.abs(p.x-10)<82&&Math.abs(p.z)<50&&p.y<19&&target.z<p.z&&p.distanceToSquared(target)<1225);
    if(!visible)last=-1;
    return visible
- }
+ },{before})
 }

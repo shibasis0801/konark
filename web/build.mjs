@@ -83,8 +83,10 @@ if(!quick&&!prepare)execFileSync('sips',['-Z','1460','-s','formatOptions','88',s
 // that opens is only a shell around the game (see src/page.html), so the script
 // is started by the page itself, and only where it will run.
 const early='<link rel="preload" as="script" href="'+js+'">'+Object.values(lite).map(u=>'<link rel="preload" as="image" href="'+u+'" crossorigin>').join('');
+// What each of those weighs on the wire, for the share shown while they arrive.
+const weights=Object.fromEntries([[js,gzipSync(fs.readFileSync(output+js),{level:6}).length],...Object.values(lite).map(u=>[u,fs.statSync(output+u).size])]);
 const start='<script>window.konarkShell||document.body.appendChild(Object.assign(document.createElement("script"),{src:"'+js+'"}))</script>';
-write('index.html',read('src/page.html').replace('url(/preview.jpg)',prepare?'none':'url(/preview.jpg)').replace('</head>',early+'</head>').replace('<!-- APP -->',start).replace('<!-- VIEWS -->',links));
+write('index.html',read('src/page.html').replace('url(/preview.jpg)',prepare?'none':'url(/preview.jpg)').replace('</head>',early+'</head>').replace('/*SIZES*/{}',JSON.stringify(weights)).replace('<!-- APP -->',start).replace('<!-- VIEWS -->',links));
 write('references/index.html',read('src/index-template.html').replace("const photos=[","const photos="+JSON.stringify(["24 Chariot Wheels, illustrative intricate carving in one at the Konarka Sun Temple.jpg","Closeup of the center of a stone wheel - Konark Sun Temple, Orissa, India.jpg","Konark Sun Temple Statue of Sun God.jpg","Main doorway of Sun Temple, Konark.jpg"]).slice(0,-1)+",").replaceAll('href="Konark.html"','href="/"'));
 write('_headers',`/*
   X-Content-Type-Options: nosniff

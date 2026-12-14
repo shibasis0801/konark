@@ -69,23 +69,51 @@ export function panels(batch,root,material,cast=true){
 }
 // Use the main eye for every pass. A reflected or shadow camera must never
 // replace the geometry that is about to be drawn in the main pass.
-export function detailControl(scene,camera){
+//
+// A device held in the hands pays several times what a desk does for every
+// draw, and shows the picture on far fewer pixels. There (`handheld`) the
+// tiers change by the size of the picture with no floor to it, things too
+// small on the glass to matter are left out (see sieve below), and `thin`
+// (0 to 3, see main.js) asks for more of both when the device still cannot
+// keep its pace.
+const nothing=g=>g.index?g.index.count===0:!(g.attributes.position?.count>0);
+const reach=[1,.8,.64,.5];
+export function detailControl(scene,camera,handheld=false){
  const parts=[],animated=[],point=new T.Vector3();
- scene.traverse(o=>{if(o.screenDetail)parts.push(o);if(o.selectInstances)animated.push(o)});
+ let half=0;
+ scene.traverse(o=>{
+   if(o.screenDetail){parts.push(o);o.screenDetail.mask=o.layers.mask;o.screenDetail.empty=o.screenDetail.ranges.map(r=>nothing(r[1]))}
+   if(o.selectInstances)animated.push(o)
+ });
+ const sift=handheld?sieve(scene,camera):null;
+ // A tier with nothing in it is not sent to be drawn at all. Left in the
+ // list it would still be looked up, bound and set up, for no triangles.
+ const show=(o,d,level)=>{
+   o.geometry=level<0?d.original:d.ranges[level][1];
+   d.gone=level>=0&&d.empty[level];
+   o.layers.mask=d.gone||d.speck?0:d.mask
+ };
  // The water's mirror is rippled and blurred, and is drawn again several
  // times a second. It takes the coarsest tier of every surface that has one.
  const coarse=on=>{
    for(const o of parts){
      const d=o.screenDetail;
-     o.geometry=on?d.ranges[d.ranges.length-1][1]:d.level<0?d.original:d.ranges[d.level][1]
+     if(on){
+       const last=d.ranges.length-1;
+       o.geometry=d.ranges[last][1];
+       if(d.empty[last])o.layers.mask=0
+     }else show(o,d,d.level)
    }
+   sift?.mirror(on)
  };
- return Object.assign((game,height)=>{
+ return Object.assign((game,height,thin=0)=>{
    const focal=height/(2*Math.tan(camera.fov*Math.PI/360));
-   const bias=Math.max(.79,Math.min(2.5,focal/1030));
+   const bias=Math.max(handheld?.5:.79,Math.min(2.5,focal/1030))*(handheld?reach[thin]:1);
    for(const o of animated)o.selectInstances(camera,game,bias);
-   for(const o of parts){
-      const d=o.screenDetail;
+   // Half of them each frame while playing: a tier changes over metres.
+   half^=1;
+   for(let i=game?half:0,step=game?2:1;i<parts.length;i+=step){
+      const o=parts[i],d=o.screenDetail;
       if(!game&&d.level===-1)continue;
       let level=-1;
       if(game){
@@ -99,7 +127,100 @@ export function detailControl(scene,camera){
       }
       if(level===d.level)continue;
       d.level=level;
-      o.geometry=level<0?d.original:d.ranges[level][1]
+      show(o,d,level)
    }
+   sift?.choose(game,focal,thin)
  },{coarse})
+}
+
+// What a handheld leaves out of the picture, by its width on the glass in
+// pixels: anything narrower than `speck`, and anything up to four times that
+// which has more triangles than it could ever show (six to the pixel: a
+// carved horse of 37,000 at eight pixels across). The water's mirror, which
+// is rippled and blurred, leaves out whatever is narrower than `faint`.
+// Lit, solid surfaces only: a lamp's flame is a few pixels and seen for miles.
+const speck=[3,5,8,12],faint=[12,20,32,48];
+function sieve(scene,camera){
+ const dull=m=>!Array.isArray(m)&&(m.isMeshStandardMaterial||m.isMeshPhongMaterial||m.isMeshLambertMaterial)&&!m.transparent&&m.blending===T.NormalBlending&&
+   (!m.emissive||m.emissive.r+m.emissive.g+m.emissive.b===0||m.emissiveIntensity===0)&&!m.emissiveMap;
+ const things=[],dim=new Set(),centre=new T.Vector3();
+ scene.traverse(o=>{
+   if(o.isMesh&&!o.isSkinnedMesh&&o.frustumCulled&&!o.selectInstances&&dull(o.material))
+     things.push({o,mask:o.layers.mask,many:!!o.isInstancedMesh,out:false,dim:false,ball:null,x:0,y:0,z:0,wide:0,at:NaN,scale:NaN,form:null,count:0})
+ });
+ // Its own ball, measured once: centre, and radius squared. One drawn many
+ // times over is judged by the largest of its copies, at the nearest that
+ // any of them can be.
+ const measure=it=>{
+   const o=it.o,d=o.screenDetail,g=d?d.original:o.geometry;
+   if(!g.boundingSphere)g.computeBoundingSphere();
+   const sphere=d?d.box.getBoundingSphere(new T.Sphere()):g.boundingSphere;
+   let swell=1;
+   if(it.many){
+     const m=o.instanceMatrix.array;
+     swell=0;
+     for(let i=0;i<m.length;i+=16)swell=Math.max(swell,m[i]*m[i]+m[i+1]*m[i+1]+m[i+2]*m[i+2],m[i+4]*m[i+4]+m[i+5]*m[i+5]+m[i+6]*m[i+6],m[i+8]*m[i+8]+m[i+9]*m[i+9]+m[i+10]*m[i+10]);
+     if(!(swell>0))swell=1
+   }
+   return it.ball=[sphere.center.x,sphere.center.y,sphere.center.z,Math.max(0,sphere.radius)**2*swell]
+ };
+ // Where that ball is in the world, worked out again only when the thing has moved.
+ const place=(it,e)=>{
+   const b=it.ball;
+   it.at=e[12]+e[13]+e[14];it.scale=e[0]+e[5]+e[10];
+   it.x=e[0]*b[0]+e[4]*b[1]+e[8]*b[2]+e[12];it.y=e[1]*b[0]+e[5]*b[1]+e[9]*b[2]+e[13];it.z=e[2]*b[0]+e[6]*b[1]+e[10]*b[2]+e[14];
+   it.wide=b[3]*Math.max(e[0]*e[0]+e[1]*e[1]+e[2]*e[2],e[4]*e[4]+e[5]*e[5]+e[6]*e[6],e[8]*e[8]+e[9]*e[9]+e[10]*e[10])
+ };
+ const show=it=>{
+   const d=it.o.screenDetail;
+   if(d){d.speck=it.out;it.o.layers.mask=it.out||d.gone?0:d.mask}else it.o.layers.mask=it.out?0:it.mask
+ };
+ let turn=0;
+ return {
+   choose(game,focal,thin){
+     if(!game){
+       if(dim.size)dim.clear();
+       for(const it of things){it.dim=false;if(it.out){it.out=false;show(it)}}
+       return
+     }
+     // A sixteenth of them each frame: nothing grows or shrinks that fast.
+     turn=(turn+1)&15;
+     const eye=camera.position,ex=eye.x,ey=eye.y,ez=eye.z,k=4*focal*focal,lo=speck[thin]**2,dimmer=faint[thin]**2;
+     for(let i=turn;i<things.length;i+=16){
+       const it=things[i],o=it.o;
+       if(!it.ball)measure(it);
+       const e=o.matrixWorld.elements;
+       if(it.at!==e[12]+e[13]+e[14]||it.scale!==e[0]+e[5]+e[10])place(it,e);
+       let far;
+       if(it.many){
+         const all=o.boundingSphere||(o.computeBoundingSphere(),o.boundingSphere);
+         if(!all||!(all.radius>=0))continue;
+         centre.copy(all.center).applyMatrix4(o.matrixWorld);
+         const near=Math.max(.01,centre.distanceTo(eye)-all.radius*Math.sqrt(it.wide/it.ball[3]||1));
+         far=near*near
+       }else{
+         const x=it.x-ex,y=it.y-ey,z=it.z-ez;
+         far=x*x+y*y+z*z
+       }
+       // Its width on the glass, squared, is wide/far. Gone below the limit,
+       // and back only when it is a third wider than that.
+       const wide=k*it.wide,limit=(it.out?1.7:1)*lo*far;
+       let out=wide<limit;
+       if(!out&&wide<16*limit){
+         const g=o.geometry;
+         if(it.form!==g){it.form=g;it.count=(g.index?g.index.count:g.attributes.position.count)/3}
+         out=it.count*far>6*wide
+       }
+       const faintly=!out&&wide<dimmer*far;
+       if(faintly!==it.dim){it.dim=faintly;faintly?dim.add(it):dim.delete(it)}
+       if(out!==it.out){it.out=out;show(it)}
+     }
+   },
+   mirror(on){
+     for(const it of dim){
+       const d=it.o.screenDetail;
+       it.o.layers.mask=on||d&&d.gone?0:d?d.mask:it.mask
+     }
+   }
+ }
 }

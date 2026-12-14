@@ -167,6 +167,65 @@ export function governor({min,max,start=1,step=1.075,crawl=false}){
  }
  // finish: ms by which four frames in five were complete (negative: later than that; 0: unknown).
  return {sample,clear,limit,get ratio(){return ladder[level]},get stuck(){return stuck},get finish(){return finish},
-   rest(){quiet=-1;clear()},
+   rest(){quiet=-1;stuck=0;clear()},
    set(value){level=Math.min(top,nearest(value));stuck=0;quiet=-1;clear()}}
+}
+
+// Hold the frame rate by drawing fewer things.
+//
+// A device in the hands runs out of time to issue a frame's draws long
+// before it runs out of GPU, and shading fewer pixels gives none of that
+// time back. This watches the share of each frame (at 60 a second) that the
+// page spends issuing it. While that is well over half, or while frames are
+// lost with no pixels left to give up, it asks for one step less to be drawn
+// (0 to `most`, see detail.js). A long easy spell gives a step back, and a
+// step given back too soon is not offered again for a minute, then two.
+//
+// A device that cannot issue the frame in time even at the last step shows
+// every other refresh (`half`): thirty evenly spaced frames a second, and not
+// whichever of sixty happen to be ready. It tries sixty again after a minute,
+// and waits twice as long each time that fails. One that cannot reach even
+// thirty is `lost`: nothing drawn here is within its reach.
+export function thinning({start=0,most=3}={}){
+ let level=Math.max(0,Math.min(most,start)),ms=0,spent=0,count=0,share=0,calm=0,hold=0,quiet=-1;
+ let floor=0,floorUntil=0,backoff=0,eased=-Infinity,heavy=0,half=false,wait=0,retry=0,tried=-Infinity,sunk=0;
+ return {
+   // dt: ms since the frame before. cost: ms the page spent issuing that frame.
+   // period: ms of one frame at 60 a second, on this display.
+   // short: frames are being lost with the fewest samples already.
+   sample(now,dt,cost,period,short){
+     if(quiet<0)quiet=now+2600;
+     if(now<quiet)return false;
+     ms+=Math.min(dt,4*period);spent+=Math.min(cost,2.5*period);count++;
+     if(ms<1000)return false;
+     share=spent/count/period;ms=spent=count=0;
+     const before=level,was=half;
+     if(share>.55||short){
+       calm=0;
+       if(now>hold&&level<most){
+         if(now-eased<12000){backoff=Math.min(300000,backoff?backoff*2:60000);floor=level+1;floorUntil=now+backoff}
+         level=Math.min(most,level+(share>1?2:1));hold=now+2500
+       }
+     }else if(share>.33)calm=0;
+     else if(++calm>=12&&now>hold&&level>(now<floorUntil?floor:0)){
+       if(now>floorUntil+60000)backoff=0;
+       level--;calm=0;hold=now+2500;eased=now
+     }
+     if(half){
+       if(now>retry){half=false;heavy=0;tried=now}
+     }else if(level===most&&now>hold&&share>1){
+       if(++heavy>=4){half=true;wait=now-tried<20000?Math.min(300000,wait*2):60000;retry=now+wait}
+     }else heavy=0;
+     sunk=level===most&&now>hold&&share>2?sunk+1:0;
+     return level!==before||half!==was
+   },
+   rest(){quiet=-1;ms=spent=count=0},
+   get level(){return level},
+   get half(){return half},
+   get lost(){return sunk>=3},
+   // The page's own work is what holds the frame back: fewer pixels would not help.
+   get bound(){return share>.55},
+   // The last step has had time to show.
+   settled(now){return now>hold}
+ }
 }

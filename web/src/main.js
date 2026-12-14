@@ -1,6 +1,7 @@
 import * as T from 'three';
+import './still.js';
 import {output8k} from './output.js';
-import {governor,cadence,completion,refreshRate} from './pacing.js';
+import {governor,thinning,cadence,completion,refreshRate} from './pacing.js';
 import {movingFilter} from './filter.js';
 import {detailControl} from './detail.js';
 import {reflections} from './reflection.js';
@@ -18,7 +19,7 @@ import {ports,fleet,landfall} from './fleet.js';
 import {install} from './interface.js';
 import {finish} from './film.js';
 import {past} from './rig.js';
-import {slim,roomy,handheld,weary} from './stage.js';
+import {slim,roomy,handheld,weary,thinned} from './stage.js';
 import {walk} from './walk.js';
 import {inspector} from './inspect.js';
 import {village} from './village.js';
@@ -35,6 +36,11 @@ async function start(){
  renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.01;
  const scene=new T.Scene(),camera=new T.PerspectiveCamera(35,1,.42,5500);
  const m=await materials(renderer,window.SCENE_TEXTURES);delete window.SCENE_TEXTURES;
+ // The files are in, and building the scene takes the page a few seconds
+ // more, many on a phone. Say so, and let that be painted first.
+ document.getElementById('load').dataset.stage='raising';
+ document.getElementById('arrived').textContent='Raising the temple';
+ await new Promise(shown=>{requestAnimationFrame(()=>setTimeout(shown));setTimeout(shown,150)});
  const clock={value:1}, light=atmosphere(scene,m,renderer,clock), world=at(scene);
  const precinct=temple(world,m);landscape(world,m,clock);
  // The masonry never animates. Only its parent moves at the start of the
@@ -54,8 +60,8 @@ async function start(){
  const frame=finish(renderer,scene,camera,light);
  // After each picture, remember the moment it showed.
  const draw=Object.assign((...a)=>{frame(...a);past.value=clock.value},frame);
- const selectDetail=detailControl(scene,camera),playShadows=movingFilter(scene);
- const seaVisible=reflections(water,()=>S);
+ const selectDetail=detailControl(scene,camera,handheld),playShadows=movingFilter(scene);
+ const seaVisible=reflections(water,()=>S);frame.before=seaVisible.before;
  const controls=new OrbitControls(camera,canvas);
  controls.enableDamping=true;controls.dampingFactor=.087;controls.enablePan=false;controls.rotateSpeed=.47;controls.zoomSpeed=.72;
  controls.minPolarAngle=.12;controls.maxPolarAngle=PI*.538;
@@ -64,7 +70,8 @@ async function start(){
  // reconstruction shades between 30% and 67% of the output grid per axis.
  const rate=governor({min:.587,max:2,start:1,crawl:handheld}),eightRate=governor({min:.6,max:1.34,start:.86}),fluidRate=governor({min:.66,max:2,start:1});
  const screenRate=refreshRate();
- const S={quality:'auto',view:'landfall',index:0,progress:.695,playing:!matchMedia('(prefers-reduced-motion: reduce)').matches,hidden:false,ultra:innerWidth>760&&!slim&&!handheld,busy:false,refine:false,frame:0};
+ const S={quality:'auto',view:'landfall',index:0,progress:.695,playing:!matchMedia('(prefers-reduced-motion: reduce)').matches,hidden:false,ultra:innerWidth>760&&!slim&&!handheld,busy:false,refine:false,frame:0,thin:handheld?thinned():0,half:false};
+ const thin=handheld?thinning({start:S.thin}):null;
  let last=0,previous,anim=null,drag=false,rendered=false,manual=false,dirty=true;
  const due=cadence();
  const originals=stream(m.tex,()=>{dirty=true});
@@ -159,7 +166,7 @@ async function start(){
      note.hidden=!gameWidth&&!auto&&!native&&!fluid;
      if(fluid)note.textContent=canvas.width.toLocaleString('en-US')+' × '+canvas.height.toLocaleString('en-US')+' output · '+inputSize.x+' × '+inputSize.y+' samples · '+(S.fluid60?'This view cannot hold '+screenRate.hz+' fps here. Holding 60.':'Aims for '+Math.max(60,screenRate.hz)+' fps.');
      if(native)note.textContent=canvas.width.toLocaleString('en-US')+' × '+canvas.height.toLocaleString('en-US')+' · Fixed display resolution.';
-     if(auto)note.textContent=canvas.width.toLocaleString('en-US')+' × '+canvas.height.toLocaleString('en-US')+(inputSize.x!==canvas.width?' output · '+inputSize.x+' × '+inputSize.y+' samples':'')+' · Aims for 60 fps.';
+     if(auto)note.textContent=canvas.width.toLocaleString('en-US')+' × '+canvas.height.toLocaleString('en-US')+(inputSize.x!==canvas.width?' output · '+inputSize.x+' × '+inputSize.y+' samples':'')+(thin?.half?' · Holds 30 fps: this device cannot issue 60.':' · Aims for 60 fps.');
      if(gameWidth)note.textContent=canvas.width.toLocaleString('en-US')+' × '+canvas.height.toLocaleString('en-US')+' in motion · '+(gameWidth>3840?'8K needs a powerful GPU. Choose Auto for smoother play.':'Choose Auto if the frame rate drops.')
    }
    dirty=true;
@@ -298,7 +305,7 @@ async function start(){
    playShadows.value=S.game;
    playShadows.bias.value=eight()?Math.max(-.91,.74*Math.log2(inputSize.x/canvas.width)):0;
    water.material.uniforms.waterBias.value=playShadows.bias.value*.61;
-   selectDetail(S.game,S.quality==='8k'?Math.min(canvas.height,inputSize.y*1.21):canvas.height);
+   selectDetail(S.game,S.quality==='8k'?Math.min(canvas.height,inputSize.y*1.21):canvas.height,S.thin);
    light.update(S,camera,controls.target,ships,dip,clock.value);
    const activeShip=S.game&&game.sailing()?ships[game.g.ship]:null;
    draw((S.game||eight())&&!S.busy,temporalAA||S.game&&(S.quality==='auto'||S.quality==='smooth'),temporalAA?inputSize:null,eight(),activeShip);
@@ -335,14 +342,14 @@ async function start(){
  }
  let settle=0,lastGame=0;
  const finished=completion(gl),meter=document.getElementById('frameRate');
- let shown=0,pace=16.7,slowest=0,stamp=-1,readout=0;
+ let shown=0,pace=16.7,slowest=0,stamp=-1,readout=0,cost=0,drawn=-1;
  function tick(now){
    requestAnimationFrame(tick);
    screenRate.see(now);
    if(document.hidden||S.busy||refining)return;
    // Play runs at 60 frames a second. The fluid mode follows a faster
    // display for as long as the GPU keeps up with it.
-   const hz=!S.game?45:S.quality==='fluid'&&!S.fluid60?Math.max(60,screenRate.hz):60;
+   const hz=!S.game?45:S.quality==='fluid'&&!S.fluid60?Math.max(60,screenRate.hz):thin?.half&&S.quality==='auto'?30:60;
    if(!due(now,hz))return;
    if(S.game&&S.playing&&!dirty&&game.reduced()){lastGame=now;return}
    if(!anim&&walker.update(now))dirty=true;
@@ -352,17 +359,25 @@ async function start(){
      const governed=S.game&&S.playing?(S.quality==='auto'?rate:S.quality==='8k'?eightRate:S.quality==='fluid'?fluidRate:null):null;
      if(governed){
        const refresh=1000/screenRate.hz,period=Math.max(1000/hz,refresh),seen=finished.collect();
-       if(!(S.quality==='8k'&&now<=streamAfter+900)&&governed.sample(now,period,finished.marks,seen,refresh))size(true);
+       // In the hands, first see whether the page itself is what is slow: then
+       // less is drawn (detail.js), and the samples are left as they are.
+       const lean=thin&&S.quality==='auto',sixty=Math.max(1000/60,refresh);
+       if(lean&&thin.sample(now,drawn<0?sixty:now-drawn,cost,sixty,rate.stuck>=2)){S.thin=thin.level;thinned(S.thin);if(S.half!==thin.half){S.half=thin.half;size(true)}}
+       if(lean&&thin.bound){finished.clear();rate.rest()}
+       else if(!(S.quality==='8k'&&now<=streamAfter+900)&&governed.sample(now,period,finished.marks,seen,refresh))size(true);
        if(S.quality==='fluid'&&!S.fluid60&&hz>60&&fluidRate.stuck>=3){S.fluid60=true;fluidRate.set(1);size(true)}
-       // A phone that cannot hold the full picture with the fewest samples
+       // A phone that cannot hold the full picture with the least drawn and
+       // the fewest samples, or cannot issue even thirty frames a second,
        // draws straight to the screen from here on, and opens that way next time.
-       if(handheld&&S.quality==='auto'&&draw.post&&rate.stuck>=4){
+       if(lean&&draw.post&&thin.level===3&&thin.settled(now)&&(thin.lost||rate.stuck>=4&&!thin.bound)){
          lightened=true;frame.post=draw.post=false;weary();rate.set(1);size(true);
          game.tell('A lighter picture','This device could not hold the full one. Pause to choose again.',5.5)
        }
-     }else finished.clear();
+     }else{finished.clear();thin?.rest()}
+     const began=performance.now();
      settle--;update(now);finishAfter=now+515;
      if(governed)finished.submit(1000/hz);
+     cost=performance.now()-began;drawn=governed?now:-1;
      if(S.showRate&&S.game&&S.playing){
        // Shown twice a second: the average rate and the slowest frame.
        const dt=stamp<0?pace:Math.min(250,now-stamp);
@@ -370,7 +385,7 @@ async function start(){
        if(now>readout){
          readout=now+500;
          const end=governed?.finish||0;
-         meter.textContent=Math.round(1000/pace)+' fps  ·  slowest '+slowest.toFixed(1)+' ms  ·  '+(end?'GPU done '+(end<0?'after '+(-end).toFixed(1):'by '+end.toFixed(1))+' ms  ·  ':'')+inputSize.x+' × '+inputSize.y+' → '+canvas.width+' × '+canvas.height;
+         meter.textContent=Math.round(1000/pace)+' fps  ·  slowest '+slowest.toFixed(1)+' ms  ·  '+(end?'GPU done '+(end<0?'after '+(-end).toFixed(1):'by '+end.toFixed(1))+' ms  ·  ':'')+inputSize.x+' × '+inputSize.y+' → '+canvas.width+' × '+canvas.height+(S.thin?'  ·  detail −'+S.thin:'');
          slowest=0
        }
      }
@@ -408,7 +423,7 @@ async function start(){
      if(anim)anim.t+=performance.now()-start;
      S.busy=false;controls.enabled=!S.game&&!anim&&S.view!=='court';size();last=performance.now();status.hidden=true;
      playShadows.value=S.game;
-     selectDetail(S.game,S.quality==='8k'?Math.min(canvas.height,inputSize.y*1.21):canvas.height);
+     selectDetail(S.game,S.quality==='8k'?Math.min(canvas.height,inputSize.y*1.21):canvas.height,S.thin);
      draw(S.game||eight(),temporalAA,temporalAA?inputSize:null,eight(),S.game&&game.sailing()?ships[game.g.ship]:null);
    }
  }

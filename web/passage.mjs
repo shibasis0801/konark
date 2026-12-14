@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {courses,companion} from './src/courses.js';
 import {navigation,hearth,shrine,gustAt,dock} from './src/navigation.js';
 
-import {governor,cadence} from './src/pacing.js';
+import {governor,thinning,cadence} from './src/pacing.js';
 import {output8k} from './src/output.js';
 
 assert.deepEqual(output8k(1920,1080),{x:7680,y:4320,w:3840,h:2160});
@@ -83,6 +83,79 @@ for(const refresh of [60,75,90,100,120,144,165,240]){
  rate.set(.8);assert.ok(Math.abs(rate.ratio-.8)<.04)
 }
 console.log('Frame pacing passed at eight refresh rates, through stalls, sustained load, failed rises and the 8K raster.');
+
+// In the hands, the page is told what share of each frame it spent issuing
+// it, and draws less while that is too much.
+{
+ // share: of a frame at sixty a second. gap: ms between frames.
+ const play=(thin,clock,seconds,share,gap=period,short=false)=>{
+   let changes=0;
+   for(let end=clock.t+seconds*1000;clock.t<end;)if(thin.sample(clock.t+=gap,gap,share*period,period,short))changes++;
+   return changes
+ };
+ {
+   // An easy frame changes nothing, and neither does the first moment of a hard one.
+   const thin=thinning(),clock={t:0};
+   play(thin,clock,30,.4);
+   assert.ok(thin.level===0&&!thin.bound&&!thin.half&&!thin.lost);
+   play(thin,clock,.9,.8);
+   assert.equal(thin.level,0)
+ }
+ {
+   // Too much of the frame: a step at a time, each given time to show, and no further than the last.
+   const thin=thinning(),clock={t:0},seen=[];
+   for(let i=0;i<30;i++){play(thin,clock,1,.7);seen.push(thin.level)}
+   assert.equal(thin.level,3);assert.ok(thin.bound);
+   for(let i=1;i<seen.length;i++)assert.ok(seen[i]-seen[i-1]<=1,'More than a step at once');
+   assert.ok(seen.indexOf(3)-seen.indexOf(1)>=5,'The steps came too fast to judge');
+   // Slow, but within the frame: sixty is kept.
+   assert.ok(!thin.half&&!thin.lost);
+   // A long easy spell gives a step back. Given back too soon, it is not offered again for a minute.
+   play(thin,clock,20,.25);
+   assert.equal(thin.level,2);
+   play(thin,clock,5,.7);
+   assert.equal(thin.level,3);
+   play(thin,clock,40,.25);
+   assert.equal(thin.level,3,'A step that failed was offered again too soon');
+   play(thin,clock,45,.25);
+   assert.ok(thin.level<3,'The step was never offered again')
+ }
+ {
+   // Frames lost with no pixels left to give up thin the scene too, whatever the page's share.
+   const thin=thinning(),clock={t:0};
+   play(thin,clock,12,.3,period,true);
+   assert.equal(thin.level,3);assert.ok(!thin.bound)
+ }
+ {
+   // More than a frame's time for every frame: two steps at once, then thirty evenly, and sixty tried again after a minute.
+   const thin=thinning(),clock={t:0};
+   play(thin,clock,4,1.3,2*period);
+   assert.equal(thin.level,2);
+   play(thin,clock,12,1.3,2*period);
+   assert.ok(thin.level===3&&thin.half&&!thin.lost);
+   play(thin,clock,50,1.3,2*period);
+   assert.ok(thin.half);
+   play(thin,clock,12,1.3,2*period);
+   // It was tried: a moment at sixty, and back to thirty for longer.
+   const start=clock.t;
+   while(!thin.half&&clock.t<start+20000)play(thin,clock,1,1.3,2*period);
+   assert.ok(thin.half,'Thirty was not taken up again');
+   play(thin,clock,70,1.3,2*period);
+   assert.ok(thin.half,'Sixty was tried again as soon as before')
+ }
+ {
+   // Not even thirty with the least drawn: lost. A pause is not counted against it.
+   const thin=thinning(),clock={t:0};
+   play(thin,clock,60,2.4,150);
+   assert.ok(thin.level===3&&thin.lost);
+   const calm=thinning();
+   play(calm,clock,10,.4);calm.rest();calm.sample(clock.t+=30000,30000,6,period,false);play(calm,clock,10,.4);
+   assert.ok(calm.level===0&&!calm.lost)
+ }
+ // A level kept from the last visit is where it opens.
+ assert.equal(thinning({start:2}).level,2);assert.equal(thinning({start:9}).level,3)
+}
+console.log('Thinning passed: steps up and back, lost frames, the hold at thirty and its retries, and a device beyond help.');
 
 // The same physics and map used in the browser. Test the optional detours at
 // three frame rates and through a long frame. Only helm inputs advance the run.

@@ -29,6 +29,17 @@ export const roomy=()=>handheld?!slim:innerWidth>700;
 export const thrifty=handheld&&(pocket||!(navigator.deviceMemory>=8));
 // Remember that this device could not hold the full picture, or forget it.
 export function weary(on=true){try{on?localStorage.setItem(tired,'1'):localStorage.removeItem(tired)}catch{}}
+// How far this device had to thin what it draws to keep its pace (see
+// detail.js). Told a level, it keeps it; asked, it gives one step short of
+// that, to open nearly there and still find out whether it can do better.
+const lean='konark.v3.thin';
+export function thinned(level){
+ try{
+   if(level===undefined)return Math.max(0,Math.min(3,(+localStorage.getItem(lean)||0)-1));
+   localStorage.setItem(lean,level)
+ }catch{}
+ return 0
+}
 export const shell=(()=>{try{return parent!==self&&parent.konarkShell||null}catch{return null}})();
 // Fullscreen belongs to the page that owns the screen.
 export const owner=shell?parent.document:document;
