@@ -1,7 +1,7 @@
 // Home waters. All positions in the scene use metres. Physics is advanced
 // independently of camera interpolation, GPU timings and the photo timeline.
 import {sin,cos,mix,clamp,smooth} from './geometry.js';
-import {allowed as open,floorRise} from './plan.js';
+import {allowed as open,floorRise,headroom} from './plan.js';
 import {courses} from './courses.js';
 export const dock=[12,126],hearth=[13.66,59.99],shrine=[12,17.19];
 export const parcels=courses[0].parcels;
@@ -23,7 +23,8 @@ export function navigation(emit){
    Object.assign(g,{phase:'ready',exploring:false,ring:null,ship,course,parcels:course.parcels.map(p=>[...p]),x,z,yaw:Math.atan2(x-dock[0],z-dock[1]),speed:0,rudder:0,power:0,throttle:0,
      wind:0,gust:0,run:0,ashore:0,release:null,stride:0,helm:0,cargo:0,celebrate:0,found:[false,false,false],order:[],
      skiff:{x:sx,z:sz,yaw:turn,state:'adrift'},rescued:false,landing:0,spills:0,impact:0,
-     time:0,gift:-30,lastCall:-30,signal:-30,brake:false,notice:0,lastImpact:-6,chain:0});
+     time:0,gift:-30,lastCall:-30,signal:-30,brake:false,notice:0,lastImpact:-6,chain:0,
+     air:0,lift:0,vx:0,vz:0,landed:-9,thud:0});
  }
  reset();
  const sailing=()=>g.phase==='sail'||g.phase==='ready';
@@ -41,7 +42,7 @@ export function navigation(emit){
          // The slower the ship comes alongside, the better the landing.
          g.landing=g.speed<1.5?2:g.speed<3.2?1:0;
          if(g.skiff.state==='tow'){g.skiff.state='home';g.rescued=true}
-         g.phase='foot';g.speed=g.throttle=g.power=g.rudder=0;
+         g.phase='foot';g.speed=g.throttle=g.power=g.rudder=0;g.air=g.lift=g.vx=g.vz=0;
          g.x=12;g.z=108;g.yaw=0;g.ashore=g.run;emit('moor');return
        }
        if(distance(dock)<27){g.throttle=0;emit('reef');return}
@@ -59,10 +60,21 @@ export function navigation(emit){
        else emit('home')
    }
  }
- function sailingStep(dt,turn,forward,brake,peers){
-   if(forward>.15)g.throttle=forward;
-   if(forward<-.15||brake)g.throttle=0;
-   g.brake=brake||forward<-.15;
+ // A standing jump of half a metre. It is refused under a low roof.
+ function jump(){
+   if(sailing()||g.air>0||g.lift>0||headroom(g.x,g.z)<.2)return false;
+   g.lift=3.62;emit('jump');return true
+ }
+ function sailingStep(dt,turn,forward,brake,peers,set){
+   // The sail is set by hand and stays where it is left. Held up it climbs
+   // the mast, held down it comes in, a lever places it directly, and
+   // letting fly drops it at once. Speed follows how much sail is drawing.
+   const was=g.throttle;
+   if(set!==null)g.throttle=clamp(set);
+   else if(brake)g.throttle=Math.max(0,was-dt*2.6);
+   else if(Math.abs(forward)>.15)g.throttle=clamp(was+dt*forward*(forward>0?.52:.86));
+   // Held down with nothing left to lower, the crew go on checking her way.
+   g.brake=brake||forward<-.15||g.throttle<was||(set!==null&&set<=0);
    g.rudder=mix(g.rudder,turn,1-Math.exp(-dt*6.86));
    const skiff=g.skiff,towing=skiff.state==='tow';
    // A skiff on the line makes the helm heavier and takes a fifth off the pace.
@@ -172,7 +184,7 @@ export function navigation(emit){
    else if(!open(g.x,g.z)){g.x=12;g.z=108;g.yaw=0}
    return true
  }
- function step(dt,{turn=0,forward=0,strafe=0,fast=false,brake=false},peers=[]){
+ function step(dt,{turn=0,forward=0,strafe=0,fast=false,brake=false,low=false,set=null},peers=[]){
     if(g.phase==='ready')return;
     // How fast each of the other ships is moving, for the force of a collision.
     for(const b of peers){
@@ -184,22 +196,33 @@ export function navigation(emit){
     while(left>0){
       const h=Math.min(left,1/60);left-=h;
       g.run+=h;
-      if(g.phase==='sail'){sailingStep(h,turn,forward,brake,peers);continue}
+      if(g.phase==='sail'){sailingStep(h,turn,forward,brake,peers,set);continue}
       if(g.phase==='lit')g.celebrate+=h;
       g.yaw+=turn*h*1.82;
       const len=Math.max(1,Math.hypot(forward,strafe));
-      const v=h*(fast?6.73:3.71)/len;
-      const dx=v*(sin(g.yaw)*forward+cos(g.yaw)*strafe),dz=v*(-cos(g.yaw)*forward+sin(g.yaw)*strafe);
+      const pace=(low?1.8:fast?6.73:3.71)/len;
+      const wx=pace*(sin(g.yaw)*forward+cos(g.yaw)*strafe),wz=pace*(-cos(g.yaw)*forward+sin(g.yaw)*strafe);
+      // Feet on the ground go where they are told. In the air the body
+      // keeps most of the way it left the ground with.
+      const aloft=g.air>0,grip=aloft?1-Math.exp(-h*2.4):1;
+      g.vx+=(wx-g.vx)*grip;g.vz+=(wz-g.vz)*grip;
+      const dx=g.vx*h,dz=g.vz*h;
       const ox=g.x,oz=g.z;
-      if(open(g.x+dx,g.z)&&Math.abs(floorRise(g.x+dx,g.z)-floorRise(g.x,g.z))<.21)g.x+=dx;
-      if(open(g.x,g.z+dz)&&Math.abs(floorRise(g.x,g.z+dz)-floorRise(g.x,g.z))<.21)g.z+=dz;
-      g.stride+=Math.hypot(g.x-ox,g.z-oz)
+      if(open(g.x+dx,g.z)&&Math.abs(floorRise(g.x+dx,g.z)-floorRise(g.x,g.z))<.21)g.x+=dx;else if(aloft)g.vx=0;
+      if(open(g.x,g.z+dz)&&Math.abs(floorRise(g.x,g.z+dz)-floorRise(g.x,g.z))<.21)g.z+=dz;else if(aloft)g.vz=0;
+      if(!aloft)g.stride+=Math.hypot(g.x-ox,g.z-oz);
+      if(g.lift>0||aloft){
+        g.air+=g.lift*h;g.lift-=13*h;
+        const roof=headroom(g.x,g.z);
+        if(g.air>roof){g.air=roof;g.lift=Math.min(g.lift,0)}
+        if(g.air<=0){g.thud=-g.lift;g.air=g.lift=0;g.landed=g.run;emit('land')}
+      }
     }
  }
  function level(){
    if(g.exploring)return 1.22;
    return 1+.42*smooth(10,104,g.run)+.37*smooth(0,46,g.run-g.ashore)*(sailing()?0:1)+.21*smooth(0,12,g.celebrate)
  }
- return {g,sailing,step,action,reset,target,distance,canDock,canTow,level,open,snapshot,restore}
+ return {g,sailing,step,action,jump,reset,target,distance,canDock,canTow,level,open,snapshot,restore}
 }
 

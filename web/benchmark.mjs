@@ -75,7 +75,8 @@ try{
      if(view==='unload')Object.assign(game.g,{x:12,z:97,phase:'foot',run:35.2,found:[true,true,true]});
      // A free standing view: at_x_z_heading_tilt (degrees; heading 0 faces north, inland).
      game.g.gaze=undefined;
-     if(view.startsWith('at_')){const [x,z,h=0,t=0]=view.slice(3).split('_').map(Number);Object.assign(game.g,{x,z,yaw:h*Math.PI/180,gaze:t*Math.PI/180,phase:'foot',run:32})}
+     // A fifth number lifts the eye, as at the top of a jump: at_12_12_0_30_0.53.
+     if(view.startsWith('at_')){const [x,z,h=0,t=0,air=0]=view.slice(3).split('_').map(Number);Object.assign(game.g,{x,z,yaw:h*Math.PI/180,gaze:t*Math.PI/180,phase:'foot',run:32,air})}
      // The fisher's homecoming, so many seconds after the ship ties up:
      // home_seconds_x_z_heading_tilt.
      p.ahead=0;

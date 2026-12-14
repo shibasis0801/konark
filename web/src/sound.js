@@ -56,6 +56,9 @@ export function voices(){
     if(what==='salvage'){bell(411,0,.111);bell(618,.169,.082)}
     if(what==='moor'||what==='bump'){tone(129,.47,.56,0,33,'triangle');tone(108,.19,.87,.172,57)}
     if(what==='take'){bell(317);bell(472,.19,.133)}
+    // Feet leaving the ground, and both coming down together.
+    if(what==='jump'){tone(176,.1,.12,0,74,'triangle',.005);tone(640,.016,.09,.004,180,'triangle',.008)}
+    if(what==='land'){tone(104,.3,.21,0,40,'triangle',.004);tone(128,.2,.18,.03,50,'triangle',.004);tone(596,.03,.14,.006,128,'triangle',.009)}
     // A line taken aboard, a line parting, and cargo going over the side.
     if(what==='tow'){bell(330,0,.09);bell(440,.21,.07);tone(96,.2,.34,.05,61,'triangle',.02)}
     if(what==='part'){tone(1480,.13,.085,0,310,'triangle',.002);tone(118,.4,.5,.03,41,'triangle')}

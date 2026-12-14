@@ -170,6 +170,9 @@ body.gaming:has(#voyage[data-mouse=drag]:not([data-stage=ready],.finished)) #sea
 #gauge b{font:32px Georgia,serif;font-variant-numeric:tabular-nums}
 #gauge small,#sailText{font-size:11px;letter-spacing:.09em;color:var(--gold);text-transform:uppercase}
 #sailText{font-size:10px;margin-top:3px}
+#sailBar{position:relative;width:92px;height:4px;margin-top:7px;border-radius:2px;background:#fff3e038;box-shadow:0 1px 3px #0007}
+#sailDraw{position:absolute;left:0;top:0;bottom:0;border-radius:2px;background:var(--gold)}
+#sailSet{position:absolute;top:-4px;width:2px;height:12px;margin-left:-1px;border-radius:1px;background:#fffaf0;box-shadow:0 0 3px #000a}
 #heading{position:absolute;top:max(22px,env(safe-area-inset-top));left:50%;width:min(32vw,430px);transform:translateX(-50%);height:40px;overflow:hidden;mask-image:linear-gradient(90deg,transparent,#000 20% 80%,transparent)}
 #ticks{position:absolute;width:100%;height:17px;border-bottom:1px solid #ffebc496;background:repeating-linear-gradient(90deg,#fff9 0 1px,transparent 1px 13px) bottom/100% 4px no-repeat}
 #bearing{position:absolute;top:12px;height:12px;width:12px;background:#ffc977;transform:translateX(-50%) rotate(45deg);border:1px solid #463620}
@@ -233,6 +236,7 @@ kbd{display:inline-flex;align-items:center;justify-content:center;min-width:22px
  #touchPad button,#stick{position:absolute;width:104px;height:104px;bottom:var(--base);left:var(--edge);border:1px solid #ffedd88a;pointer-events:auto;touch-action:none;background:#10222c4f;border-radius:100%}
  #stick span{width:42px;height:42px;position:absolute;top:30px;left:30px;background:#ffe0afbf;border:2px solid #fff4e6a8;border-radius:50%;box-shadow:0 3px 10px #030f148a}
  #touchPad button{left:auto;right:var(--edge);width:63px;height:63px;background:#04141c85;font-size:13px}
+ #touchPad #leap{right:calc(var(--edge) + 76px)}
  #use{left:auto;right:var(--edge);bottom:calc(var(--base) + 77px);transform:none;padding:0 13px}
  #navGear{bottom:calc(var(--base) + 113px);gap:5px}#dial svg{width:55px;height:55px}#knots{font-size:23px!important}
  #progressText,#tipLine{font-size:11px}#timeScore{top:122px;font-size:10px}
@@ -310,11 +314,11 @@ kbd{display:inline-flex;align-items:center;justify-content:center;min-width:22px
   <div class="inPlay" id="updates" role="status"><div id="notify"></div><div id="tipLine"></div></div>
   <div class="inPlay" id="navGear">
     <div id="dial"><svg viewBox="-38 -38 76 76"><circle r="34" stroke-width="1" opacity=".68"/><circle r="28" stroke-dasharray="1 6.33" stroke-width="5" opacity=".68"/><path d="M-1 -29l1 -4 1 4 M-2 16l-4 -11 6 -17 6 17-4 11Z" fill="#f8e1b686" stroke-width="1.4"/><g id="windNeedle"><path d="M-6 -19l6 -13 6 13-6 -3Z" fill="#ffc16b" stroke="none"/></g></svg></div>
-    <div id="gauge"><b id="knots"></b> <small>kn</small><div id="sailText"></div></div>
+    <div id="gauge"><b id="knots"></b> <small>kn</small><div id="sailText"></div><div id="sailBar" aria-hidden="true"><i id="sailDraw"></i><u id="sailSet"></u></div></div>
   </div>
   <div id="timeScore" class="inPlay"></div><div id="frameRate" hidden></div>
   <div id="keys" class="inPlay"></div>
-  <div class="inPlay" id="touchPad"><div id="stick"><span></span></div><button class="round" id="brake" aria-label="Brake or run">Slow</button></div>
+  <div class="inPlay" id="touchPad"><div id="stick"><span></span></div><button class="round" id="brake" aria-label="Brake or run">Slow</button><button class="round" id="leap" aria-label="Jump" hidden>Jump</button></div>
   <button class="inPlay" id="switchEye" aria-label="Switch view" title="Change view (V)"><svg viewBox="0 0 24 24"><path d="M2 12s7-14 20 0c-13 14-20 0-20 0Z"/><circle cx="12" cy="12" r="3.4"/></svg></button>
   <button id="use" class="inPlay"><span id="clickKey" aria-label="Left click or"><svg viewBox="0 0 16 22" aria-hidden="true"><rect x="1" y="1" width="14" height="20" rx="7"/><path d="M8 1v9H1V8a7 7 0 0 1 7-7Z" fill="currentColor"/></svg></span><kbd>E</kbd><span></span></button>
   <div id="victory" hidden><span id="winTop"></span><b>Home at last</b><p></p><div class="gameBtns"><button id="wander" class="primary">Walk to the pier</button><button id="again">Sail again</button></div></div>

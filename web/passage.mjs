@@ -184,6 +184,78 @@ for(const [ship,course] of courses.entries()){
 }
 console.log('Tow, clean landing, rescue and checkpoint restore passed for all seven ships');
 {
+ // The sail is set by hand. Lowered for half a second it comes part of the
+ // way in and stays there, and the ship settles at part of her speed.
+ const nav=navigation(()=>{}),{g}=nav;
+ nav.reset(3);nav.action();
+ const settle=()=>{for(let k=0;k<480;k++)nav.step(1/60,{})};
+ settle();
+ const full=g.speed;
+ assert.equal(g.throttle,1);assert.ok(Math.abs(g.power-1)<.01);
+ for(let k=0;k<30;k++)nav.step(1/60,{forward:-1});
+ assert.ok(g.brake&&g.throttle>.5&&g.throttle<.63,'Half a second of lowering left '+g.throttle);
+ const kept=g.throttle;
+ settle();
+ assert.equal(g.throttle,kept,'The sail should stay where it was left');
+ assert.ok(!g.brake&&Math.abs(g.power-kept)<.01);
+ // Held down with the sail already in, she loses her way quickly.
+ {
+   const stop=navigation(()=>{}),coast=navigation(()=>{});
+   for(const n of [stop,coast]){n.reset(3);n.action();for(let k=0;k<480;k++)n.step(1/60,{});for(let k=0;k<90;k++)n.step(1/60,{forward:-1})}
+   for(let k=0;k<90;k++){stop.step(1/60,{forward:-1});coast.step(1/60,{})}
+   assert.ok(stop.g.throttle===0&&coast.g.throttle===0&&stop.g.speed<coast.g.speed*.6,'Checked '+stop.g.speed+' against '+coast.g.speed)
+ }
+ assert.ok(g.speed>full*.3&&g.speed<full*.85,'Part sail gave '+(g.speed/full).toFixed(2)+' of full speed');
+ for(let k=0;k<120;k++)nav.step(1/60,{forward:1});
+ assert.equal(g.throttle,1,'Two seconds of hoisting should set full sail');
+ for(let k=0;k<12;k++)nav.step(1/60,{forward:-.6});
+ assert.ok(g.throttle>.85&&g.throttle<.95,'A light pull should lower it slowly: '+g.throttle);
+ for(let k=0;k<30;k++)nav.step(1/60,{brake:true});
+ assert.equal(g.throttle,0,'Letting fly should drop the sail at once');
+ // A lever places it directly.
+ nav.step(1/60,{set:.35});assert.equal(g.throttle,.35);
+ nav.step(1/60,{set:7});assert.equal(g.throttle,1);
+ console.log('Sail set by hand passed')
+}
+{
+ // On foot: walk, run and crouch at their own pace, and a jump of about half
+ // a metre that keeps a runner's way and is refused under thatch.
+ const log=[],nav=navigation(kind=>log.push(kind)),{g}=nav;
+ nav.reset(0);nav.action();
+ Object.assign(g,{x:12,z:140,speed:0});
+ assert.ok(nav.canDock());nav.action();assert.equal(g.phase,'foot');
+ const aloft=()=>g.air>0||g.lift>0;
+ const walked=(input,seconds=1)=>{const z=g.z;for(let k=0;k<60*seconds;k++)nav.step(1/60,input);return z-g.z};
+ const plain=walked({forward:1}),run=walked({forward:1,fast:true}),low=walked({forward:1,low:true});
+ assert.ok(Math.abs(plain-3.71)<.02&&Math.abs(run-6.73)<.02&&Math.abs(low-1.8)<.02,'Paces '+[plain,run,low]);
+ assert.equal(nav.jump(),true);assert.equal(nav.jump(),false,'No second jump in the air');
+ let top=0,frames=0;const stride=g.stride;
+ while(aloft()){nav.step(1/60,{});top=Math.max(top,g.air);frames++}
+ assert.ok(top>.45&&top<.56,'Jump height '+top);
+ assert.ok(frames>28&&frames<40,'Frames in the air '+frames);
+ assert.deepEqual(log.slice(-2),['jump','land']);
+ assert.ok(g.thud>3&&g.thud<4&&g.air===0&&g.lift===0);
+ assert.equal(g.stride,stride,'No footsteps in the air');
+ // A runner keeps their way through the air. From a standstill little is gained.
+ const leap=(input,still=0)=>{
+   const z=g.z;nav.jump();
+   for(let k=0;k<still;k++)nav.step(1/60,{});
+   while(aloft())nav.step(1/60,input);
+   return z-g.z
+ };
+ walked({forward:1,fast:true},.2);
+ const long=leap({forward:1,fast:true});
+ walked({},.2);
+ const short=leap({forward:1,fast:true},3);
+ assert.ok(long>3.3&&long<4.1&&short<long*.6&&short>.3,'Running jump '+long+', standing jump '+short);
+ // Under a low roof there is no room.
+ g.x=-127;g.z=-4.26;
+ assert.equal(nav.jump(),false,'A jump under thatch');
+ // At sea there is no jump.
+ nav.reset(0);nav.action();assert.equal(nav.jump(),false);
+ console.log('Walk, run, crouch and jump passed')
+}
+{
  // Ram the jetty at speed with cargo aboard: one parcel goes over the side
  // astern, stays in deep water, and can be picked up again.
  const log=[],nav=navigation(kind=>log.push(kind)),{g}=nav;

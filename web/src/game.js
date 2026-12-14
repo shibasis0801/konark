@@ -25,6 +25,7 @@ export function gameplay(S,api){
  let phase='',useTimer=-1,bow=false,aim=0,pitch=0,focus=0,stick=null,stickX=0,stickY=0;
  let activeSound=true,initiated=false,lastAudio=false,twilight=null,zoom=1,braking=false,fast=false;
  let launching=false,blend=0,walkPitch=0,knelt=false,lower=0,best=null,reveal=false,tipStamp=0;
+ let haste=0,pressing=false,lever=null;
  let gustTip=false,skiffTip=false,greeted=false;
  let joypad=null,padUsed=false,padTurn=0,padMove=0,padSail=0,padSlow=false,padRun=false,padLoop=0,padStamp=0;
  const queue=[],padHeld=[];
@@ -106,8 +107,10 @@ export function gameplay(S,api){
      case 'hoist':
        blend=reduced.matches?1:0;
        document.activeElement?.blur();mouse.request();save();
-       notice('Home from '+from(g.ship),touch.matches?'Steer with the stick. Pass close to drifting cargo to recover it.':'A and D steer. Move the mouse to look. Sail close to cargo to collect it.',6.2);break;
+       notice('Home from '+from(g.ship),touch.matches?'Steer with the stick. Pass close to drifting cargo to recover it.':(padUsed?'Left stick steers. RT raises the sail and LT lowers it, as far as you choose.':K('left')+' and '+K('right')+' steer. Hold '+K('up')+' or '+K('down')+' to set how much sail she carries.'),6.2);
+       queue.push({at:g.run+7.4,top:'Set your own pace',line:'More sail is more speed. Sail close to drifting cargo to recover it.',time:4.8});break;
      case 'conch':notice('The fleet answers','The lookouts are marking lost cargo.',2.76);break;
+     case 'land':rumble(.3*clamp(g.thud/3.6),.2,80);break;
      case 'reef':notice('Sail lowered','Drift within 18 m of the pier and tie up.');break;
      case 'bump':notice(txt,'',2.21);rumble(clamp(.25+g.impact/9),.3,clamp(g.impact/8)*260+90);break;
      case 'salvage':notice(txt+' recovered',g.cargo===3?'Every parcel is aboard. Make for the jetty.':g.cargo+' of 3 parcels aboard',3.4);rumble(0,.45,90);save();break;
@@ -117,7 +120,7 @@ export function gameplay(S,api){
      case 'moor':
        S.view='foot';bow=false;aim=0;pitch=0;zoom=1;walkPitch=.107;knelt=false;lower=0;
        clear();shade();rumble(.5,.3,220);
-       notice(['Made fast','A steady landing','A clean landing · the crew cheer'][g.landing],touch.matches?'Walk with the stick. Drag to look around.':(padUsed?'Left stick to walk · Right stick to look · RT to run':K('up')+K('left')+K('down')+K('right')+' to walk · Mouse to look · '+K('run')+' to run'),4.7);
+       notice(['Made fast','A steady landing','A clean landing · the crew cheer'][g.landing],touch.matches?'Walk with the stick. Drag to look around.':(padUsed?'Left stick to walk · Right stick to look · RT to run · A to jump':K('up')+K('left')+K('down')+K('right')+' to walk · Mouse to look · '+K('run')+' to run · Space to jump'),4.7);
        queue.push({at:g.run+5.2,top:g.rescued?'The fisher is home':g.cargo?'Your cargo is bound for the market':'Back on shore',
          line:g.rescued?'His family have seen him. They are waving from the head of the jetty.':g.cargo?'The porters will carry it up from the ship.':'',time:4.6});
        save();break;
@@ -144,7 +147,7 @@ export function gameplay(S,api){
    }
  }
  function clear(){
-   keys.clear();braking=fast=false;mouse.clear();focus=0;stick=null;stickX=stickY=0;padTurn=padMove=padSail=0;padSlow=padRun=false;
+   keys.clear();braking=fast=false;mouse.clear();focus=0;stick=null;stickX=stickY=0;padTurn=padMove=padSail=0;padSlow=padRun=false;lever=null;
    id('stick').firstElementChild.style.transform='none'
  }
  function enter(){
@@ -239,6 +242,12 @@ export function gameplay(S,api){
     else knelt=!knelt;
     api.paint()
  }
+ // A jump on foot. From a crouch the same key stands the walker up first.
+ function hop(){
+    if(!active()||launching||sailing())return;
+    if(knelt){knelt=false;api.paint();return}
+    nav.jump()
+ }
  function mute(){activeSound=!activeSound;setSound(true)}
  id('gameSound').onclick=mute;
  id('explore').onclick=()=>explore('hall',true);
@@ -250,7 +259,7 @@ export function gameplay(S,api){
  id('reset').onclick=()=>{reset(false);resume()};
  id('resumeVoyage').onclick=id('checkpoint').onclick=recall;offer();
  id('again').onclick=()=>reset(true,next());id('wander').onclick=free;
- id('switchEye').onclick=eye;id('expand').hidden=!document.fullscreenEnabled;
+ id('switchEye').onclick=eye;id('leap').onclick=hop;id('expand').hidden=!document.fullscreenEnabled;
  id('expand').onclick=async()=>{try{await(document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen());copy(id('expand'),document.fullscreenElement?'Windowed':'Fullscreen')}catch{}};
  id('timeOfDay').onclick=()=>{
    twilight=twilight===null?0:twilight===0?1:twilight===1?1.9:null;
@@ -284,7 +293,7 @@ export function gameplay(S,api){
  // Controls: one row for each action. Choose a row, then press the new key.
  const keyMap=id('keyMap');
  function commandText(){
-   copy(id('commands'),touch.matches?'Steer with the stick and drag to look. Hold Slow to drop sail, then push forward to hoist it. Tap the action when close.':'Move the mouse to look · Left click or '+K('act')+' to interact\nHold right click to focus · Scroll to zoom · '+K('center')+' resets the view\n'+K('left')+' / '+K('right')+' to steer · '+K('up')+' / '+K('down')+' to raise or lower sail · '+K('view')+' for bow view\n'+K('up')+K('left')+K('down')+K('right')+' to walk · '+K('run')+' to run · '+K('crouch')+' to crouch · '+K('mute')+' for sound\nController: left stick to steer and walk · right stick to look · RT and LT for the sail · A to interact');
+   copy(id('commands'),touch.matches?'Steer with the stick and drag to look. Hold Slow to drop sail, then push forward to hoist it. Tap the action when close.':'Move the mouse to look · Left click or '+K('act')+' to interact\nHold right click to focus · Scroll to zoom · '+K('center')+' resets the view\n'+K('left')+' / '+K('right')+' to steer · hold '+K('up')+' / '+K('down')+' to raise or lower the sail, as far as you choose · '+K('view')+' for bow view\n'+K('up')+K('left')+K('down')+K('right')+' to walk · '+K('run')+' to run · Space to jump · '+K('crouch')+' to crouch · '+K('mute')+' for sound\nController: left stick to steer and walk · right stick to look · RT and LT for the sail · A to interact');
  }
  function labels(){
    commandText();
@@ -344,6 +353,7 @@ export function gameplay(S,api){
    if(k==='escape'||k==='p'){pause();return}
    if(k==='m'){mute();return}
    if(k==='r'){if(active())center();return}
+   if(k===' '&&active()&&!launching&&!sailing()){hop();return}
    if(k==='e'||k==='enter'||k===' '){act();return}
    if(g.phase==='ready'&&(k==='arrowleft'||k==='arrowright')){changeShip(k==='arrowleft'?-1:1);return}
    if(g.phase==='ready'&&['w','arrowup','a','d'].includes(k))act();
@@ -406,11 +416,13 @@ export function gameplay(S,api){
      if(tap[0]){const el=document.activeElement;if(id('intro').contains(el)&&el!==id('begin'))el.click();else act()}
      return
    }
-   if(tap[0])act();
+   // On foot A jumps, unless something within reach is waiting to be used.
+   if(tap[0]){if(active()&&!launching&&!sailing()&&!pressing)hop();else act()}
+   if(tap[12]&&active()&&!sailing())act();
    if(tap[2]&&active()&&!launching)eye();
    if(tap[3]&&active())center();
    if(tap[8])mute();
-   padTurn=lx;padMove=-ly;padSail=value(7)-value(6);padSlow=value(6)>.3||down(1);padRun=value(7)>.3||down(10)||down(1);
+   padTurn=lx;padMove=-ly;padSail=value(7)-value(6);padSlow=down(1);padRun=value(7)>.3||down(10)||down(1);
    if(active()&&(rx||ry))lookAround(rx*2.6*dt,ry*1.9*dt)
  }
  const padsOn=()=>Array.from(navigator.getGamepads?.()||[]).some(p=>p&&p.connected);
@@ -464,8 +476,13 @@ export function gameplay(S,api){
    if(g.phase==='sail')blend=clamp(blend+dt/1.48);
    const ship=sailing();
    const sides=down('d')-down('a')+stickX+padTurn,arrows=down('arrowright')-down('arrowleft');
+   const quick=fast||down('shift')>0||(!ship&&padRun);
+   // Running stands the walker up.
+   if(!ship&&quick&&knelt)knelt=false;
+   const going=!ship&&!reveal&&quick&&(stickY||down('w')||down('arrowup')||down('s')||down('arrowdown')||padMove||sides)?1:0;
+   haste=reduced.matches?0:mix(haste,going,1-Math.exp(-dt*5.5));
    nav.step(dt,{
-       brake:braking||(ship&&padSlow),fast:fast||down('shift')>0||(!ship&&padRun),
+       brake:braking||(ship&&padSlow),fast:quick,low:knelt,set:ship?lever:null,
        forward:reveal?0:clamp(stickY+down('w')+down('arrowup')-down('s')-down('arrowdown')+(ship?padSail:padMove),-1,1),
        turn:reveal?0:clamp(ship?-(arrows+sides):arrows,-1,1),
        strafe:reveal||ship?0:clamp(sides,-1,1)
@@ -528,11 +545,13 @@ export function gameplay(S,api){
       look=v(-2.3,23.39+2.14*a,7.05);
       fov=64+portrait*14
    }else{
-      const bob=reduced.matches?0:.024*sin(g.stride*8.2),height=mix(1.624,.786,lower)+bob;
+      // Knees give as both feet come down, more after a longer fall.
+      const sink=(g.run-g.landed)*13,give=reduced.matches||sink>7?0:.085*clamp(g.thud/3.6)*sink*Math.exp(1-sink);
+      const bob=reduced.matches||g.air>0?0:(.024+.011*haste)*sin(g.stride*8.2),height=mix(1.624,.786,lower)+bob+g.air-give;
       eye=v(g.x,height+ground(g.x,g.z),g.z);
       const tilt=g.gaze??walkPitch;
       look=eye.clone().add(v(sin(g.yaw)*cos(tilt),sin(tilt),-cos(g.yaw)*cos(tilt)).multiplyScalar(5.46));
-      fov=(63+11*portrait)*zoom
+      fov=(63+11*portrait+2.4*haste)*zoom
    }
    if(focus>.001)fov=360/PI*Math.atan(Math.tan(fov*PI/360)/(1+focus));
    // A collision jolts the view for half a second, in proportion to its force.
@@ -554,16 +573,17 @@ export function gameplay(S,api){
  }
  function hud(){
    const sea=sailing(),t=target(),d=distance(t),finish=g.phase==='lit',wish=finish&&g.release===null;
-   root.classList.toggle('offering',launching);
+   root.classList.toggle('offering',launching);root.classList.toggle('aloft',g.air>0);
    if(phase!==g.phase){
       phase=g.phase;root.dataset.stage=phase;
       copy(id('chapter'),sea?'I   ·   The homecoming':phase==='foot'?'II   ·   The south gate':!finish?'III   ·   The offering':'Konark   ·   Free roam');
       copy(id('goal'),sea?'Reach the jetty':phase==='foot'?'Meet the lamp keeper':!finish?'Light the temple lamps':wish?'Launch a little boat':'Explore the precinct');
       id('navGear').hidden=!sea;id('heading').hidden=finish&&!wish;
       // Key names come from a fixed list of plain keys, so they are safe to place in markup.
-      id('keys').innerHTML=padUsed?(sea?'<span>Steer <kbd>L</kbd></span><span>Raise / lower sail <kbd>RT</kbd><kbd>LT</kbd></span><span>Look <kbd>R</kbd> &nbsp; View <kbd>X</kbd></span>':'<span>Move <kbd>L</kbd> &nbsp; Look <kbd>R</kbd></span><span>Run <kbd>RT</kbd> &nbsp; Crouch <kbd>X</kbd></span>')
-        :(sea?'<span>Steer <kbd>'+K('left')+'</kbd><kbd>'+K('right')+'</kbd></span><span>Raise / lower sail <kbd>'+K('up')+'</kbd><kbd>'+K('down')+'</kbd></span><span>View <kbd>'+K('view')+'</kbd> &nbsp; Recenter <kbd>'+K('center')+'</kbd></span>':'<span>Move <kbd>'+K('up')+K('left')+K('down')+K('right')+'</kbd></span><span>Run <kbd>'+K('run')+'</kbd> &nbsp; Crouch <kbd>'+K('crouch')+'</kbd></span>');
+      id('keys').innerHTML=padUsed?(sea?'<span>Steer <kbd>L</kbd></span><span>Raise / lower sail <kbd>RT</kbd><kbd>LT</kbd></span><span>Look <kbd>R</kbd> &nbsp; View <kbd>X</kbd></span>':'<span>Move <kbd>L</kbd> &nbsp; Look <kbd>R</kbd></span><span>Jump <kbd>A</kbd> &nbsp; Run <kbd>RT</kbd> &nbsp; Crouch <kbd>X</kbd></span>')
+        :(sea?'<span>Steer <kbd>'+K('left')+'</kbd><kbd>'+K('right')+'</kbd></span><span>Raise / lower sail <kbd>'+K('up')+'</kbd><kbd>'+K('down')+'</kbd></span><span>View <kbd>'+K('view')+'</kbd> &nbsp; Recenter <kbd>'+K('center')+'</kbd></span>':'<span>Move <kbd>'+K('up')+K('left')+K('down')+K('right')+'</kbd></span><span>Jump <kbd>Space</kbd> &nbsp; Run <kbd>'+K('run')+'</kbd> &nbsp; Crouch <kbd>'+K('crouch')+'</kbd></span>');
       copy(id('brake'),sea?'Slow':'Run');id('switchEye').title=sea?'Change view ('+K('view')+')':'Crouch ('+K('crouch')+')';
+      id('leap').hidden=sea;
       id('updates').style.opacity=useTimer>g.run?'1':'0';
    }
    if(g.phase==='ready')return;
@@ -605,7 +625,10 @@ export function gameplay(S,api){
    let action,urgent=false;
    if(sea){
      copy(id('knots'),(g.speed*1.94384).toFixed(1));
-     copy(id('sailText'),(g.brake?'Reefing':g.throttle===0?'Sail down':(g.gust>.55?'Gust · sail ':'Sail ')+Math.round(g.power*100)+'%'));
+     // The mark is the sail that has been asked for. The bar is what is drawing.
+     const set=Math.round(g.throttle*100);
+     copy(id('sailText'),g.throttle===0?'Sail down':(g.brake?'Reefing · ':g.gust>.55?'Gust · sail ':'Sail ')+set+'%');
+     id('sailDraw').style.width=Math.round(g.power*100)+'%';id('sailSet').style.left=set+'%';
      id('windNeedle').setAttribute('transform','rotate('+((g.yaw-g.wind)*180/PI)+')');
      if(nav.canTow()){action='Throw a line';urgent=true}
      else if(nav.canDock()){action='Tie up & go ashore';urgent=true}
@@ -620,6 +643,9 @@ export function gameplay(S,api){
    const i=sea?-1:nearby(g);
    if(i>=0&&!launching){urgent=true;action=instruments[i][2]==='bell'?'Ring bell':'Play drum'}
    id('use').classList.toggle('urgent',urgent);copy(id('use').lastElementChild,action);
+   // With a controller on foot, A is the jump until something is in reach.
+   pressing=urgent;
+   copy(id('use').querySelector('kbd'),padUsed?(sea||urgent?'A':'▲'):K('act'));
    id('use').hidden=reveal;
  }
  function fixed(){

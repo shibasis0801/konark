@@ -20,6 +20,15 @@ export function nearHome(x,z,pad=0){
  if(!settlement(x,z))return false;
  return homes.some(([a,b,r])=>hypot(x-a,z-b)<r+pad)
 }
+// Room above a standing head, for a jump. Thatch, awnings and the small
+// shrine sit low. Elsewhere there is open sky or a tall stone ceiling.
+export function headroom(x,z){
+ if(nearHome(x,z,1.3))return .06;
+ for(const [a,b,w,d] of huts)if(abs(x-a)<w+1&&abs(z-b)<d+1)return .1;
+ for(const [a,b] of market)if(abs(x-a)<4.7&&abs(z-b)<3.6)return .12;
+ for(const [a,b,s] of shrines)if(x>a-6*s&&x<a+19*s&&abs(z-b)<6*s)return s>.6?.3:.04;
+ return .6
+}
 export function place(x,z){
  if(abs(x-12)<9.4&&abs(z)<9.4)return 'Jagamohana';
  if(abs(x+18)<5.1&&abs(z)<5.1)return 'Sanctum';

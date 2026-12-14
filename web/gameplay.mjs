@@ -149,6 +149,65 @@ try{
    await page.close();console.log('Hard arrival and spill passed')
  }
  {
+   // Set the sail by hand: held down for half a second it comes part of the
+   // way in, stays there, and the ship settles at part of her speed.
+   const page=await open({'konark.v3.checkpoint':voyage()});
+   await page.click('#resumeVoyage');
+   await says(page,'Back at the last checkpoint');
+   const sail=()=>text(page,'sailText'),knots=async()=>parseFloat(await text(page,'knots'));
+   const set=async()=>Number((await sail()).match(/(\d+)%/)?.[1]);
+   await until(page,'Full sail never showed',async()=>/sail 100%/i.test(await sail()));
+   await page.waitForTimeout(6500);
+   const full=await knots();
+   await page.keyboard.down('s');await page.waitForTimeout(520);await page.keyboard.up('s');
+   await page.waitForTimeout(300);
+   const part=await set();
+   assert.ok(part>=20&&part<=80,'Half a second of lowering left “'+await sail()+'”');
+   await page.waitForTimeout(5500);
+   assert.equal(await set(),part,'The sail should stay where it was left');
+   const eased=await knots();
+   assert.ok(eased>full*.2&&eased<full*.88,'Part sail gave '+eased+' kn of '+full);
+   assert.equal(await page.evaluate(()=>parseFloat(document.getElementById('sailSet').style.left)),part);
+   await shot(page,'part-sail');
+   await page.keyboard.down('w');
+   await until(page,'Holding the key should raise full sail',async()=>/sail 100%/i.test(await sail()),5000);
+   await page.keyboard.up('w');
+   await page.keyboard.down('s');
+   await until(page,'Holding the key should lower the sail',async()=>/Sail down/.test(await sail()),5000);
+   await page.keyboard.up('s');
+   await page.close();console.log('Sail set by hand passed')
+ }
+ {
+   // On foot Space jumps and does not ask the way. With a controller A jumps
+   // until something is in reach, and the d-pad asks the way.
+   const ashore=voyage({phase:'foot',x:12,z:104,yaw:0,run:40,ashore:30});
+   const aloft=page=>page.evaluate(()=>document.getElementById('voyage').classList.contains('aloft'));
+   const page=await open({'konark.v3.checkpoint':ashore});
+   await page.click('#resumeVoyage');
+   await says(page,'Back at the last checkpoint');
+   assert.equal(await aloft(page),false);
+   await until(page,'The keys shown never turned to those for walking',async()=>/Jump\s*Space/.test(await text(page,'keys')));
+   await page.keyboard.press('Space');
+   await until(page,'Space should lift the walker',()=>aloft(page),1500);
+   await until(page,'The walker should come down again',async()=>!(await aloft(page)),2500);
+   assert.ok(!(await text(page,'notify')).includes('Find the keeper'),'A jump should not ask the way');
+   await page.keyboard.press('e');
+   await says(page,'Find the keeper');
+   await page.close();
+   const pad=await open({'konark.v3.checkpoint':ashore},true);
+   const press=async(i,ms=90)=>{await pad.evaluate(i=>{window.testPad.buttons[i]={pressed:true,value:1}},i);await pad.waitForTimeout(ms);await pad.evaluate(i=>{window.testPad.buttons[i]={pressed:false,value:0}},i);await pad.waitForTimeout(60)};
+   await pad.click('#resumeVoyage');
+   await says(pad,'Back at the last checkpoint');
+   await press(0);
+   await until(pad,'A should lift the walker',()=>aloft(pad),1500);
+   await until(pad,'The walker should come down again',async()=>!(await aloft(pad)),2500);
+   assert.equal(await pad.locator('#use kbd').innerText(),'▲');
+   assert.ok(!(await text(pad,'notify')).includes('Find the keeper'),'A jump should not ask the way');
+   await press(12);
+   await says(pad,'Find the keeper');
+   await pad.close();console.log('Jump on foot, by key and by controller, passed')
+ }
+ {
    // A controller alone: start, steer, pause, move through the menu, resume.
    const page=await open({},true);
    const press=async(i,ms=90)=>{await page.evaluate(i=>{window.testPad.buttons[i]={pressed:true,value:1}},i);await page.waitForTimeout(ms);await page.evaluate(i=>{window.testPad.buttons[i]={pressed:false,value:0}},i);await page.waitForTimeout(60)};
