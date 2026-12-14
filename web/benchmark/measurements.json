@@ -1,0 +1,510 @@
+{
+  "machine": "Apple M4 Pro \u00b7 Chrome 156 \u00b7 WebGL 2 via Metal",
+  "scenes": {
+    "sea": {
+      "ref": {
+        "url": "https://www.gtavice.net/content/images/gta-vi-trailer-2-2443.jpg?etag=681a7194",
+        "size": [
+          3840,
+          2160
+        ],
+        "detail": 16.11,
+        "percentiles": [
+          20,
+          66,
+          219,
+          231
+        ],
+        "nearWhite": 0.05,
+        "trim": 216,
+        "sha256": "87078830448c289fe30de21f90326616723ab3d9fee45f744a4291e3c87e8b59"
+      },
+      "before": {
+        "view": "sea",
+        "quality": "auto",
+        "ms": 7.19,
+        "submit": 2.6,
+        "calls": 490,
+        "triangles": 4836466,
+        "width": 1920,
+        "height": 1080,
+        "runs": [
+          8.17,
+          7.19,
+          7.19
+        ],
+        "size": [
+          1920,
+          1080
+        ],
+        "detail": 13.49,
+        "percentiles": [
+          40,
+          113,
+          249,
+          255
+        ],
+        "nearWhite": 6.59,
+        "trim": 0,
+        "sha256": "71e39aa0079a332ae56bb5577a7ee9beefa71e70397be8907d773a1ae04ccc85"
+      },
+      "after": {
+        "view": "sea",
+        "quality": "auto",
+        "ms": 7.92,
+        "submit": 3.32,
+        "calls": 575,
+        "triangles": 5371102,
+        "width": 1920,
+        "height": 1080,
+        "runs": [
+          7.8,
+          7.97,
+          7.92
+        ],
+        "size": [
+          1920,
+          1080
+        ],
+        "detail": 13.32,
+        "percentiles": [
+          38,
+          114,
+          233,
+          242
+        ],
+        "nearWhite": 0.51,
+        "trim": 0,
+        "sha256": "ea41bdd1cbc3914e2aa45f6f5734d04dad389ac12502dc08117c1c7e628116c3"
+      }
+    },
+    "market": {
+      "ref": {
+        "url": "https://vignette.wikia.nocookie.net/witcher/images/3/32/Fish_Market.jpg/revision/latest/zoom-crop/width/480/height/480?cb=20160304142255",
+        "size": [
+          480,
+          480
+        ],
+        "detail": 12.1,
+        "percentiles": [
+          18,
+          41,
+          115,
+          177
+        ],
+        "nearWhite": 0.01,
+        "trim": 0,
+        "sha256": "0ae0584ff4f79d55126532935b264faaac5102bdbc049e1248ace02cf5a37f77"
+      },
+      "before": {
+        "view": "market",
+        "quality": "auto",
+        "ms": 5.1,
+        "submit": 2.09,
+        "calls": 513,
+        "triangles": 6933055,
+        "width": 1920,
+        "height": 1080,
+        "runs": [
+          5.1,
+          5.32,
+          5.07
+        ],
+        "size": [
+          1920,
+          1080
+        ],
+        "detail": 7.87,
+        "percentiles": [
+          5,
+          56,
+          165,
+          196
+        ],
+        "nearWhite": 0.0,
+        "trim": 0,
+        "sha256": "7b42b284fc8173a07b8c6cdbe0e1e7dea97dc968c32c0756105fec4a85312f80"
+      },
+      "after": {
+        "view": "market",
+        "quality": "auto",
+        "ms": 5.89,
+        "submit": 1.65,
+        "calls": 572,
+        "triangles": 7487393,
+        "width": 1920,
+        "height": 1080,
+        "runs": [
+          6.01,
+          5.89,
+          5.77
+        ],
+        "size": [
+          1920,
+          1080
+        ],
+        "detail": 10.33,
+        "percentiles": [
+          9,
+          56,
+          145,
+          179
+        ],
+        "nearWhite": 0.0,
+        "trim": 0,
+        "sha256": "78b197369f5e3340acb3c3253d43619bb059b4c89c20a0a76bcf5a5b2c0de2dc"
+      }
+    },
+    "coast": {
+      "ref": {
+        "url": "https://api-cdn.wemod.com/game_map_pin/1186799/750.webp",
+        "size": [
+          750,
+          420
+        ],
+        "detail": 7.44,
+        "percentiles": [
+          37,
+          86,
+          185,
+          206
+        ],
+        "nearWhite": 0.0,
+        "trim": 0,
+        "sha256": "5cf111aabda6a212a85ce6a812aa7fb51eb00038ac06861b5aa6b1f4c0892a1c"
+      },
+      "before": {
+        "view": "coast",
+        "quality": "auto",
+        "ms": 4.93,
+        "submit": 1.5,
+        "calls": 283,
+        "triangles": 3288143,
+        "width": 1920,
+        "height": 1080,
+        "runs": [
+          4.93,
+          4.94,
+          4.73
+        ],
+        "size": [
+          1920,
+          1080
+        ],
+        "detail": 8.05,
+        "percentiles": [
+          27,
+          128,
+          243,
+          249
+        ],
+        "nearWhite": 3.21,
+        "trim": 0,
+        "sha256": "9b02118426be8b1d999a4b59b1e871ed0b79921eb83c9bd3ff936204b477a944"
+      },
+      "after": {
+        "view": "coast",
+        "quality": "auto",
+        "ms": 6.11,
+        "submit": 2.74,
+        "calls": 337,
+        "triangles": 3708405,
+        "width": 1920,
+        "height": 1080,
+        "runs": [
+          5.95,
+          6.4,
+          6.11
+        ],
+        "size": [
+          1920,
+          1080
+        ],
+        "detail": 10.06,
+        "percentiles": [
+          16,
+          78,
+          223,
+          232
+        ],
+        "nearWhite": 0.06,
+        "trim": 0,
+        "sha256": "d16060d557b66957c2bb72da8307fa1fddc26c835ffc88ecb1a33185932be389"
+      }
+    },
+    "landing": {
+      "ref": {
+        "url": "https://xboxwire.thesourcemediaassets.com/sites/2/2026/05/Ine-3622ce258592fd299a05-1900x1080.jpg",
+        "size": [
+          1900,
+          1080
+        ],
+        "detail": 10.89,
+        "percentiles": [
+          21,
+          112,
+          190,
+          220
+        ],
+        "nearWhite": 0.02,
+        "trim": 0,
+        "sha256": "0cd66ee794c32342137c6842a3ad0c0a586bf356fcdc0fa36f9c88600871fba8"
+      },
+      "before": {
+        "view": "landing",
+        "quality": "auto",
+        "ms": 5.81,
+        "submit": 1.66,
+        "calls": 329,
+        "triangles": 4137401,
+        "width": 1920,
+        "height": 1080,
+        "runs": [
+          5.69,
+          5.81,
+          5.88
+        ],
+        "size": [
+          1920,
+          1080
+        ],
+        "detail": 10.07,
+        "percentiles": [
+          24,
+          95,
+          242,
+          249
+        ],
+        "nearWhite": 2.8,
+        "trim": 0,
+        "sha256": "b013bacd9b2d84e5ea0cf6faf4be31925cceecffc8a814e8f94f415acb4f2c3e"
+      },
+      "after": {
+        "view": "landing",
+        "quality": "auto",
+        "ms": 6.59,
+        "submit": 2.29,
+        "calls": 383,
+        "triangles": 4568903,
+        "width": 1920,
+        "height": 1080,
+        "runs": [
+          6.43,
+          6.8,
+          6.59
+        ],
+        "size": [
+          1920,
+          1080
+        ],
+        "detail": 10.78,
+        "percentiles": [
+          13,
+          90,
+          222,
+          232
+        ],
+        "nearWhite": 0.05,
+        "trim": 0,
+        "sha256": "0ff3756b740fc3d62619bfd41fe56ad5fc4c8bcacafd572b1d21a99df408f8a1"
+      }
+    },
+    "night": {
+      "ref": {
+        "url": "https://imgs.callofduty.com/content/dam/atvi/callofduty/cod-touchui/blog/body/mw4/campaign-trailer/MW4-CAMPAIGN-TRAILER-003.webp",
+        "size": [
+          1920,
+          1080
+        ],
+        "detail": 8.31,
+        "percentiles": [
+          0,
+          13,
+          107,
+          243
+        ],
+        "nearWhite": 0.97,
+        "trim": 0,
+        "sha256": "cf0bdaab0eef433778387b1ffd42052ef29f23107c59357938f837e8e3cfc8b7"
+      },
+      "before": {
+        "view": "night",
+        "quality": "auto",
+        "ms": 6.14,
+        "submit": 1.69,
+        "calls": 431,
+        "triangles": 3632460,
+        "width": 1920,
+        "height": 1080,
+        "runs": [
+          6.14,
+          5.97,
+          6.18
+        ],
+        "size": [
+          1920,
+          1080
+        ],
+        "detail": 3.56,
+        "percentiles": [
+          0,
+          25,
+          87,
+          120
+        ],
+        "nearWhite": 0.01,
+        "trim": 0,
+        "sha256": "27239a33ba48f79adecb051c45e423950307cb141f9394fc19616ffefc2b639f"
+      },
+      "after": {
+        "view": "night",
+        "quality": "auto",
+        "ms": 6.6,
+        "submit": 2.41,
+        "calls": 446,
+        "triangles": 3665658,
+        "width": 1920,
+        "height": 1080,
+        "runs": [
+          6.33,
+          6.6,
+          6.71
+        ],
+        "size": [
+          1920,
+          1080
+        ],
+        "detail": 5.71,
+        "percentiles": [
+          2,
+          27,
+          136,
+          176
+        ],
+        "nearWhite": 0.0,
+        "trim": 0,
+        "sha256": "a837efb1c81506597e5c226adcb3c017346991b27b9e8833c7e18b2ce032ceaf"
+      }
+    },
+    "gate": {
+      "before": {
+        "view": "gate",
+        "quality": "auto",
+        "ms": 5.21,
+        "submit": 1.67,
+        "calls": 458,
+        "triangles": 3865779,
+        "width": 1920,
+        "height": 1080,
+        "runs": [
+          5.21,
+          5.11,
+          5.64
+        ],
+        "size": [
+          1920,
+          1080
+        ],
+        "detail": 6.5,
+        "percentiles": [
+          7,
+          65,
+          172,
+          241
+        ],
+        "nearWhite": 0.49,
+        "trim": 0,
+        "sha256": "71f16adf4c6f112e8326fc6191b7d0e465e835c8a493200bacb75166f8bd5706"
+      },
+      "after": {
+        "view": "gate",
+        "quality": "auto",
+        "ms": 5.41,
+        "submit": 1.56,
+        "calls": 491,
+        "triangles": 4308975,
+        "width": 1920,
+        "height": 1080,
+        "runs": [
+          5.83,
+          5.26,
+          5.41
+        ],
+        "size": [
+          1920,
+          1080
+        ],
+        "detail": 8.87,
+        "percentiles": [
+          8,
+          62,
+          163,
+          221
+        ],
+        "nearWhite": 0.0,
+        "trim": 0,
+        "sha256": "1a74989e208aae5817217efce246c5d53a9f123394941a7206e1c94c827a5c8d"
+      }
+    },
+    "court": {
+      "before": {
+        "view": "court",
+        "quality": "auto",
+        "ms": 7.51,
+        "submit": 1.41,
+        "calls": 470,
+        "triangles": 4955648,
+        "width": 1920,
+        "height": 1080,
+        "runs": [
+          7.49,
+          7.51,
+          7.57
+        ],
+        "size": [
+          1920,
+          1080
+        ],
+        "detail": 7.97,
+        "percentiles": [
+          8,
+          50,
+          153,
+          174
+        ],
+        "nearWhite": 0.1,
+        "trim": 0,
+        "sha256": "f22579100cb7327bfcdc0f83cfa1a49fcae51fbef9c50c362d26e7663500f7dd"
+      },
+      "after": {
+        "view": "court",
+        "quality": "auto",
+        "ms": 7.29,
+        "submit": 1.83,
+        "calls": 483,
+        "triangles": 4908404,
+        "width": 1920,
+        "height": 1080,
+        "runs": [
+          7.29,
+          7.29,
+          6.95
+        ],
+        "size": [
+          1920,
+          1080
+        ],
+        "detail": 9.98,
+        "percentiles": [
+          9,
+          51,
+          143,
+          173
+        ],
+        "nearWhite": 0.07,
+        "trim": 0,
+        "sha256": "b87e9e54e928d8557edcf9b6c2b11253999278aec03d50fe515eed60addb2aea"
+      }
+    }
+  }
+}

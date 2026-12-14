@@ -1,0 +1,192 @@
+[
+ {
+  "view": "sea",
+  "quality": "7680",
+  "ms": 32.87,
+  "submit": 3.41,
+  "calls": 593,
+  "triangles": 5819916,
+  "width": 7680,
+  "height": 4320,
+  "samples": [
+   7680,
+   4320
+  ],
+  "runs": [
+   31.45,
+   32.87,
+   34.43
+  ]
+ },
+ {
+  "view": "sea",
+  "quality": "8k",
+  "ms": 19.65,
+  "submit": 4.51,
+  "calls": 595,
+  "triangles": 5819920,
+  "width": 7680,
+  "height": 4320,
+  "samples": [
+   3840,
+   2160
+  ],
+  "runs": [
+   18.87,
+   20.33,
+   19.65
+  ]
+ },
+ {
+  "view": "court",
+  "quality": "7680",
+  "ms": 53.34,
+  "submit": 2.37,
+  "calls": 527,
+  "triangles": 6843792,
+  "width": 7680,
+  "height": 4320,
+  "samples": [
+   7680,
+   4320
+  ],
+  "runs": [
+   52.25,
+   53.34,
+   54.49
+  ]
+ },
+ {
+  "view": "court",
+  "quality": "8k",
+  "ms": 25.91,
+  "submit": 2.48,
+  "calls": 529,
+  "triangles": 6532936,
+  "width": 7680,
+  "height": 4320,
+  "samples": [
+   3840,
+   2160
+  ],
+  "runs": [
+   25.81,
+   25.91,
+   28.34
+  ]
+ },
+ {
+  "view": "hall",
+  "quality": "7680",
+  "ms": 29.28,
+  "submit": 1.16,
+  "calls": 245,
+  "triangles": 3249906,
+  "width": 7680,
+  "height": 4320,
+  "samples": [
+   7680,
+   4320
+  ],
+  "runs": [
+   29.19,
+   29.3,
+   29.28
+  ]
+ },
+ {
+  "view": "hall",
+  "quality": "8k",
+  "ms": 14.68,
+  "submit": 1.78,
+  "calls": 248,
+  "triangles": 3113652,
+  "width": 7680,
+  "height": 4320,
+  "samples": [
+   3840,
+   2160
+  ],
+  "runs": [
+   15.29,
+   14.68,
+   14.42
+  ]
+ },
+ {
+  "view": "sanctum",
+  "quality": "7680",
+  "ms": 30.59,
+  "submit": 1.51,
+  "calls": 179,
+  "triangles": 2486421,
+  "width": 7680,
+  "height": 4320,
+  "samples": [
+   7680,
+   4320
+  ],
+  "runs": [
+   29.32,
+   30.59,
+   31.14
+  ]
+ },
+ {
+  "view": "sanctum",
+  "quality": "8k",
+  "ms": 14.25,
+  "submit": 1.16,
+  "calls": 181,
+  "triangles": 2450223,
+  "width": 7680,
+  "height": 4320,
+  "samples": [
+   3840,
+   2160
+  ],
+  "runs": [
+   13.93,
+   14.67,
+   14.25
+  ]
+ },
+ {
+  "view": "village",
+  "quality": "7680",
+  "ms": 24.08,
+  "submit": 0.53,
+  "calls": 83,
+  "triangles": 917006,
+  "width": 7680,
+  "height": 4320,
+  "samples": [
+   7680,
+   4320
+  ],
+  "runs": [
+   23.13,
+   24.08,
+   25.23
+  ]
+ },
+ {
+  "view": "village",
+  "quality": "8k",
+  "ms": 11.79,
+  "submit": 1.24,
+  "calls": 85,
+  "triangles": 868626,
+  "width": 7680,
+  "height": 4320,
+  "samples": [
+   3840,
+   2160
+  ],
+  "runs": [
+   11.58,
+   11.79,
+   12.1
+  ]
+ }
+]

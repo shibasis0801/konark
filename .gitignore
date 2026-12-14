@@ -1,0 +1,5 @@
+# Runnable builds and source archives are generated: node offline.mjs and
+# node build.mjs in web/ write them again. They stay out of version control.
+/Konark.html
+/Konark-source.zip
+.DS_Store

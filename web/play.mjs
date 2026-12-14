@@ -1,0 +1,229 @@
+import {output8k} from './src/output.js';
+import {chromium} from 'playwright-core';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+const host='https://konark.shibasis.dev',local=!process.argv.includes('--live');
+const gpu=process.platform==='darwin'?['--use-angle=metal','--enable-gpu']:['--enable-gpu'];
+if(!local&&process.argv.includes('--fresh-dns')){
+ const dns=await import('node:dns/promises');
+ const name=new URL(host).hostname;
+ const [ip]=await dns.resolve4(name);console.log('Browser using fresh A record for',name);
+ gpu.push('--host-resolver-rules=MAP '+name+' '+ip);
+}
+const browser=await chromium.launch({headless:true,args:gpu,...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{channel:'chrome'})});
+try{
+ const sample=process.argv.includes('--sample'),wide=process.argv.includes('--wide'),retina=wide||process.argv.includes('--retina');
+ const narrow=process.argv.includes('--phone'),max=sample||process.argv.includes('--max'),pace=sample||process.argv.includes('--pace');
+ const page=await browser.newPage(narrow?{viewport:{width:393,height:852},isMobile:true,hasTouch:true,deviceScaleFactor:2}:retina?{viewport:wide?{width:3304,height:1418}:{width:1920,height:1080},deviceScaleFactor:2}:{viewport:max&&!sample?{width:1280,height:720}:pace?{width:1920,height:1080}:{width:1360,height:795}});
+ page.setDefaultTimeout(16000);
+ const errors=[];
+ page.on('pageerror',e=>{errors.push(e.message);console.log(e.message.slice(0,200))});
+ page.on('console',m=>{if(m.type()==='error'){console.error(m.text().slice(0,2400));errors.push(m.text().slice(0,160))}});
+ page.on('response',r=>{if(r.status()>=400)errors.push(r.status()+' '+r.url().slice(0,128))});
+ if(local)await page.route(host+'/**',route=>{
+    let f=new URL(route.request().url()).pathname.slice(1);if(!f||f.endsWith('/'))f+='index.html';
+    if(!fs.existsSync('public/'+f))return route.fulfill({status:404,body:'Missing'});
+    return route.fulfill({path:path.resolve('public',f)})
+ });
+ const t=Date.now();
+ const response=await page.goto(host+'/',{waitUntil:'domcontentloaded',timeout:75000});
+ assert.equal(response.status(),200);
+ await page.locator('body.ready').waitFor({state:'attached',timeout:70000});
+ console.log(local?'Local web build':'Live HTTPS site','interactive in',Date.now()-t,'ms',await page.title());
+
+ const {width,height}=page.viewportSize(),{x,y}=output8k(width,height);
+ assert.equal(await page.locator('#resolution').inputValue(),narrow?'auto':'8k');
+ if(!narrow){
+   const actual=await page.locator('#sea').evaluate(c=>{
+     const gl=c.getContext('webgl2');return [gl.drawingBufferWidth,gl.drawingBufferHeight,gl.isContextLost()]
+   });
+   assert.deepEqual(actual,[x,y,false]);console.log('Default 8K drawing buffer',x,y)
+ }
+ const label=(local?'':'published-')+(narrow?'touch':'play');
+ const ss=async name=>{
+    await page.waitForTimeout(345);
+    const stamp=await page.evaluate(()=>[document.getElementById('timeScore').textContent,document.getElementById('progressText').textContent,document.getElementById('use').textContent]);
+    console.log(name,Date.now()-t,...stamp);
+    fs.mkdirSync('review',{recursive:true});
+    await page.screenshot({path:'review/'+label+'-'+name+'.jpg',quality:92})
+ };
+ const click=async selector=>{const l=page.locator(selector);if(narrow)await l.tap();else await l.click()};
+ const pauseGame=()=>narrow?click('#pauseGame'):page.keyboard.press('Escape');
+ const toggleView=()=>narrow?click('#switchEye'):page.keyboard.press('v');
+ const stage=key=>page.locator('#voyage[data-stage="'+key+'"]').waitFor();
+ const near=(m,limit=87000)=>page.waitForFunction(m=>parseInt(document.getElementById('progressText').textContent,10)<=m,m,{timeout:limit});
+ const wait=(f,time=90000)=>page.waitForFunction(f,undefined,{timeout:time});
+ const press=k=>page.keyboard.press(k);
+ const down=k=>page.keyboard.down(k),up=k=>page.keyboard.up(k);
+ await page.evaluate(()=>{
+    const frames=window.tracked=[];
+    let prev=performance.now();
+    const frame=now=>{if(now>prev)frames.push(now-prev);prev=now;requestAnimationFrame(frame)};
+    requestAnimationFrame(frame)
+ });
+ // The wind indicator advances once per rendered game frame.
+ const measure=(count,warmup=0)=>page.evaluate(([count,warmup,sample,retina])=>new Promise((resolve,reject)=>{
+   const t=[],sizes=[],starts=[],sampling=[],c=document.getElementById('sea');
+   const obs=new MutationObserver(()=>{
+     t.push(performance.now());
+     const dims=c.width+'×'+c.height;
+     if(dims!==sizes.at(-1)){sizes.push(dims);starts.push(t.length-1)}
+     const current=document.getElementById('renderSize').textContent;
+     if(sampling.at(-1)!==current)sampling.push(current)
+     if(t.length<count+1+warmup)return;
+     t.splice(0,warmup);
+     obs.disconnect();clearTimeout(limit);
+     const ms=t.slice(1).map((at,i)=>at-t[i]).sort((a,b)=>a-b);
+     resolve({sampling,...(retina?{starts,count}:{}),...(sample?{count,warmup,intervalsMs:t.slice(1).map((at,i)=>+(at-t[i]).toFixed(2))}:{}),fps:count*1000/(t[count]-t[0]),medianMs:ms[Math.floor(count/2)],p95Ms:ms[Math.ceil(count*.95)-1],sizes});
+   });
+   const limit=setTimeout(()=>{obs.disconnect();reject(Error('Only '+t.length+' frames'))},count>500||sample?60000:20000);
+   obs.observe(document.getElementById('windNeedle'),{attributes:true,attributeFilter:['transform']});
+ }),[count,warmup,sample,retina]);
+ const samples=[];
+ function record(mode,stats){
+   const {intervalsMs,...summary}=stats;
+   console.log(mode,summary);
+   if(sample)samples.push({mode,...stats})
+ }
+ await ss('ready');
+ if(process.argv.includes('--fleet')){
+    const names=['Bali','Champa','Malay Peninsula','Java','Sumatra','Sri Lanka','Nicobars'];
+    for(let i=1;i<8;i++){
+       if(narrow)await click('#nextShip');else await press('ArrowRight');
+       assert.equal(await page.locator('#courseName').textContent(),names[i%7]);
+       await ss('start-'+i);
+       await click('#begin');await stage('sail');
+       assert.ok((await page.locator('#notify').textContent()).includes(names[i%7]));
+       await toggleView();await ss('bow-'+i);
+       await pauseGame();await click('#reset');await stage('ready')
+    }
+    assert.deepEqual(errors,[]);console.log('All seven selections reached the helm and returned to title.')
+ }
+ await click('#begin');await stage('sail');
+ await page.waitForTimeout(2050);await ss('driving');
+ if(retina){
+    const timing=await measure(940);
+    record('Temporal 8K on a 2× display',timing);
+    assert.deepEqual(timing.sizes,[x+'×'+y]);
+    assert.ok(timing.sampling.every(t=>t.includes('Temporal 8K')));
+    const version=await page.locator('script[src*="landfall-"]').getAttribute('src');
+    const stats={source:local?'Local build':host,version,browser:browser.version(),viewport:page.viewportSize(),deviceScaleFactor:2,...timing};
+    fs.writeFileSync('review/'+(wide?'wide':'retina')+'-'+(local?'local':'live')+'.json',JSON.stringify(stats,null,2)+'\n')
+ }
+ if(pace){
+    const result=sample?await measure(360,20):await measure(240);
+    if(!narrow)assert.deepEqual(result.sizes,[x+'×'+y]);
+    record(narrow?'Auto':'Temporal 8K',result)
+ }
+ await pauseGame();await ss('menu');
+ const first=await page.locator('#progressText').textContent();
+ await page.waitForTimeout(450);assert.equal(await page.locator('#progressText').textContent(),first);
+ if(wide){
+    await page.locator('#resolution').selectOption('native');
+    await page.locator('body[data-textures="original"]').waitFor({state:'attached',timeout:75000});
+    await click('#resume');
+    const native=await measure(142,12);
+    assert.deepEqual(native.sizes,['6608×2836']);
+    record('Native on ultrawide',native);
+    const out='review/wide-'+(local?'local':'live')+'.json';
+    const measured=JSON.parse(fs.readFileSync(out,'utf8'));
+    fs.writeFileSync(out,JSON.stringify({...measured,native},null,2)+'\n');
+    await ss('native');await pauseGame()
+ }
+ if(max){
+    for(const size of [3840,7680]){
+       await page.locator('#resolution').selectOption(String(size));
+       await page.locator('body[data-textures="original"]').waitFor({state:'attached',timeout:75000});
+       await page.waitForTimeout(400);
+       const dims=await page.locator('#sea').evaluate(c=>{const gl=c.getContext('webgl2');return [gl.drawingBufferWidth,gl.drawingBufferHeight,gl.isContextLost()]});
+       assert.deepEqual(dims,[size,size*9/16,false]);
+       await click('#resume');
+       const A=await page.locator('#progressText').textContent();
+       const timing=sample?await measure(360,20):await measure(64,10);
+       await ss('ultra-'+size);
+       await pauseGame();
+       const B=await page.locator('#progressText').textContent();
+       console.log('Drawing buffer and progress',dims,A,B);record(size===3840?'Fixed 4K':'Fixed 8K',timing);
+       assert.notEqual(A,B)
+    }
+    if(sample){
+       assert.equal(samples.length,3);
+       const version=await page.locator('script[src*="landfall-"]').getAttribute('src');
+       const results={source:local?'Local build':host,version,browser:browser.version(),viewport:page.viewportSize(),samples};
+       fs.writeFileSync('review/sailing-'+(local?'local':'live')+'.json',JSON.stringify(results,null,2)+'\n')
+    }
+    await page.locator('#resolution').selectOption('high');
+    assert.deepEqual(errors,[])
+ }
+ if(process.argv.includes('--frame')){
+    const [job]=await Promise.all([page.waitForEvent('download',{timeout:140000}),click('#gameCapture')]);
+    await job.saveAs(path.resolve('review/game-photo.jpg'));
+    await page.locator('#pauseMenu[open]').waitFor({timeout:30000});
+    console.log('Downloaded game capture',job.suggestedFilename());
+ }
+ await click('#resume');await toggleView();
+ await ss('prow');await toggleView();
+ if(narrow)await click('#use');else await press('e');
+ if(retina||sample||process.argv.includes('--check')){
+   if(process.argv.includes('--turn')){
+     await down('d');await page.waitForTimeout(2420);await up('d');await ss('turning');
+     await down('a');await page.waitForTimeout(3190);await up('a');await ss('wake');
+     await page.waitForTimeout(1870);await ss('trail')
+   }else await page.waitForTimeout(3600);
+   console.log('Animation frame times',await page.evaluate(()=>{const sorted=window.tracked.sort((a,b)=>a-b);return [sorted.length,sorted[Math.floor(sorted.length*.5)],sorted[Math.floor(sorted.length*.95)]]}));
+   assert.deepEqual(errors,[]);
+ }else if(narrow){
+   const b=await page.locator('#stick').boundingBox();
+   const session=await page.context().newCDPSession(page);
+   const send=(type,dx=0,dy=0)=>session.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x:b.x+b.width/2+dx,y:b.y+b.height/2+dy,id:111}]});
+   await send('touchStart');await send('touchMove',23,-19);
+   await page.waitForTimeout(780);await send('touchEnd');
+   await ss('turned');await pauseGame();await click('#reset');await stage('ready');
+   await click('#openGallery');await click('#returnGame');await stage('ready');
+   assert.deepEqual(errors,[]);console.log('Touch controls and reset passed')
+ }else{
+   await near(176);await ss('cargo');
+   console.log('Animation frame times',await page.evaluate(()=>{const sorted=window.tracked.sort((a,b)=>a-b);return [sorted.length,sorted[Math.floor(sorted.length*.5)],sorted[Math.floor(sorted.length*.95)]]}));
+   await near(49);await ss('bay');
+   await near(15);await down('s');
+   await wait(()=>document.getElementById('use').classList.contains('urgent'),9000);
+   await up('s');await ss('dock');
+   await press('e');await stage('foot');await page.waitForTimeout(700);await ss('jetty');
+   // Use the goal marker to verify first-person axes and a held gaze on the pier.
+   const marker=async()=>{
+      await page.waitForTimeout(130);
+      return page.locator('#targets .pin').first().evaluate(el=>el.style.transform.match(/-?\d+(?=px)/g).map(Number))
+   };
+   const grabbed=await page.evaluate(()=>!!document.pointerLockElement);
+   const home=await marker();
+   if(!grabbed){await page.mouse.move(445,342);await page.mouse.down()}
+   await page.mouse.move(550,281);const turned=await marker();
+   assert.ok(turned[0]<home[0]-48&&turned[1]>home[1]+26,'Look right and up on foot');
+   await page.mouse.move(445,342);if(!grabbed)await page.mouse.up();
+   assert.deepEqual(await marker(),home);
+   await press('c');await page.waitForTimeout(280);await press('c');await page.waitForTimeout(280);
+   assert.deepEqual(await marker(),home);
+   console.log('First-person axes, reversal and crouch preserve the intended heading.');
+   await down('Shift');await down('w');await near(12);await up('w');await up('Shift');await ss('path');
+   await down('w');await near(3);await up('w');await ss('keeper');
+   await press('e');await stage('flame');await ss('taken');
+   await down('w');await near(26);await up('w');await ss('court');
+   await down('w');await near(10);await up('w');await ss('stairs');
+   await down('w');await near(2);await up('w');await ss('shrine');
+   await press('e');await stage('lit');
+   await page.locator('#victory').waitFor();await ss('home');
+   assert.match(await page.locator('#again').textContent(),/Champa/);
+   await click('#wander');await page.waitForTimeout(840);await ss('explore');
+   await down('Shift');await down('w');await near(4);await up('w');await up('Shift');
+   await ss('beach');await press('e');
+   await page.locator('#voyage.offering').waitFor();
+   await page.waitForTimeout(5650);await ss('wish');await press('e');
+   await press('Escape');await click('#gallery');await click('#returnGame');await stage('lit');
+   await press('Escape');await click('#reset');await stage('ready');
+   assert.equal(await page.locator('#fleetDots .safe').count(),1);
+   assert.deepEqual(errors,[]);
+   console.log('Played the whole voyage, including pause, landing, steps, offering, free roam, photo mode and replay.')
+ }
+}finally{await browser.close()}
+

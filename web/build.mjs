@@ -1,0 +1,98 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import {execFileSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
+import {build} from 'esbuild';
+import {gzipSync} from 'node:zlib';
+import {gunzipSync} from 'three/examples/jsm/libs/fflate.module.js';
+import {predict} from './src/height-codec.js';
+import {fileURLToPath} from 'node:url';
+process.chdir(path.dirname(fileURLToPath(import.meta.url)));
+const output='./public', media=output+'/media';
+for(const folder of [media,output+'/references',output+'/views',output+'/benchmark'])fs.mkdirSync(folder,{recursive:true});
+const read=f=>fs.readFileSync(f,'utf8');
+const write=(n,s)=>fs.writeFileSync(output+'/'+n,s);
+const hash=bytes=>createHash('sha256').update(bytes).digest('hex').slice(0,12);
+const embed=(n,bytes,ext)=>{
+  const f=n+'-'+hash(bytes)+'.'+ext;
+  if(!fs.existsSync(media+'/'+f))fs.writeFileSync(media+'/'+f,bytes);
+  return '/media/'+f;
+};
+const quick=process.argv.includes('--quick')&&fs.existsSync('maps.json');
+const {lite,full}=quick?JSON.parse(read('maps.json')):{lite:{},full:{}};
+let total=quick?Object.values(lite).reduce((n,url)=>n+fs.statSync(output+url).size,0):0;
+if(!quick)for(const f of fs.readdirSync('assets')){
+ if(!/\.jpg$/.test(f))continue;
+ const n=path.parse(f).name,file='assets/'+f,source=fs.readFileSync(file);
+ const hiRes=n==='boss'||n==='rim';
+ const url=hiRes?embed(n,execFileSync('cwebp',['-quiet','-m','4','-resize',n==='boss'?'3360':'0',n==='rim'?'4096':'0','-q','96',file,'-o','-'],{maxBuffer:16000000}),'webp'):embed(n,source,'jpg');
+ if(source.length<280000||n==='skylight'){lite[n]=url;total+=source.length;continue}
+ const info=execFileSync('sips',['-g','pixelWidth','-g','pixelHeight',file],{encoding:'utf8'});
+ const w=+info.match(/pixelWidth: (\d+)/)[1],h=+info.match(/pixelHeight: (\d+)/)[1];
+ const size=Math.min(Math.max(w,h),n==='faces'?2048:n==='amber'?2560:n==='sky'?1600:['carved','spoke04','spoke05','boss','rim','surya','door'].includes(n)?1536:800);
+ const preview=execFileSync('cwebp',['-quiet','-m','3','-resize',w>=h?String(size):'0',w>=h?'0':String(size),'-q','85',file,'-o','-'],{maxBuffer:4000000});
+ if(preview.length<.82*source.length){full[n]=url;lite[n]=embed(n,preview,'webp');total+=preview.length}
+ else{lite[n]=url;total+=source.length}
+}
+if(!quick)fs.writeFileSync('maps.json',JSON.stringify({lite,full}));
+const heights=fs.readFileSync('src/field.bin'),fields=JSON.parse(read('src/field.json'));
+const packed=gzipSync(predict(heights,fields),{level:8});
+if(!heights.equals(predict(gunzipSync(packed),fields,true)))throw Error('Relief round trip failed');
+console.log('Verified all',heights.length,'relief samples in',packed.length,'bytes');
+const relief={name:'relief',setup(b){
+ b.onLoad({filter:/[/\\]field\.bin$/},()=>({contents:packed,loader:'binary'}));
+}};
+const code=(await build({plugins:[relief],define:{PACKED_RELIEF:'true'},loader:{'.bin':'binary'},entryPoints:['src/main.js'],bundle:true,format:'iife',minify:true,legalComments:'none',write:false,target:'es2020'})).outputFiles[0].text;
+const js=embed('landfall','/* '+read('THREE-LICENSE.txt')+'\n'+read('FFLATE-LICENSE.txt')+' */\nwindow.SCENE_TEXTURES='+JSON.stringify(lite)+';window.ORIGINAL_TEXTURES='+JSON.stringify(full)+';'+code,'js');
+const views=['Landfall','Deck','Ship','Fleet','Temple','Court','Wheel','Paving','Spoke','Rim','Horses','Surya','Gate','Doorway','Lanterns','Wishes'];
+const active=new Set([js,...Object.values(lite),...Object.values(full)]);
+// These render pairs load only when the player visits the separate report.
+const template=read('benchmark-template.html');
+for(const inline of [false,true]){
+ const report=JSON.parse(read('benchmark/measurements.json'));
+ report.sailing=JSON.parse(read('benchmark/sailing.json'));
+ report.native=JSON.parse(read('benchmark/native.json'));
+ report.wide=JSON.parse(read('benchmark/wide.json'));
+ report.paired=JSON.parse(read('benchmark/paired.json'));
+ if(report.sailing.version!==js||report.wide.version!==js)console.warn('Timing samples refer to a different game build. Rerun the public sailing and ultrawide tests.');
+ for(const [view,row] of Object.entries(report.scenes)){
+   if(!/^[a-z]+$/.test(view))throw Error('Bad benchmark key');
+   for(const side of ['before','after']){
+      const data=fs.readFileSync('benchmark/'+side+view+'.webp');
+      if(inline)row[side].image='data:image/webp;base64,'+data.toString('base64');
+      else active.add(row[side].image=embed(side+view,data,'webp'));
+   }
+ }
+ const html=template.replace('/* BENCHMARK */',()=>JSON.stringify(report).replaceAll('<','\\u003c'));
+ if(inline)fs.writeFileSync('Konark-benchmark.html',html);
+ else write('benchmark/index.html',html);
+}
+for(const f of fs.readdirSync(media))if(/^[a-z0-9]+-[a-f0-9]{12}\.(js|jpg|webp)$/.test(f)&&!active.has('/media/'+f))fs.unlinkSync(media+'/'+f);
+const sourceViews='renders/';
+const prepare=process.argv.includes('--prepare');
+if(!quick&&!prepare)for(const name of views){
+ const f=name+'.jpg';
+ fs.copyFileSync(sourceViews+f,output+'/views/'+f);
+}
+const links=views.map(name=>'<a href="/views/'+name+'.jpg" target="_blank" rel="noopener">'+name+'</a>').join(' · ');
+if(!quick&&!prepare)execFileSync('sips',['-Z','1460','-s','formatOptions','88',sourceViews+'Landfall.jpg','--out',output+'/preview.jpg']);
+const early=Object.values(lite).map(u=>'<link rel="preload" as="image" href="'+u+'">').join('');
+write('index.html',read('src/page.html').replace('url(/preview.jpg)',prepare?'none':'url(/preview.jpg)').replace('</head>',early+'</head>').replace('<!-- APP -->','<script src="'+js+'" defer></script>').replace('<!-- VIEWS -->',links));
+write('references/index.html',read('src/index-template.html').replace("const photos=[","const photos="+JSON.stringify(["24 Chariot Wheels, illustrative intricate carving in one at the Konarka Sun Temple.jpg","Closeup of the center of a stone wheel - Konark Sun Temple, Orissa, India.jpg","Konark Sun Temple Statue of Sun God.jpg","Main doorway of Sun Temple, Konark.jpg"]).slice(0,-1)+",").replaceAll('href="Konark.html"','href="/"'));
+write('_headers',`/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+/media/*
+  Cache-Control: public, max-age=31536000, immutable
+/views/*
+  Cache-Control: public, max-age=0, must-revalidate
+`);
+write('_redirects','/Konark.html / 301\n/Photo-index.html /references/ 301\n');
+const deployed=fs.readdirSync(output,{recursive:true}).filter(f=>fs.statSync(output+'/'+f).isFile());
+for(const name of deployed){
+ if(!/^(media\/[a-z0-9]+-[a-f0-9]+\.(jpg|webp|js)|views\/[A-Za-z]+\.jpg|preview\.jpg|index\.html|references\/index\.html|benchmark\/index\.html|_headers|_redirects)$/.test(name))throw Error('Unexpected public file '+name);
+ if(fs.statSync(output+'/'+name).size>25*1024*1024)throw Error('Oversized asset '+name)
+}
+console.log('Built',deployed.length,'files, initial textures',(total/1e6).toFixed(2),'MB, original upgrades',Object.keys(full).length);
+

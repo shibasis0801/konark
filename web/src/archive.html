@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Konark · Photographic index</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,sans-serif;background:#f7f4ec;color:#183a39}
+main,header>div{margin:auto;width:min(1010px,91vw)}header{color:#f6efdf;background:#132c31;padding:34px 0 42px}
+.top{display:flex;align-items:center;justify-content:space-between;letter-spacing:.15em;font-size:12px;text-transform:uppercase;gap:10px;flex-wrap:wrap}
+.top b{font:23px Georgia;letter-spacing:.21em}
+h1{font:normal clamp(39px,6vw,71px)/1.1 Georgia,serif;letter-spacing:-.035em;margin:45px 0 12px}
+header p{color:#d4dddd;margin:0;max-width:705px;line-height:1.64}
+a{color:inherit;text-underline-offset:4px}header a{color:#fad195}
+main{padding:28px 0 70px}
+.filters{display:grid;grid-template-columns:1.5fr 1fr;gap:13px}
+input,select,button{font:inherit;color:inherit;background:#fffdf8;border:1px solid #b8bcb1;cursor:pointer}
+input,select{padding:15px 14px;border-radius:8px;min-width:0}
+input{cursor:text}button{padding:7px 14px;border-radius:25px;font-size:14px}
+button:hover,button[aria-pressed=true]{background:#194749;color:white;border-color:#194749}
+nav{display:flex;gap:8px;align-items:center;margin:15px 0 30px;flex-wrap:wrap}
+h2{font:normal 27px Georgia,serif}
+.count{font-variant-numeric:tabular-nums;display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.count small{color:#547371}
+#files{border-top:1px solid #94a69c}
+#files a{padding:15px 3px;text-decoration:none;border-bottom:1px solid #c5cec3;display:grid;grid-template-columns:1.4fr 1fr 24px;gap:20px;align-items:center;overflow-wrap:anywhere}
+#files a:hover{background:#eee8d9}#files small{color:#516559;font-size:12px}
+#files a:hover b{text-decoration:underline}#files b{font-weight:550}
+#files i{font:23px Georgia;color:#a16b2f}
+#more{display:block;margin:27px auto;padding:12px 25px}#more[hidden]{display:none}
+footer{font-size:13px;max-width:740px;margin-top:32px;color:#59706a}button:focus-visible,a:focus-visible{outline:3px solid #b7824f}
+@media(max-width:670px){.filters{grid-template-columns:1fr}#files a{grid-template-columns:1fr 20px;gap:6px}
+#files small{grid-row:2;grid-column:1}#files i{grid-column:2;grid-row:1/3}.top{font-size:10px}.top b{font-size:18px}}
+</style></head><body>
+<header><div><div class="top"><b>Konark</b><a href="Konark.html">Open the scene ↗</a></div>
+<h1>Photographic index</h1><p>Explore <a href="https://commons.wikimedia.org/wiki/Category:Konark_Sun_Temple" target="_blank" rel="noopener">Wikimedia Commons</a> records for the Sun Temple. The catalogue includes historic prints, modern photographs, drawings and multiple views of the same detail. A selection informed the reconstruction.</p>
+</div></header>
+<main><div class="filters"><input type="search" id="query" placeholder="Search by filename or subject" aria-label="Search by filename or subject"><select id="cat" aria-label="Category"></select></div>
+<nav aria-label="Collections"></nav>
+<div class="count"><h2 id="total" aria-live="polite"></h2><small>Open file page online ↗</small></div><div id="files"></div><button id="more">Show 50 more</button>
+<footer>The index covers 12 Commons categories collected on 14 December 2026. Search works offline. Open the file page for each original, photographer and licence. A filename and its category describe the catalogue entry. Some results show related sites or objects.</footer></main>
+<script>
+const [categories,files]=/*INDEX*/;
+const entries=Object.entries(files),by=id=>document.getElementById(id),cat=by('cat'),query=by('query'),list=by('files');
+const photos=['Chariot wheel, Konârak 03.jpg','Chariot wheel, Konârak 04.jpg','Chariot wheel, Konârak 05.jpg','Chariot wheel, Konârak 07.jpg','Mayadevi Temple, Konârak 03.jpg','Sculptures on Sun Temple, Konârak 02.jpg','Sculptures on Sun Temple, Konârak 03.jpg','Sun Temple - Konark - Odisha - detail - compositeimage01.jpg','Sun Temple - Konark - Odisha - compositeimage02 DxO.jpg','Dance Floor at Sun Temple, Konark.JPG'];
+const names=Object.keys(categories);
+const common=[['All files',''],['Scene references','selected'],['Historic views',names[2]],['Wheels',names[9]],['Dance hall',names[6]],['Mayadevi',names[5]]];
+let matches=[],shown=0;
+cat.add(new Option('All categories',''));cat.add(new Option('Scene references','selected'));
+for(const c of names)cat.add(new Option(c+' ('+entries.filter(([f,cats])=>cats.includes(c)).length+')',c));
+for(const [name,key] of common){const b=document.createElement('button');b.textContent=name;b.dataset.category=key;b.onclick=()=>{cat.value=key;query.value='';filter()};document.querySelector('nav').appendChild(b)}
+const normal=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[-_]+/g,' ');
+const number=n=>n.toLocaleString('en-US');
+function next(){
+  for(const [name,groups] of matches.slice(shown,shown+50)){
+    const a=document.createElement('a'),b=document.createElement('b'),small=document.createElement('small'),arrow=document.createElement('i');
+    b.textContent=name;small.textContent=groups.join(' · ');arrow.textContent='↗';arrow.setAttribute('aria-hidden','true');
+    a.href='https://commons.wikimedia.org/wiki/File:'+encodeURIComponent(name.replaceAll(' ','_'));a.target='_blank';a.rel='noopener';a.append(b,small,arrow);list.appendChild(a);shown++
+  }
+  by('more').hidden=shown>=matches.length;
+  by('more').textContent='Show '+Math.min(50,matches.length-shown)+' more';
+  by('total').textContent=matches.length===0?'No matching files':number(matches.length)+(matches.length===1?' file':' files');
+}
+function filter(){
+   const words=normal(query.value).split(/\s+/);shown=0;list.replaceChildren();
+   for(const b of document.querySelectorAll('nav button'))b.setAttribute('aria-pressed',String(cat.value===b.dataset.category));
+   matches=entries.filter(([name,groups])=>{
+     if(cat.value==='selected'?!photos.includes(name):cat.value&&!groups.includes(cat.value))return false;
+     const text=normal(name+' '+groups.join(' '));return words.every(w=>text.includes(w))
+   });next()
+}
+cat.onchange=query.oninput=filter;by('more').onclick=next;filter();
+</script></body></html>

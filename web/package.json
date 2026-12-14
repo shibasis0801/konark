@@ -1,0 +1,22 @@
+{
+  "name": "konark-landfall",
+  "version": "1.0.0",
+  "description": "An interactive maritime reconstruction of Konark",
+  "main": "src/main.js",
+  "scripts": {
+    "test": "node verify.mjs",
+    "build": "node build.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "esbuild": "^0.25.10",
+    "playwright-core": "^1.56.1",
+    "three": "^0.180.0"
+  },
+  "type": "module",
+  "devDependencies": {
+    "meshoptimizer": "1.3.0"
+  }
+}

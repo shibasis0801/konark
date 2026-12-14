@@ -1,0 +1,71 @@
+// Give the first interactive frame priority. Upgrade maps in place so materials
+// keep their existing wrapping, UV transforms, colour space and normal scales.
+export function stream(textures,onChange){
+ const info=document.getElementById('textureInfo');
+ const pending=Object.entries(window.ORIGINAL_TEXTURES);
+ const count=pending.length;
+ // Queue in travel order. Auto only requests the regions reached so far.
+ // The temporal 8K path spreads uploads of the full set across frames.
+ const sea=['amber','spectrum','timber','grooves','linen','faces','sky'];
+ const beach=['beach','bark','blocks','patina','grain','door','gallery'];
+ const temple=['stone','relief','carved','wall','elephants','procession','shrine','surya','court'];
+ const order=[...sea,...beach,...temple];
+ const rank=name=>order.includes(name)?order.indexOf(name):100;
+ const stages=[sea.length,sea.length+beach.length,order.length,Infinity];
+ pending.sort(([a],[b])=>rank(a)-rank(b));
+ let stage=-1,remaining=count,failed=0,running=0,spread=false;
+ let resolve;
+ const complete=new Promise(done=>{resolve=done});
+ function report(){
+    info.textContent=remaining?'Loading original textures · '+Math.floor((count-remaining)*100/count)+'%':failed?'Some textures are using the smaller version.':'Original textures ready';
+    if(!remaining){
+      document.body.dataset.textures=failed?'partial':'original';resolve()
+    }
+ }
+ if(!count)report();
+ async function worker(){
+    running++;
+    try{
+      while(pending.length&&rank(pending[0][0])<stages[stage]){
+         const [name,url]=pending.shift();
+         try{
+            const img=new Image();img.decoding='async';
+            if(stage<3)img.fetchPriority='low';
+            img.src=url;await img.decode();
+            textures[name].image=img;textures[name].needsUpdate=true;
+         }catch(e){failed++}
+         remaining--;report();onChange();
+         // Spread uploads and mip generation across separate player frames.
+         if(stage<3||spread)await new Promise(done=>setTimeout(done,spread?52:105))
+      }
+    }finally{running--}
+ }
+ function advance(to){
+   if(stage>=to)return;
+   stage=to;report();
+   const slots=(stage===3?2:1)-running;
+   for(let i=0;i<slots;i++)worker()
+ }
+ return {
+   approach(g){
+     if(!remaining||stage===3||navigator.connection?.saveData)return;
+     const atSea=g.phase==='ready'||g.phase==='sail';
+     const next=atSea?(g.z>242?0:1):g.z<47?3:2;
+     advance(next)
+   },
+   upgrade(g){
+     if(!remaining||stage===3)return;
+     // Start in the right room. Give the maps currently on screen priority
+     // while the other originals decode behind gameplay.
+     if(g.exploring){
+       const important=Math.abs(g.x)>110||g.z>60?
+         ['timber','grooves','linen','grain','patina','bark']:
+         ['surya','stone','relief','grain','patina','gallery','procession','door'];
+       pending.sort(([a],[b])=>Number(important.includes(b))-Number(important.includes(a)))
+     }
+     spread=true;advance(3)
+   },
+   load(){spread=false;advance(3);return complete},
+   get complete(){return remaining===0}
+ }
+}

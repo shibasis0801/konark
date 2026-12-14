@@ -1,0 +1,113 @@
+[
+  {
+    "view": "sea",
+    "before": {
+      "view": "sea",
+      "quality": "7680",
+      "ms": 26.37,
+      "submit": 2.57,
+      "calls": 574,
+      "triangles": 5448260,
+      "width": 7680,
+      "height": 4320,
+      "runs": [
+        27.13,
+        26.37,
+        26.37
+      ]
+    },
+    "after": {
+      "view": "sea",
+      "quality": "7680",
+      "ms": 24.57,
+      "submit": 2.79,
+      "calls": 574,
+      "triangles": 5448260,
+      "width": 7680,
+      "height": 4320,
+      "runs": [
+        24.57,
+        25.01,
+        24.56
+      ]
+    },
+    "pixels": 921600,
+    "mean": 0.3737,
+    "p99": 2,
+    "maximum": 3
+  },
+  {
+    "view": "bay",
+    "before": {
+      "view": "bay",
+      "quality": "7680",
+      "ms": 31.13,
+      "submit": 3.07,
+      "calls": 580,
+      "triangles": 6589894,
+      "width": 7680,
+      "height": 4320,
+      "runs": [
+        30.93,
+        31.97,
+        31.13
+      ]
+    },
+    "after": {
+      "view": "bay",
+      "quality": "7680",
+      "ms": 27.68,
+      "submit": 2.4,
+      "calls": 580,
+      "triangles": 6589894,
+      "width": 7680,
+      "height": 4320,
+      "runs": [
+        27.67,
+        27.89,
+        27.68
+      ]
+    },
+    "pixels": 921600,
+    "mean": 0.3579,
+    "p99": 2,
+    "maximum": 3
+  },
+  {
+    "view": "approach",
+    "before": {
+      "view": "approach",
+      "quality": "7680",
+      "ms": 30.78,
+      "submit": 2.58,
+      "calls": 594,
+      "triangles": 7298283,
+      "width": 7680,
+      "height": 4320,
+      "runs": [
+        30.97,
+        30.74,
+        30.78
+      ]
+    },
+    "after": {
+      "view": "approach",
+      "quality": "7680",
+      "ms": 28.91,
+      "submit": 2.24,
+      "calls": 594,
+      "triangles": 7298283,
+      "width": 7680,
+      "height": 4320,
+      "runs": [
+        28.77,
+        28.91,
+        29.33
+      ]
+    },
+    "pixels": 921600,
+    "mean": 0.3491,
+    "p99": 2,
+    "maximum": 3
+  }
+]

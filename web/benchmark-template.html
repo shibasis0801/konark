@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Konark · A visual benchmark</title>
+<meta name="theme-color" content="#101414">
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--ground:#101414;--line:#323938;--gold:#efc38b;--paper:#f6eddb;--text:#bfcbc5;--jade:#82c9bc}
+body{margin:0 auto;max-width:1810px;padding:0 clamp(19px,4.4vw,92px) 44px;background:var(--ground);color:var(--text);font:15px/1.54 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;text-rendering:optimizeLegibility}
+a{color:var(--gold);text-decoration-thickness:1px;text-underline-offset:.33em}
+button{cursor:pointer;padding:0;border:none;background:none;font:inherit;color:inherit}
+button:hover,a:hover{color:#fff}
+:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+header,header a,nav,.line,#tabs,.foot,.tools{display:flex;align-items:center}
+header,.line,.foot,.tools{justify-content:space-between;gap:14px}
+header{padding:19px 0;border-bottom:1px solid var(--line)}
+header a{text-decoration:none;gap:14px}
+header svg{color:var(--gold);width:38px;height:38px}
+header b{font:22px/1 Georgia,serif;letter-spacing:.23em;color:var(--paper)}
+small,.eyebrow,.foot,.tag,.num,#count,.caption{font:600 10px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;text-transform:uppercase;letter-spacing:.155em}
+header small{border-left:1px solid #58615f;padding-left:17px;color:#b6c1bb;font-weight:480}
+.play{font-weight:540;font-size:14px;gap:9px}
+.title{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:30px 0 23px}
+h1,h2,h3{font:400 2rem/1.1 Georgia,"Times New Roman",serif;color:var(--paper);margin:0;letter-spacing:-.034em}
+h1{font-size:clamp(36px,3.7vw,61px)}
+h2{font-size:clamp(28px,2.2vw,39px);margin:8px 0 15px}
+h3{font-size:clamp(24px,2vw,34px)}
+.title span{font-size:13px;text-align:right}
+nav{margin-bottom:18px;border-bottom:1px solid var(--line);gap:14px}
+#tabs{position:relative;gap:clamp(15px,2vw,39px);overflow-x:auto;scrollbar-width:none;overscroll-behavior:contain}
+#tabs button{font-size:14px;padding:6px 1px 13px;flex:none;border-bottom:2px solid transparent;transition:color .2s}
+#tabs button[aria-pressed=true]{border-color:var(--gold);color:var(--gold)}
+#tabs button:focus-visible{outline-offset:-2px}
+main{display:grid;grid-template-columns:minmax(0,2.55fr) minmax(310px,1fr);gap:clamp(24px,3.3vw,60px);align-items:start}
+figure{margin:0;min-width:0}
+#stage{--split:39%;position:relative;width:100%;background:#070d0d;aspect-ratio:16/9;overflow:hidden;user-select:none;border-radius:4px;isolation:isolate}
+#stage img{display:block;position:absolute;width:100%;height:100%;inset:0;pointer-events:none;-webkit-user-drag:none}
+#old{clip-path:inset(0 calc(100% - var(--split)) 0 0)}
+.tag{position:absolute;top:15px;border:1px solid #ffffff30;border-radius:2px;background:#071010bc;color:white;padding:5px 9px;letter-spacing:.1em;font-size:10px}
+#prior{left:15px}#current{right:15px}
+#divider{position:absolute;inset:0 auto 0 var(--split);width:2px;transform:translateX(-1px);background:#fff;box-shadow:0 0 7px #0006;pointer-events:none}
+#divider span{display:grid;place-items:center;position:absolute;left:50%;top:50%;width:42px;height:42px;transform:translate(-50%,-50%);background:#131a1bdb;border:1.6px solid white;color:white;border-radius:50%;box-shadow:0 2px 8px #0004}
+#split{display:block;position:absolute;top:0;left:-16px;width:calc(100% + 32px);height:100%;margin:0;opacity:0;cursor:ew-resize;appearance:none;touch-action:pan-y}
+#split::-webkit-slider-thumb{-webkit-appearance:none;width:32px;height:100%}
+#split::-moz-range-thumb{width:32px;height:100%;border:0}
+#stage:focus-within{outline:2px solid var(--gold);outline-offset:3px}
+.tools{margin:12px 0 18px;font-size:12px;color:#a4b0a9;flex-wrap:wrap}
+.tools div{display:flex;gap:16px}
+.tools button{font-size:12px;color:var(--paper);border-bottom:1px solid #626c68}
+aside{font-size:clamp(14px,1.04vw,17px);padding-top:3px}
+.eyebrow,#count{color:var(--gold);font-weight:570}
+aside p{margin:9px 0 15px}
+.note{color:#94a49f}
+.eyebrow:not(:first-child){margin-top:18px}
+#ref{color:#eee8dc}
+#ref a{text-decoration:none;display:inline}
+#ref strong{color:var(--gold);font-weight:550}
+#ref p{margin-top:7px;font-size:.95em;color:#b1bcb6}
+#ref .eyebrow{margin-bottom:5px}
+#ref a:hover{text-decoration:underline}
+#ref,.bars{padding-top:17px;margin-top:20px;border-top:1px solid var(--line)}
+.metric{font-size:12px;display:grid;align-items:center;grid-template-columns:76px 1fr 98px;gap:10px;padding:4px 0;color:#a6b3ad;font-variant-numeric:tabular-nums}
+.metric:last-child{color:var(--jade)}
+.metric .track{display:block;background:#28302f;height:4px;position:relative;border-radius:2px}
+.track b{position:absolute;top:0;height:4px;background:currentColor;border-radius:2px}
+.track i{position:absolute;width:2px;height:12px;top:-4px;background:#fff}
+.metric span:last-child{text-align:right}
+.caption{display:block;color:#9aa7a2;font-size:9px;margin:0 0 7px}
+.density{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between;max-width:100%;color:#b5c3bc;font-size:13px;font-variant-numeric:tabular-nums}
+.density span{white-space:nowrap}.density span:last-child{color:var(--jade)}
+.density small{color:#b5c3bc}.find{border-top:1px solid var(--line);padding:17px 0 6px}#interpret{margin:9px 0 0;color:#a8b7b0;font-size:14px}
+.details{border-top:1px solid var(--line);margin:30px 0 0;padding:26px 0 20px}
+.grid{margin:19px 0 0;display:grid;gap:24px;grid-template-columns:1fr 1fr 1fr}
+.grid div{padding-left:18px;border-left:1px solid #4c5552}
+.grid b{display:block;margin-bottom:6px;font:29px/1.2 Georgia,serif;color:var(--paper);font-variant-numeric:tabular-nums}
+.grid p{margin:0;font-size:14px}
+.tablewrap{overflow:auto;margin:28px 0 12px}
+table{border-collapse:collapse;width:100%;font-size:14px;white-space:nowrap;font-variant-numeric:tabular-nums}
+th,td{text-align:right;padding:11px 12px;border-bottom:1px solid #2d3534}
+th:first-child,td:first-child{text-align:left;padding-left:0}
+th:last-child,td:last-child{padding-right:0}
+td:nth-child(3){color:var(--jade)}
+tbody tr:hover{background:#19201f}
+th{font-weight:480;color:#94a49f;font-size:12px}
+td button{color:var(--paper)}
+summary{cursor:pointer;color:var(--gold);margin-bottom:12px}
+details{font-size:14px;max-width:94ch}
+p{max-width:85ch}
+.foot{border-top:1px solid var(--line);padding-top:22px;margin-top:30px;color:#96a5a0}
+.foot a{text-decoration:none}
+@media(max-width:1000px){
+ main{grid-template-columns:1fr;gap:0}
+ aside{display:grid;grid-template-columns:1.2fr 1fr;column-gap:28px}
+ .bars{grid-column:1/-1;margin-top:8px}#ref{margin:0;border:0;padding:0}
+ .grid{grid-template-columns:1fr}
+}
+@media(max-width:650px){
+ header small,.title span{display:none}
+ header{padding:13px 0}header svg{width:31px;height:31px}header a{gap:8px}
+ header b{font-size:17px}.play{font-size:13px}
+ .title{margin:26px 0 16px}
+ #tabs{gap:20px}#tabs button{font-size:13px;padding-bottom:10px}
+ .tag{font-size:8px;padding:3px 6px;top:8px}
+ #prior{left:8px}#current{right:8px}#divider span{width:32px;height:32px}
+ aside{display:block}#ref{border-top:1px solid var(--line);padding-top:16px}
+ .tools{margin:11px 0 21px}.tools>span{display:none}.tools div{width:100%;justify-content:space-between}
+ .line{flex-wrap:wrap}.foot{font-size:8px}
+ th,td{padding:9px 10px}table{font-size:13px}.details{margin-top:22px}
+}
+#stage:fullscreen{width:min(100vw,177.7778vh);height:min(100vh,56.25vw);margin:auto;background:black}
+#stage:fullscreen img{object-fit:contain}
+</style></head>
+<body>
+<header>
+<a href="https://konark.shibasis.dev/" aria-label="Konark home">
+<svg viewBox="-22 -22 44 44" fill="none" stroke="currentColor" aria-hidden="true"><circle r="20"/><circle r="17"/><circle r="5"/><circle r="2" fill="currentColor"/><g id="spoke"><path d="M-1.8-5 0-17 1.8-5M0-6V-16M-1-7H1"/><path d="M0-6V-17" transform="rotate(22.5)"/><circle cx="0" cy="-18.5" r="1" fill="currentColor"/></g>
+<use href="#spoke" transform="rotate(45)"/><use href="#spoke" transform="rotate(90)"/><use href="#spoke" transform="rotate(135)"/><use href="#spoke" transform="rotate(180)"/><use href="#spoke" transform="rotate(225)"/><use href="#spoke" transform="rotate(270)"/><use href="#spoke" transform="rotate(315)"/></svg>
+<b>KONARK</b><small>The first sign of home</small></a>
+<a class="play" href="https://konark.shibasis.dev/">Play Konark <span aria-hidden="true">↗</span></a></header>
+<div class="title"><h1>A visual benchmark</h1><span>Seven viewpoints &nbsp; / &nbsp; Five game references &nbsp; / &nbsp; 1920 × 1080</span></div>
+<nav aria-label="Konark viewpoints"><div id="tabs"></div></nav>
+<main>
+<figure>
+<div id="stage">
+<img id="new" alt="Current Konark render"><img id="old" alt="Previous Konark render">
+<div class="tag" id="prior">Previous</div><div class="tag" id="current">Current</div>
+<div id="divider"><span><svg width="24" height="16" aria-hidden="true" viewBox="0 0 24 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 3 3 8l5 5M16 3l5 5-5 5"/></svg></span></div>
+<input type="range" min="0" max="100" value="34" id="split" aria-label="Portion showing the previous Konark render">
+</div>
+<figcaption class="tools"><span>Drag the divider or use the arrow keys</span>
+<div><button data-set="100">Previous</button><button data-set="50">Split view</button><button data-set="0">Current</button><button id="enlarge">Full screen ⛶</button></div></figcaption>
+<div class="find"><div class="density"><small>Local contrast</small><span id="rateRef"></span><span id="rateOld"></span><span id="rateNew"></span></div>
+<p id="interpret"></p></div>
+</figure>
+<aside aria-live="polite">
+<div>
+<span id="count"></span><h2 id="scene"></h2>
+<p id="reading"></p>
+<p id="limit" class="note"></p></div>
+<div id="ref"></div>
+<div class="bars"><span class="caption">Image luma &nbsp; · &nbsp; 5th / 50th / 95th percentile</span><div id="levels"></div></div>
+</aside>
+</main>
+<section class="details">
+<div class="line"><h3>Live sailing performance</h3><span class="caption" id="machine"></span></div>
+<div class="grid" id="speeds"></div>
+<p class="note" id="conditions">One continuous Bali approach in a headless browser. Each preset ran for 360 measured updates after 20 warm-up frames. The default temporal 8K ran offshore, fixed 4K in the bay and fixed 8K closest to the pier. The route changes between settings. Use the five matched views below to compare render cost directly. The longest interval at fixed 8K was <span id="slowest"></span>.</p>
+<button id="download" style="color:var(--gold);font-size:14px">Download the 1,080 frame intervals ↓</button>
+</section>
+<section class="details">
+<div class="line"><h3>Ultrawide sailing</h3><span class="caption">3,304 × 1,418 browser window · 2× scale</span></div>
+<div class="grid" id="wide"></div>
+<p class="note" id="wideRun"></p>
+</section>
+<section class="details">
+<div class="line"><h3>8K at five locations</h3><span class="caption">7,680 × 4,320 · time per frame</span></div>
+<p class="note">Both modes use the same camera and simulation steps at each location. Fixed draws 7,680 × 4,320 new samples per frame. Temporal starts with 3,840 × 2,160 and combines detail across frames. Faster results appear as smaller times.</p>
+<div class="tablewrap"><table>
+<thead><tr><th>Location</th><th>Fixed 8K</th><th>Temporal 8K</th><th>Time saved</th></tr></thead>
+<tbody id="paired"></tbody></table></div>
+<p class="note">Local test with the full textures loaded. Each number is the median of three 15-frame batches, divided by 15. A pixel read at the end of each batch includes queued GPU work. The live tests above let the game adapt its sample count as you move.</p>
+</section>
+<section class="details">
+<div class="line"><h3>Earlier fixed 8K comparison</h3><span class="caption">7,680 × 4,320 · matched cameras</span></div>
+<div class="grid" id="route"></div>
+<p class="note" id="colour"></p>
+</section>
+<section class="details">
+<h3>1080p scene comparison</h3>
+<div class="grid">
+<div><b id="range"></b><p>Per frame across seven repeatable camera tests, with full textures loaded and the frame cap off.</p></div>
+<div><b id="delta"></b><p id="deltaCopy">Change in frame time for the fleet view with the new coastal detail and lighting.</p></div>
+<div><b id="exposure"></b><p>Share of near-white pixels in the fleet view. More of the cloud and wake detail survives the bright sky.</p></div>
+</div>
+<div class="tablewrap"><table>
+<thead><tr><th>Viewpoint</th><th>Previous</th><th>Current</th><th>Change</th><th>Draw calls</th><th>Triangles</th><th>Previous Y′ &gt; 245</th><th>Current Y′ &gt; 245</th></tr></thead><tbody id="table"></tbody></table></div>
+</section>
+<details><summary>How to read these measurements</summary>
+<p>Both sides of each divider show Konark. The camera, time step, graphics setting and viewport match across builds. The browser drew the original frames with WebGL 2. The viewer uses full-size WebP previews. Measurements use the original PNG captures before compression.</p>
+<p>The five linked game images are individual public frames, including trailer stills and compressed screenshots. Their framing, lighting, resolution, display processing and source hardware differ. Use the links to compare concrete details in each composition. The luma bars describe a frame’s tonal range. A closer number alone cannot establish realism or quality. No commercial game assets appear in Konark.</p>
+<p>For each image, compute Y′ = 0.2126 R′ + 0.7152 G′ + 0.0722 B′ on 8-bit RGB values. Remove paired outer rows while both are almost black (maximum below 13). The bar spans the 5th to 95th percentiles, and the tick marks the median. Near-white pixels have Y′ above 245. This measures encoded brightness, without estimating scene radiance or HDR display brightness.</p>
+<p>Local contrast gives the share of neighbouring horizontal and vertical sample pairs that differ by more than 20 luma levels. An area average at 480 samples across preserves each frame’s proportions. This allows comparison at a common viewing width. Rain, foam and compression can add edges, while fog, shallow focus or a blank sky can remove them. The result describes visible contrast at this scale, without measuring geometric accuracy.</p>
+<p>Live tests count updates of the game’s wind indicator, one per rendered frame in headless Chromium. The three-preset test uses a 1920 × 1080 viewport. The ultrawide test uses 3304 × 1418 at 2×. The measured resolution comes from the WebGL drawing buffer. P95 is the interval within which 95% of updates arrived. Monitor presentation, network startup and loading pauses between settings are outside these samples.</p>
+<p>The earlier fixed 8K test compares the same three views before and after the renderer optimisations. Each uses the median of three 18-frame batches with a GPU readback. The colour check samples sixteen 240 × 240 crops at native resolution per view. It measures absolute differences in 8-bit RGB channels. The game renders surfaces at full resolution and filters indirect shading and glow on a smaller grid. Tiled stills retain the higher-precision colour format.</p>
+<p>The 1080p scene comparison uses an earlier version of the coast as its visual baseline. Fixed camera timing covers Konark only. After a warm-up, three batches of 15 fixed steps run at each camera. A synchronous pixel read brackets each batch to include queued GPU work. The table gives the median batch time divided by 15. Triangle counts include other rendering passes such as shadows and reflections. Small time differences can reflect background work. Display refresh, browser composition, streaming, user input and thermal limits affect actual play. No frame rates for other games were tested.</p>
+<p>This is an artistic reconstruction of a 13th-century homecoming. The complete tower, coastline, people and ships involve interpretation. <a href="https://konark.shibasis.dev/references/">Explore the Konark photograph index</a>.</p></details>
+<div class="foot"><span>Konark &nbsp; / &nbsp; The first sign of home</span><a href="#top">Back to top ↑</a></div>
+<script>
+const data=/* BENCHMARK */;
+const observations={
+  sea:'Wakes and rigging give the two frames a similar share of high-contrast edges. Konark has a brighter sky and much more open sea, which lift the median.',
+  market:'The woven baskets and scalloped cloth add edges. The stall is brighter than the fish market through the middle and upper part of its tonal range.',
+  coast:'The median is close to the boat reference. The darker wood, bright sky and fine rigging give the Konark view a wider tonal span and more sharp transitions.',
+  landing:'The ropes, cargo and birds raise local contrast to just above the street reference. A large patch of bright sky still draws attention away from the beach.',
+  night:'The night scene still has fewer strong edges than the city frame. The ground catches broad pools of amber light. The city frame concentrates its brightest points into smaller areas.',
+  gate:'Edges are more distinct between the shaded doorway and the lit stone. Compare the moving figure with the sand immediately beneath the feet.',
+  court:'The mortar seams and relief around the gate now separate more clearly. Follow the rows of unlit lamps to check the shadow detail.'
+};
+const shots=[
+{key:'coast',tab:'Shoreline',name:'Along the waterline',
+ title:'God of War Ragnarök',source:'https://wand.com/maps/god-of-war-ragnarok/svartalfheim/checklist/loot/yggdrasils-dew',cue:'In the Svartalfheim boat view, look at the shift from luminous open water to dense shadow close to the banks.',
+ reading:'The nearest skiff rolls against its mooring. Its boards rise towards the bow, and the shadow moves with the hull. The rope slackens as the boat drifts back towards its post.',
+ gap:'The foam along the beach is still too even. The surf does not yet break independently against each hull.'},
+{key:'sea',tab:'Fleet at sea',name:'Sailing into the sun',
+ title:'Grand Theft Auto VI',cue:'Look at the dark waterfront silhouettes under the sunset in the second trailer. The path of light is much narrower than the sky above it.',
+ reading:'Follow the pale strip of light from the clouds to the wakes. Softer highlights keep the ships’ rigging visible against the glare. Moving birds give the distant shoreline a sense of scale.',
+ gap:'The ships still share a common hull and sail design. More variety in the flotilla would help at this distance.'},
+{key:'market',tab:'Market',name:'Under the awnings',title:'The Witcher 3: Wild Hunt',source:'https://witcher.fandom.com/wiki/Fish_Market',cue:'Study the layers of blue cloth, timber, baskets and neighbouring stalls in the Novigrad fish market.',
+ reading:'The weighted fabric dips between supports. Look under its edge for the scales, the strands of the baskets, and the overlap of cloth, jars and produce.',
+ gap:'Faces, hands and repeated poses are the clearest limits here. The people still read as animated models at close range.'},
+{key:'landing',tab:'Jetty',name:'The walk ashore',title:'Forza Horizon 6',source:'https://news.xbox.com/en-us/2026/05/18/forza-horizon-6-japan-landmarks-launch-xbox/',cue:'In the Ine street scene, follow how the wooden façades, small objects and gaps between buildings lead the eye into the distance.',
+ reading:'Local shadows anchor the pots and coiled rope to the planks. Terns take off when you approach. Boats rest on timber supports behind the surf.',
+ gap:'The regular spacing of the posts and the symmetry of the landing are still conspicuous. Look at the variation in the reference street.'},
+{key:'night',tab:'Nightfall',name:'Oil lamps on stone',title:'Call of Duty: Modern Warfare 4',source:'https://www.callofduty.com/blog/2026/09/call-of-duty-modern-warfare-4-tokyo-games-show-campaign-trailer',cue:'Compare the small, intense warm lights and reflected streaks in the 2026 campaign image with the cooler silhouettes around them.',
+ reading:'Look just below each wick. The reflected light follows the paving towards the camera and breaks across the stone joints. Small wisps of smoke rise through the light.',
+ gap:'The reference has much brighter isolated peaks. Character silhouettes in the courtyard still lack some of that separation.'},
+{key:'gate',tab:'Gateway',name:'Through the gate',cue:'Watch the light on the carved jambs, and how much detail remains visible in the passage beyond them.',
+ reading:'A porter crosses between the beach and the lamps. The market now frames the darker opening on either side. Compare the edge of the canopy against the gate.',
+ gap:'At this range the repeated stone motifs are visible. The relief is reconstructed from selected photographs.'},
+{key:'court',tab:'Courtyard',name:'Carrying the light',cue:'Check the edge of the oil bowl, paving seams and the dark stair treads at the same time. The flame and stone sit at different depths.',
+ reading:'This close view tests how much detail survives a change in exposure. Watch the reflection in the metal and the falloff towards the stairs.',
+ gap:'The modeled hand and the regularly spaced lights remain visibly stylized. The original slab layout is unknown.'}
+];
+const $=s=>document.getElementById(s),dec=n=>n.toFixed(2),pct=n=>dec(n)+'%',ms=n=>dec(n)+' ms';
+const hash=()=>location.hash.slice(1), f=data.scenes.sea;
+let revision=0;
+function move(){
+  const n=+$('split').value;
+  $('stage').style.setProperty('--split',n+'%');
+  $('prior').hidden=n<19;$('current').hidden=n>81;
+  $('split').setAttribute('aria-valuetext',n+'% previous and '+(100-n)+'% current')
+}
+$('split').oninput=move;
+for(const b of document.querySelectorAll('[data-set]'))b.onclick=()=>{$('split').value=b.dataset.set;move()};
+if(!$('stage').requestFullscreen)$('enlarge').hidden=true;
+else $('enlarge').onclick=()=>{if(document.fullscreenElement)document.exitFullscreen();else $('stage').requestFullscreen().then(()=>$('split').focus())};
+function drawBar(row,title){
+  const [lo,mid,hi]=row.percentiles;
+  return '<div class="metric"><span>'+title+'</span><div class="track"><b style="left:'+lo/2.55+'%;width:'+(hi-lo)/2.55+'%"></b><i style="left:'+mid/2.55+'%"></i></div><span>'+[lo,mid,hi].join(' / ')+'</span></div>'
+}
+const link=(url,label)=>'<a href="'+url+'" target="_blank" rel="noopener noreferrer">'+label+' ↗</a>';
+async function select(key){
+  const id=++revision, s=shots.find(x=>x.key===key)||shots[0], t=data.scenes[s.key], i=shots.indexOf(s);
+  const active=$('tabs').children[i];
+  for(const b of $('tabs').children)b.setAttribute('aria-pressed',String(b===active));
+  if(active.offsetLeft+active.offsetWidth>$('tabs').scrollLeft+$('tabs').clientWidth||active.offsetLeft<$('tabs').scrollLeft)$('tabs').scrollLeft=active.offsetLeft-10;
+  $('count').textContent='0'+(i+1)+' / 07   ·   '+s.tab;
+  $('scene').textContent=s.name;$('reading').textContent=s.reading;$('limit').textContent=s.gap;
+  $('ref').innerHTML=t.ref?'<div class="eyebrow">Reference frame</div><strong>'+link(t.ref.url,s.title)+'</strong><p>'+s.cue+'</p><span class="caption">'+t.ref.size.join(' × ')+(s.source?' &nbsp;·&nbsp; '+link(s.source,'Source'):' &nbsp;·&nbsp; Trailer 2')+'</span>':'<div class="eyebrow">Konark detail check</div><p>'+s.cue+'</p>';
+  $('rateRef').hidden=!t.ref;
+  $('rateRef').textContent=t.ref?'Reference '+pct(t.ref.detail):'';
+  $('rateOld').textContent='Previous '+pct(t.before.detail);
+  $('rateNew').textContent='Current '+pct(t.after.detail);
+  $('interpret').textContent=observations[s.key];
+  $('levels').innerHTML=(t.ref?drawBar(t.ref,'Reference'):'')+drawBar(t.before,'Previous')+drawBar(t.after,'Current');
+  $('stage').setAttribute('aria-busy','true');
+  const images=await Promise.all([t.before,t.after].map(async v=>{const img=new Image();img.src=v.image;await img.decode();return img}));
+  if(id!==revision)return;
+  for(const [j,p] of ['old','new'].entries()){
+    images[j].id=p;images[j].alt=s.name+' · '+(j?'current':'previous')+' render';$(p).replaceWith(images[j])
+  }
+  $('stage').setAttribute('aria-busy','false');
+}
+for(const s of shots){
+  const b=document.createElement('button');b.textContent=s.tab;
+  b.onclick=()=>{history.replaceState(null,'','#'+s.key);select(s.key)};$('tabs').appendChild(b);
+  const t=data.scenes[s.key],row=$('table').insertRow(),diff=t.after.ms-t.before.ms;
+  const a=document.createElement('button');a.textContent=s.tab+' ↑';a.onclick=()=>{b.click();$('tabs').scrollIntoView({block:'start'})};
+  row.insertCell().appendChild(a);
+  for(const col of [ms(t.before.ms),ms(t.after.ms),(diff>0?'+':'')+ms(diff),t.after.calls,dec(t.after.triangles/1e6)+' M',pct(t.before.nearWhite),pct(t.after.nearWhite)])row.insertCell().textContent=col;
+}
+const times=Object.values(data.scenes).map(t=>t.after.ms);
+$('range').textContent=dec(Math.min(...times))+'–'+ms(Math.max(...times));
+$('machine').textContent=data.machine;
+for(const row of data.sailing.samples){
+  const box=document.createElement('div');
+  box.innerHTML='<span class="caption">'+row.mode+' · '+row.sizes.join(', ')+'</span><b>'+row.fps.toFixed(2)+' fps</b><p>Median '+row.medianMs.toFixed(1)+' ms &nbsp; · &nbsp; P95 '+row.p95Ms.toFixed(1)+' ms</p>';
+  $('speeds').append(box);
+}
+$('slowest').textContent=Math.max(...data.sailing.samples[2].intervalsMs).toFixed(1)+' ms';
+const wide=data.wide;
+const first=wide.sizes[0];
+const sampleSizes=[...new Set(wide.sampling.map(line=>line.split(' · ')[1]?.replace(' samples','')).filter(Boolean))];
+for(const [name,headline,caption] of [
+   ['Temporal 8K',wide.fps.toFixed(2)+' fps','P95 '+wide.p95Ms.toFixed(1)+' ms over '+wide.count+' intervals'],
+   ['Output',first,'Constant throughout the run'],
+   ['Native · '+wide.native.sizes[0],wide.native.fps.toFixed(2)+' fps','P95 '+wide.native.p95Ms.toFixed(1)+' ms over '+wide.native.count+' intervals']
+]){
+  const el=document.createElement('div');
+  el.innerHTML='<span class="caption">'+name+'</span><b>'+headline+'</b><p>'+caption+'</p>';
+  $('wide').append(el)
+}
+$('wideRun').textContent='A separate headless run matching the Dell window and pixel density. The renderer used these sample sizes during the run — '+sampleSizes.join(', ')+'. Native ran later in the voyage.';
+const places={sea:'Open water',court:'Courtyard',hall:'Great hall',sanctum:'Sanctum',village:'Weaver’s house'};
+for(const [view,name] of Object.entries(places)){
+   const find=quality=>data.paired.find(r=>r.view===view&&r.quality===quality).ms;
+   const fixed=find('7680'),temporal=find('8k');
+   const tr=document.createElement('tr');
+   for(const value of [name,ms(fixed),ms(temporal),pct((1-temporal/fixed)*100)]){
+     const cell=document.createElement('td');cell.textContent=value;tr.append(cell)
+   }
+   $('paired').append(tr)
+}
+const names={sea:'Open water',bay:'In the bay',approach:'Pier approach'};
+let total=0,error=0,peak=0;
+for(const row of data.native){
+  const box=document.createElement('div');
+  const reduction=(1-row.after.ms/row.before.ms)*100;
+  box.innerHTML='<span class="caption">'+names[row.view]+'</span><b>'+ms(row.after.ms)+'</b><p>Previously '+ms(row.before.ms)+' &nbsp; · &nbsp; '+Math.abs(reduction).toFixed(1)+'% '+(reduction>0?'less':'more')+' time</p>';
+  $('route').append(box);
+  total+=row.pixels;error+=row.mean*row.pixels;peak=Math.max(peak,row.maximum)
+}
+$('colour').textContent='The same geometry rendered in both runs. Across '+total.toLocaleString('en-US')+' sampled pixels, the average colour channel changed by '+(error/total).toFixed(2)+' levels out of 255. The largest change was '+peak+' levels.';
+$('download').onclick=()=>{
+  const file=URL.createObjectURL(new Blob([JSON.stringify({...data.sailing,wide:data.wide,paired:data.paired},null,2)],{type:'application/json'}));
+  const a=document.createElement('a');a.href=file;a.download='Konark-sailing.json';a.click();
+  setTimeout(()=>URL.revokeObjectURL(file),3000)
+};
+const seaDiff=f.after.ms-f.before.ms;
+$('delta').textContent=(seaDiff>0?'+':'')+ms(seaDiff);
+$('exposure').textContent=pct(f.before.nearWhite)+' → '+pct(f.after.nearWhite);
+addEventListener('hashchange',()=>{if(hash()!=='top')select(hash())});move();select(hash());
+</script></body></html>

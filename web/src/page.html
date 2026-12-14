@@ -1,0 +1,444 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Konark · The first sign of home</title>
+<meta name="description" content="Sail home to the Sun Temple of Konark around 1280 CE. Explore a 3D reconstruction of the Odishan coast, the carved stone chariot and seven returning vessels.">
+<meta property="og:title" content="Konark · The first sign of home"><meta property="og:description" content="Take the helm, bring your ship home and light the lamps at Konark.">
+<meta property="og:type" content="website"><meta property="og:image" content="https://konark.shibasis.dev/preview.jpg"><meta property="og:url" content="https://konark.shibasis.dev/">
+<meta name="twitter:card" content="summary_large_image"><meta name="theme-color" content="#12252b">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='9' fill='%2312252b'/%3E%3Cg stroke='%23f7d391' stroke-width='2' fill='none'%3E%3Ccircle cx='20' cy='20' r='15'/%3E%3Cpath d='M5 20h30M20 5v30M9 9l22 22M9 31 31 9'/%3E%3Ccircle cx='20' cy='20' r='4' fill='%2312252b'/%3E%3C/g%3E%3C/svg%3E">
+<style>
+:root{--ivory:#fff7e8;--amber:#f7d391;--deep:#12252b;--line:#fff5db42;--shade:#12232ad1;--pad:clamp(18px,3.1vw,54px);color-scheme:dark}
+*{box-sizing:border-box}
+body,html{width:100%;height:100%;margin:0;background:var(--deep);color:var(--ivory);overflow:hidden;font:14px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+button,input{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}button{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;background:none;min-height:40px;padding:0;white-space:nowrap;transition:background .24s,color .24s}button:hover{color:var(--amber)}button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(--amber);outline-offset:3px}a{color:var(--amber)}
+svg{height:20px;width:20px;flex-shrink:0;stroke:currentColor;fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.55}
+#sea,.light,.grad,#control,#load{position:fixed;inset:0;width:100%;height:100%}#sea{touch-action:none;cursor:grab;outline:0;filter:saturate(.97)}.gaming #sea{filter:none}#sea:active{cursor:grabbing}
+.light{pointer-events:none}
+#frozen,#still{position:fixed;pointer-events:none;inset:0;width:100%;height:100%;object-fit:cover;filter:saturate(.97)}
+#refine{pointer-events:none;position:fixed;right:var(--pad);top:94px;background:#0a2028a8;color:var(--amber);font-size:11px;letter-spacing:.1em;border-radius:14px;padding:7px 12px}
+.clean #refine{display:none}
+#shooting{position:fixed;inset:0;z-index:15;display:grid;place-items:center;background:radial-gradient(ellipse at 60% 15%,#294757,#0a171e);font:22px Georgia,serif;color:var(--amber)}
+#cameraBox{pointer-events:auto;position:absolute;right:0;top:calc(100% + 15px);width:min(290px,90vw);max-height:65dvh;overflow:auto;background:#10252ef5;padding:16px;border-radius:20px;box-shadow:0 12px 44px #01111530}
+#cameraBox .panelTitle{padding:0;margin:-6px 0 8px}
+#cameraBox .group{gap:6px;margin:6px 0 18px}
+#cameraBox .group button{font-weight:500;border-radius:10px;flex:1;background:#ffffff17}
+#cameraBox .group button:hover{background:#ffffff26}
+#cameraBox .group [aria-pressed=true]{color:#28251d;background:var(--amber)}
+#cameraBox .export{margin:9px 0 4px}
+#cameraBox p{font-size:12px;margin:8px 0 2px;color:#c3d0d6;line-height:1.48}
+@media(max-width:406px){.tools button.round{width:32px;height:34px;min-height:34px}.brand #mark{display:none}}
+#control{pointer-events:none;opacity:0;transition:opacity .3s;user-select:none}#control button,#control input,#fleetBox,dialog{pointer-events:auto}.ready #control{opacity:1}.ready.clean #control{opacity:0;visibility:hidden}
+.grad{background:linear-gradient(180deg,#06121c8a 0%,#09172247 9%,transparent 22%,transparent 72%,#061c273d 82%,#041921c7 100%)}
+header,footer{position:absolute;left:var(--pad);right:var(--pad)}header{top:max(24px,env(safe-area-inset-top));display:flex;align-items:center;justify-content:space-between}
+.brand{display:flex;align-items:center;gap:14px;text-shadow:0 2px 12px #07152169}
+#mark svg{width:52px;height:52px;display:block;stroke-width:.99;color:var(--amber);filter:drop-shadow(0 1px 4px #46250044)}
+h1{font:400 clamp(24px,2.29vw,36px)/1.1 Georgia,"Times New Roman",serif;letter-spacing:.168em;text-transform:uppercase;margin:0 0 5px}
+.eyebrow{font-size:10px;letter-spacing:.21em;font-weight:600;text-transform:uppercase;line-height:1.5;white-space:nowrap}.brand .eyebrow{font-size:10px;letter-spacing:.183em}
+.tools,.views,.dock,.timeline,.group{display:flex;align-items:center}.tools{gap:9px}
+.glass{border:1px solid var(--line);background:#0a2028a8;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);box-shadow:0 3px 14px #04191e0a}
+.round{border-radius:100%;width:41px;height:41px;flex-shrink:0}.tools .glass{background:#16252e63}.glass:hover:where(button){background:#11252ee3}
+#load{z-index:12;place-content:center;text-align:center;background:radial-gradient(ellipse at 50% 35%,#294757,#0e2028 74%);font:19px/1.6 Georgia,serif;padding:12%}#load:not([hidden]){display:grid}
+#load b{font:normal 36px Georgia,serif;letter-spacing:.17em;color:var(--amber);margin-left:.17em}#load span{margin-top:12px;font:11px system-ui;letter-spacing:.2em;text-transform:uppercase}
+[hidden]{display:none!important}
+footer{bottom:max(20px,env(safe-area-inset-bottom));display:grid;gap:17px}
+.dock{display:grid;grid-template-columns:1fr auto 1fr;gap:20px}
+.views{padding:5px;gap:2px;border-radius:40px;justify-self:center}
+.views button{padding:0 clamp(10px,1.4vw,23px);border-radius:30px;font-size:13px;font-weight:500}
+.views [aria-pressed=true]{background:var(--amber);color:#2a261e;box-shadow:0 1px 6px #010e1b24}.views button:not([aria-pressed=true]):hover{background:#fffbec15}
+.views svg{width:19px;height:19px}
+#fleet{justify-self:start;gap:10px;border-radius:30px;padding:0 16px;min-height:46px;font-size:13px;font-weight:500}#fleet svg:last-child{width:15px;color:var(--amber)}
+#fleetBox{position:absolute;left:0;bottom:116px;border-radius:20px;background:#0e222bec;width:min(316px,calc(100vw - var(--pad) * 2));padding:10px;max-height:min(560px,100dvh - 205px);overflow:auto;box-shadow:0 12px 44px #01111530;scrollbar-width:thin}
+.panelTitle{display:flex;justify-content:space-between;align-items:center;color:var(--amber);padding-left:10px;margin-bottom:4px}
+#fleetBox button:not(.round){width:100%;text-align:left;justify-content:flex-start;padding:9px 10px;gap:12px;border-radius:10px;font-size:14px;min-height:50px}
+#fleetBox button:hover,#fleetBox button[aria-current=true]{background:#fff1d914}
+#fleetBox small{display:block;color:#c3c9c9;font-size:11px;margin-top:3px;white-space:normal}
+#fleetBox .dot{width:11px;height:11px;border-radius:50%;background:var(--d);border:1px solid #fff9}#fleetBox .seq{margin-left:auto;color:var(--amber)}
+#tip{justify-self:end;display:flex;gap:7px;align-items:center;opacity:.92;font-size:12px;text-shadow:0 1px 3px #06112085}
+#tip svg{width:16px}
+.timeline{gap:15px;min-height:38px}
+#play{color:var(--amber);border-radius:100%;height:37px;min-height:37px;width:37px;flex-shrink:0;border:1px solid #f5d39a8c}
+#play svg{fill:currentColor;stroke:none;width:15px}
+.timeline label,.timeline span{font-size:10px;letter-spacing:.16em;text-transform:uppercase;font-weight:550;color:#f9f3e7}
+.track{position:relative;flex:1;min-width:10px;display:flex;align-items:center}
+input[type=range]{width:100%;height:35px;appearance:none;-webkit-appearance:none;margin:0;background:transparent}
+input[type=range]::-webkit-slider-runnable-track{background:linear-gradient(to right,var(--amber) 0 var(--p),#fff7e54a var(--p) 100%);height:2px}
+input[type=range]::-moz-range-track{background:linear-gradient(to right,var(--amber) 0 var(--p),#fff7e54a var(--p) 100%);height:2px}
+input[type=range]::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;background:var(--amber);border:2px solid #fbe8bc;margin-top:-5px;width:12px;height:12px;border-radius:50%;box-shadow:0 0 0 4px #f8d08826}
+input[type=range]::-moz-range-thumb{background:var(--amber);border:2px solid #fbe8bc;width:10px;height:10px;border-radius:50%}
+#show{position:fixed;bottom:18px;right:18px;opacity:.3}#show:hover,#show:focus{opacity:1}
+#origin{position:absolute;left:var(--pad);top:105px;text-shadow:0 1px 8px #0f1a29;line-height:1.45;letter-spacing:.02em}
+#origin b{display:block;font:italic 23px/1.4 Georgia,serif}
+dialog{margin:auto;width:min(560px,92vw);max-height:86dvh;background:#12282ff7;border-radius:20px;padding:28px 32px;color:#f7eee0;border:1px solid var(--line);overflow:auto;scrollbar-width:thin}dialog::backdrop{background:#05141a82;backdrop-filter:blur(4px)}dialog .panelTitle{padding:0}h2{font:normal 31px Georgia,serif;margin:8px 0 20px}dialog p,dialog li{font-size:14px;line-height:1.57;color:#dbe1df}dialog h3{font-size:14px;font-weight:600;margin:24px 0 -6px;color:var(--amber)}dialog #closeNotes{background:#ffffff12}details{margin-top:24px;font-size:13px}summary{cursor:pointer;color:var(--amber)}ul{padding-left:18px}dialog li{font-size:12px;margin:6px 0}
+#foot{position:absolute;left:var(--pad);top:99px;display:flex;align-items:center;gap:4px;padding:4px;border-radius:30px}
+#foot button{width:37px;min-height:37px;border-radius:28px;touch-action:none}
+#foot button:active,#foot button:hover,#foot [aria-pressed=true]{color:var(--amber);background:#ffffff19}
+#foot #pavement{width:auto;font-size:13px;gap:7px;padding:0 12px}
+#foot svg{width:17px;height:17px}
+@media(max-width:1220px){#tip{display:none}.dock{grid-template-columns:auto 1fr;gap:12px}.views{justify-self:end}.views button{padding:0 15px}}
+@media(max-width:932px){.views button{padding:0 11px;gap:6px}.views button svg{display:none}.dock{gap:7px}#fleet{padding:0 11px;gap:6px}.tools{gap:5px}#mark svg{width:41px;height:41px}.brand{gap:8px}.brand .eyebrow{font-size:8px}#fleetBox{bottom:111px}}
+@media(max-width:731px){
+ :root{--pad:14px}#foot{top:71px}header{top:max(16px,env(safe-area-inset-top))}.views{width:100%;justify-content:space-between;border-radius:18px;padding:4px;gap:1px}.views button{font-size:10px;min-height:48px;flex:1;padding:3px;flex-direction:column;gap:3px;border-radius:14px}.views button svg{width:18px;height:18px;display:block}
+ .dock{display:flex;flex-direction:column;align-items:stretch;gap:10px}#fleet{align-self:flex-start;font-size:12px;padding:0 13px;min-height:40px}.brand{gap:7px}h1{font-size:20px;letter-spacing:.12em;margin-bottom:3px}.brand .eyebrow{letter-spacing:.11em}#mark svg{width:35px;height:35px}
+ .round{width:36px;min-height:36px;height:36px}.tools{gap:4px}.tools svg{width:17px}.timeline{gap:8px}.timeline label,.timeline span{font-size:8px;letter-spacing:.088em}.timeline #play{height:33px;min-height:33px;width:33px}.timeline input{height:38px}
+ footer{gap:7px;bottom:max(10px,env(safe-area-inset-bottom))}#fleetBox{bottom:158px;max-height:calc(100dvh - 234px)}#origin{top:75px}#origin b{font-size:19px}#notes{padding:16px 23px}.grad{background:linear-gradient(#0c19258c,transparent 21%,transparent 64%,#061920c9)}
+}
+@media(max-height:520px){#foot{top:52px}header{top:9px}footer{gap:1px;bottom:4px}.views button{min-height:32px;font-size:11px}#fleetBox{bottom:92px;max-height:calc(100dvh - 155px)}#origin{top:53px}#origin .eyebrow{display:none}#origin b{font-size:16px}#fleet{min-height:35px}#mark svg{width:37px;height:37px}h1{font-size:21px}}
+@media(max-width:365px){#mark{display:none}.tools{gap:3px}.round{width:34px;height:34px;min-height:34px}.views button{font-size:9px}}
+#inspect{border-radius:26px;font-size:13px;font-weight:500;padding:0 15px;gap:7px;min-height:41px}
+#inspect[aria-pressed=true],#study button[aria-pressed=true]{background:var(--amber);color:#19232b}
+#study{pointer-events:auto;position:fixed;right:var(--pad);bottom:146px;width:314px;max-height:calc(100dvh - 247px);overflow:auto;background:#0e232cf2;padding:12px 17px 14px;border-radius:19px;scrollbar-width:thin;box-shadow:0 12px 44px #01111530}
+#study .bar{display:flex;align-items:center;justify-content:space-between;gap:6px}
+#study .bar>button{min-height:30px;height:30px;width:30px;background:#ffffff12}
+#study select{font:500 13px system-ui;cursor:pointer;min-width:0;flex:1;color:var(--amber);background:#19323c;border:1px solid #fff2;border-radius:9px;padding:7px 8px}
+#study h3{font:normal 23px/1.11 Georgia,serif;margin:13px 0 7px}
+#study p{font-size:13px;margin:5px 0 10px;line-height:1.45;color:#e1e9e8}
+#study a{font-size:12px;text-underline-offset:3px;display:inline-block;margin:3px 0}
+#study .act{display:flex;gap:6px;margin:13px 0 0}
+#study .act button{background:#ffffff14;border-radius:11px;font-size:12px;flex:1;min-height:35px;padding:0 6px}#study .act button[aria-pressed=true]{color:#19232b;background:var(--amber)}
+#study button[disabled]{opacity:.35;cursor:default}
+#study #reading{font-size:12px;font-variant-numeric:tabular-nums;color:var(--amber);padding:0;margin:10px 0 0}
+#study #basis{color:#b5c8ca;letter-spacing:.07em;text-transform:uppercase;font-size:10px;margin:13px 0 0}
+#basis+div h3{margin-top:6px}
+@media(hover:none) and (pointer:coarse){#lens{display:none}}
+#survey{pointer-events:none;position:fixed;inset:0;width:100%;height:100%;stroke:var(--amber);stroke-width:2;fill:#152c36ab;filter:drop-shadow(0 2px 3px #000a)}
+#loupe{position:fixed;z-index:3;overflow:hidden;border:2px solid #f2d296;box-shadow:0 5px 36px #00101566,0 0 0 4px #0f282bbd;border-radius:50%;pointer-events:none;background:#142c35}
+#loupe canvas{display:block;width:100%;height:100%}
+#loupe::before{position:absolute;content:"";inset:calc(50% - 4px);border:1px solid #fff8;border-radius:50%;box-shadow:0 0 1px #0008}
+#loupe::after{content:"8K";position:absolute;bottom:9px;left:50%;transform:translateX(-50%);font:600 10px -apple-system,sans-serif;letter-spacing:.08em;background:#0c232ad4;color:var(--amber);padding:4px 11px;border-radius:20px}
+#survey polygon{stroke-width:1.25;fill:#ffdc8420}
+#survey line{stroke-dasharray:5 5;stroke:#fff}
+body.picking #sea{cursor:crosshair}body.picking #sea:active{cursor:grabbing}
+#photo{width:min(1120px,92vw);background:#0d1b22;padding:16px}
+#photo img{width:100%;height:66dvh;object-fit:contain;background:#0a141a}
+#photo .panelTitle{margin:0 0 10px}#photo a{font-size:13px}
+#photo>button{width:100%;display:block;cursor:zoom-in}
+#photo.zoom>button{overflow:auto;height:66dvh;cursor:zoom-out}#photo.zoom img{display:block;width:auto;height:auto;min-width:100%}
+@media(max-width:870px){#inspect span{display:none}#inspect{width:36px;min-height:36px;padding:0}}
+@media(max-width:731px){#study{bottom:161px;width:min(340px,calc(100vw - 28px));max-height:min(38dvh,calc(100dvh - 290px));padding:11px 13px;border-radius:16px}#study p{font-size:12px;margin:6px 0}#study h3{font-size:19px;margin-top:7px}#study .act{margin-top:8px}.brand #mark{display:none}}
+@media(max-width:370px){.tools button.round,#inspect{width:29px;height:29px;min-height:29px}.tools{gap:2px}.brand .eyebrow{font-size:7px}h1{font-size:17px}}
+@media(max-height:545px){#study{bottom:93px;max-height:calc(100dvh - 160px);max-width:285px}}
+#load{background:linear-gradient(180deg,#091a244d,#081922bd 49%,#041620d6),#12252b url(/preview.jpg) center center/cover;text-shadow:0 2px 12px #02161f}
+#load span:after{content:'';display:block;width:84px;height:2px;margin:23px auto 0;background:linear-gradient(to right,#e3bb6f2b 8%,#f9cf83 50%,#e3bb6f2b 92%);background-size:200% 100%;animation:cross 2s linear infinite}
+@keyframes cross{to{background-position:200% 0}}
+@media(prefers-reduced-motion:reduce){#load span:after{animation:none}}
+#cameraBox #textureInfo{color:var(--amber);margin:11px 0 1px}
+#stills{line-height:2}
+#voyage{display:none;position:fixed;inset:0;pointer-events:none;user-select:none;touch-action:none;text-shadow:0 2px 5px #04101ebd;--gold:#ffda94;--edge:clamp(24px,3.55vw,84px);--base:max(env(safe-area-inset-bottom),clamp(24px,4.55vh,70px))}
+#voyage button,#returnGame{pointer-events:auto}
+#returnGame{position:absolute;top:86px;right:var(--pad);height:33px;min-height:33px;border-radius:24px;background:#08161d98;border:1px solid #ffdfae75;padding:0 14px;color:var(--amber);font-size:12px}
+#returnGame:hover{background:#112332}
+body.gaming #control,body.gaming #show,.gaming.clean #voyage,.picking #returnGame,.gaming .light,.gaming #refine{display:none!important}
+body.gaming.ready #voyage{display:block}
+body.gaming #sea{cursor:default}
+body.gaming:has(#voyage[data-mouse=free]:not([data-stage=ready],.finished)) #sea{cursor:crosshair}
+body.gaming:has(#voyage[data-mouse=drag]:not([data-stage=ready],.finished)) #sea{cursor:grab}
+#voyage[data-mouse=locked] :is(#switchEye,#gameBar){display:none}
+#lockHelp{display:none;position:absolute;right:var(--edge);top:max(28px,env(safe-area-inset-top));align-items:center;gap:16px;font-size:12px}
+#voyage[data-mouse=locked] #lockHelp{display:flex}
+#lookHelp{position:absolute;right:var(--edge);top:max(79px,env(safe-area-inset-top));font-size:12px;line-height:1.45}
+#lookHelp span,#clickKey{display:none}
+#voyage[data-mouse=free] #captureHelp,#voyage[data-mouse=drag] #dragHelp,#voyage[data-mouse=locked] #clickKey{display:inline-flex}
+#clickKey{align-items:center;gap:8px}
+#clickKey svg{width:15px;height:21px}
+#clickKey:after{content:'or';font-size:11px}
+#startHelp{position:absolute;top:calc(100% + 12px);left:1px;color:#fff3dc;font-size:12px;text-shadow:0 1px 5px #14100b}
+#voyage:not([data-mouse=free]) #startHelp{display:none}
+.gameShade,#changeover{position:absolute;inset:0;background:linear-gradient(180deg,#100c0978,#090e121e 16%,transparent 33%,transparent 65%,#020a107e 100%);pointer-events:none}
+#changeover{background:#1a0e08;opacity:0}
+#intro{position:absolute;left:6.1vw;bottom:max(env(safe-area-inset-bottom),9.6vh);text-shadow:0 3px 28px #29130685}
+#voyage.offering .inPlay:not(#use,#updates),#voyage:not([data-stage=ready]) #intro,#voyage[data-stage=ready] .inPlay,#voyage.finished .inPlay{display:none!important}
+#voyage[data-stage=ready] .gameShade{background:linear-gradient(4deg,#020e18b0,transparent 53%),radial-gradient(ellipse at 11% 87%,#04131bb3 0%,transparent 52%)}
+#gameBar{display:flex;position:absolute;top:max(24px,env(safe-area-inset-top));right:var(--edge);gap:12px}
+#gameBar button,#switchEye{background:#1014165e;backdrop-filter:blur(10px);border:1px solid #ffecd852;box-shadow:0 2px 10px #20090014}
+#gameBar button:hover,#switchEye:hover{background:#0a1416be}
+#gameSound:not([data-off=true]) .strike{display:none}#gameSound[data-off=true] svg{opacity:.67}
+#seaTitle,#chapter,#winTop{font:600 11px/1.2 system-ui,sans-serif;letter-spacing:.26em;text-transform:uppercase;color:var(--gold);display:flex;align-items:center;gap:12px}
+#sunMark svg{width:38px;height:38px;stroke-width:1.15}
+#intro h2{font:400 clamp(67px,7.25vw,148px)/1.06 Georgia,serif;letter-spacing:.134em;text-transform:uppercase;margin:13px 0 5px -.045em}
+#intro p{font:italic clamp(22px,2.13vw,47px) Georgia,serif;color:#fff2da;margin:0 0 clamp(24px,4.5vh,52px) 3px;letter-spacing:.016em}
+.gameBtns{display:flex;gap:8px;align-items:center}
+#intro button,#victory button,#pauseMenu>button{padding:0 22px;min-height:48px;font:550 14px system-ui,sans-serif;border-radius:4px}
+#intro button:not(.primary),#victory button:not(.primary){text-shadow:0 1px 4px #02151d;letter-spacing:.02em}
+#intro button:hover:not(.primary),#victory button:hover:not(.primary){background:#0003}
+#voyage .primary,#pauseMenu .primary{color:#271d17;background:#ffdc9e;box-shadow:inset 0 0 0 1px #fff3c985,0 2px 13px #20110634}
+#voyage .primary:hover,#pauseMenu .primary:hover{background:#ffedc4}
+#begin svg{width:25px;height:23px;margin-left:28px}
+#quest{position:absolute;left:var(--edge);top:max(4.43vh,26px,env(safe-area-inset-top));text-shadow:0 2px 6px #271404e6}
+#chapter{font-size:10px;letter-spacing:.19em}
+#goal{font:normal clamp(19px,1.75vw,35px)/1.29 Georgia,serif;margin:5px 0 4px}
+#progressText,#tipLine,#timeScore{font-size:13px;color:#ffedd2;letter-spacing:.02em}
+#navGear{position:absolute;left:var(--edge);bottom:var(--base);display:flex;align-items:center;gap:14px}
+#navGear svg{width:85px;height:85px;filter:drop-shadow(0 2px 3px #0009)}
+#gauge b{font:32px Georgia,serif;font-variant-numeric:tabular-nums}
+#gauge small,#sailText{font-size:11px;letter-spacing:.09em;color:var(--gold);text-transform:uppercase}
+#sailText{font-size:10px;margin-top:3px}
+#heading{position:absolute;top:max(22px,env(safe-area-inset-top));left:50%;width:min(32vw,430px);transform:translateX(-50%);height:40px;overflow:hidden;mask-image:linear-gradient(90deg,transparent,#000 20% 80%,transparent)}
+#ticks{position:absolute;width:100%;height:17px;border-bottom:1px solid #ffebc496;background:repeating-linear-gradient(90deg,#fff9 0 1px,transparent 1px 13px) bottom/100% 4px no-repeat}
+#bearing{position:absolute;top:12px;height:12px;width:12px;background:#ffc977;transform:translateX(-50%) rotate(45deg);border:1px solid #463620}
+#heading:after{content:"";position:absolute;top:21px;left:50%;border:4px solid transparent;border-bottom-color:white;transform:translateX(-50%)}
+.pin{position:absolute;will-change:transform;text-align:center;font:600 11px system-ui;letter-spacing:.04em;white-space:nowrap;color:var(--ivory);text-shadow:0 1px 3px black,0 0 7px #241800}
+.pin b{display:block;font-size:10px;text-transform:uppercase;letter-spacing:.13em;margin:0 0 5px}
+.pin:after{content:"";display:block;background:#ffc061;outline:1px solid #ffe8c1;box-shadow:0 0 1px 2px #372f22,0 0 8px #ffc36c;margin:10px auto;width:8px;height:8px;transform:rotate(45deg);border:3px solid #482913}
+.pin.optional:after{background:none;border:1px solid #fffded;outline:none;box-shadow:0 0 1px 1px #12232f;margin-top:5px}
+#updates{position:absolute;left:50%;bottom:calc(var(--base) + 70px);transform:translateX(-50%);text-align:center;width:min(96%,610px);line-height:1.5;transition:opacity .38s}
+#notify{font:23px Georgia,serif;letter-spacing:.012em;margin-bottom:4px}
+#timeScore{position:absolute;left:var(--edge);top:calc(max(4.43vh,26px) + 87px);font-size:12px;font-variant-numeric:tabular-nums}
+#keys{position:absolute;right:var(--edge);bottom:var(--base);display:flex;gap:10px;flex-direction:column;align-items:end;font-size:12px}
+kbd{display:inline-flex;align-items:center;justify-content:center;min-width:22px;padding:3px 5px;background:#090f13a1;border-radius:4px;border:1px solid #ffedd6a6;color:#ffefd5;margin-left:4px;font:600 11px system-ui}
+#switchEye{width:40px;height:40px;min-height:40px;border-radius:50%;position:absolute;right:calc(var(--edge) + 106px);top:max(24px,env(safe-area-inset-top))}
+#use{position:absolute;left:50%;bottom:var(--base);transform:translate(-50%,0);border-radius:4px;background:#09171d96;border:1px solid #ffecd484;padding:0 19px 0 10px;min-height:44px;font-size:14px;gap:12px}
+#use.urgent{background:#ffda93;color:#2e2419;border-color:#fff9d9;animation:halo 2s ease infinite}
+#use.urgent kbd{background:none;border-color:#635024;color:#2e2419}
+#touchPad{display:none}
+#pauseMenu{border:1px solid #e2b47861;border-radius:6px;padding:24px 28px 28px;width:min(467px,94vw);color:var(--ivory);background:linear-gradient(162deg,#263634fa,#09161efc);max-height:92dvh;overflow-y:auto}
+#pauseMenu::backdrop{background:#0007;backdrop-filter:blur(9px)}
+.menuHead{display:flex;align-items:center;justify-content:space-between;color:var(--amber)}
+#pauseMenu h2,#victory b{font:normal 43px/1.2 Georgia,serif;margin:6px auto 12px;display:block}
+#pauseMenu p,#victory p{line-height:1.54;color:#fff5dfd6;font-size:14px}
+#pauseMenu>button{width:49%;padding:0 8px;border:1px solid #ffffff24;margin-top:8px;font-size:13px}
+#lookOptions{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 20px;padding:14px 0;border-block:1px solid #ffe8ae30;font-size:13px;margin-bottom:8px}
+#lookOptions label{display:flex;align-items:center;gap:8px;cursor:pointer}
+#lookOptions input{margin:0;accent-color:#ffdc9e}
+#lookOptions label:first-child{width:100%;gap:14px}
+#sensitivity{flex:1;min-width:40px}
+#speedValue{color:var(--amber);text-align:right;font-variant-numeric:tabular-nums;min-width:40px}
+#commands{white-space:pre-line;padding:6px 0 13px;color:#ffe4b0;font-size:12px;line-height:1.75}
+#resolution{width:49%;cursor:pointer;height:48px;text-align:center;text-align-last:center;vertical-align:baseline;appearance:auto;border:1px solid #ffffff38;background:#ffffff0d;color:var(--ivory);border-radius:4px;padding:0 8px;font:550 13px system-ui,sans-serif;margin-top:8px}
+#resolution option{background:#142528;color:var(--ivory)}
+#renderSize:not([hidden]){display:block;margin-top:12px;color:var(--ivory);font:400 12px/1.5 system-ui}
+#record{display:block;color:var(--amber);line-height:1.5;margin-top:12px}
+#victory{position:absolute;left:50%;bottom:7%;transform:translateX(-50%);text-align:center;width:min(480px,96%);padding:20px 10px;background:radial-gradient(ellipse at center,#140906cc,transparent 74%)}
+#victory .gameBtns,#winTop{justify-content:center;flex-wrap:wrap}
+#sideMark{position:absolute;top:42%;font:600 12px system-ui;letter-spacing:.04em;color:#ffdb98;text-shadow:0 1px 2px #000,0 0 5px #000}
+#victory p{font-size:15px;color:var(--ivory)}
+#victory b{font-size:clamp(38px,4vw,70px);margin-top:9px}
+@keyframes halo{50%{box-shadow:0 0 20px #ffaf4688}}
+@media(pointer:coarse),(max-width:800px){
+ #voyage{--edge:18px;--base:max(22px,env(safe-area-inset-bottom))}
+ #gameBar{gap:7px;top:max(18px,env(safe-area-inset-top))}
+ #gameBar button,#switchEye{width:37px;height:37px;min-height:37px}
+ #switchEye{right:calc(var(--edge) + 88px);top:max(18px,env(safe-area-inset-top))}
+ #quest{top:max(20px,env(safe-area-inset-top));max-width:calc(100% - 165px)}
+ #keys,#use kbd,#heading{display:none}#touchPad{display:block}
+ #voyage:not([data-mouse=touch]) #touchPad{display:none}
+ #voyage:not([data-mouse=touch]) #use kbd{display:inline-flex}
+ #lookHelp{top:67px}
+ #touchPad button,#stick{position:absolute;width:104px;height:104px;bottom:var(--base);left:var(--edge);border:1px solid #ffedd88a;pointer-events:auto;touch-action:none;background:#10222c4f;border-radius:100%}
+ #stick span{width:42px;height:42px;position:absolute;top:30px;left:30px;background:#ffe0afbf;border:2px solid #fff4e6a8;border-radius:50%;box-shadow:0 3px 10px #030f148a}
+ #touchPad button{left:auto;right:var(--edge);width:63px;height:63px;background:#04141c85;font-size:13px}
+ #use{left:auto;right:var(--edge);bottom:calc(var(--base) + 77px);transform:none;padding:0 13px}
+ #navGear{bottom:calc(var(--base) + 113px);gap:5px}#dial svg{width:55px;height:55px}#knots{font-size:23px!important}
+ #progressText,#tipLine{font-size:11px}#timeScore{top:122px;font-size:10px}
+ #updates{bottom:calc(var(--base) + 180px);font-size:11px;padding:0 13px}#notify{font-size:19px}
+ #intro{bottom:9.3vh}#intro h2{font-size:clamp(44px,12.8vw,88px)}
+ #intro p{font-size:22px}
+ #intro button,#victory button{font-size:13px;padding:0 14px}
+ #returnGame{top:70px;font-size:11px;min-height:28px;height:28px}
+}
+@media(max-height:510px){
+ #intro{bottom:7%}#intro h2{font-size:49px;margin:4px 0}#intro p{margin-bottom:15px;font-size:19px}
+ #navGear{bottom:var(--base);left:calc(var(--edge) + 119px)}#updates{bottom:31%;width:52%}
+ #quest{top:15px}#goal{font-size:17px}#timeScore{top:87px}#victory{bottom:3%}
+}
+#voyage:not([data-stage=ready]) #shipsAtSea{display:none}
+#shipsAtSea{display:flex;position:absolute;bottom:max(env(safe-area-inset-bottom),9.6vh);right:5vw;align-items:center;text-align:center;text-shadow:0 1px 5px #000b}
+#shipsAtSea>span{min-width:151px;line-height:1}
+#courseName{display:block;font:23px/1.2 Georgia,serif}
+#fleetLog{display:block;font:600 9px/1.4 system-ui;letter-spacing:.16em;text-transform:uppercase;color:var(--gold);margin-bottom:3px}
+#shipsAtSea button{width:43px;height:46px;border-radius:4px;color:#fff1d2}
+#shipsAtSea button:hover{background:#10182160}
+#shipsAtSea button svg{height:21px;width:21px;stroke-width:1.5;filter:drop-shadow(0 1px 4px #000)}
+#fleetDots{display:flex;gap:8px;justify-content:center;height:5px;margin-top:6px}
+#fleetDots i{display:block;background:#fff9;width:4px;height:4px;border-radius:50%}
+#fleetDots .safe{background:#ffce78;box-shadow:0 0 6px #ffd16d}
+#fleetDots .chosen{outline:1px solid #ffecb9;outline-offset:2px}
+@media(max-width:740px) and (min-height:491px){
+ #shipsAtSea{right:auto;left:calc(6.1vw - 12px);bottom:max(env(safe-area-inset-bottom),4.6vh)}
+ #intro{bottom:calc(max(env(safe-area-inset-bottom),4.6vh) + 63px)}
+ #shipsAtSea>span{min-width:154px}
+ #courseName{font-size:20px}
+}
+@media(max-width:740px) and (max-height:490px){
+ #shipsAtSea{right:1vw;bottom:7%}#courseName{font-size:18px}
+ #shipsAtSea>span{min-width:127px}#shipsAtSea button{width:34px}
+}
+@media(max-width:508px) and (max-height:490px){
+ #intro{bottom:70px}#shipsAtSea{right:auto;bottom:11px;left:4vw}
+}
+@media(prefers-reduced-motion:reduce){#use.urgent{animation:none}}
+#walkTo{color:var(--ivory);padding:10px;background:#191a19;border:1px solid #ffffff38;border-radius:4px;margin:4px}
+@media(max-width:480px){#intro .gameBtns{gap:1px}#intro button{padding:0 2.15vw;font-size:clamp(11px,3.2vw,13px)}#intro{left:4vw}#intro .primary svg{display:none}}
+</style></head>
+<body>
+<canvas id="sea" aria-label="Sail home to Konark. Use WASD to sail or walk, move the mouse to look, click or press E to interact, and press Escape to pause."></canvas><canvas id="frozen" aria-hidden="true" hidden></canvas><canvas id="still" aria-hidden="true" hidden></canvas><div class="light"></div><span id="refine" hidden></span>
+<div id="load" role="status"><b>KONARK</b><span>Approaching the coast of Kalinga</span></div>
+<section id="voyage" aria-label="Konark game" data-stage="ready">
+  <div class="gameShade"></div>
+  <div id="lockHelp"><span>Sound <kbd>M</kbd></span><span>Pause <kbd>Esc</kbd></span></div>
+  <div class="inPlay" id="lookHelp"><span id="captureHelp">Click the scene for mouse look</span><span id="dragHelp">Drag to look</span></div>
+  <div id="gameBar">
+    <button id="gameSound" class="round" aria-label="Turn sound off"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3zM16 8q4 4 0 8m3-11q7 7 0 14"/><path class="strike" d="M3 3l18 18"/></svg></button>
+    <button id="pauseGame" class="round" aria-label="Pause game" title="Menu (Esc)"><svg viewBox="0 0 24 24"><path d="M9 6v12m6-12v12" stroke-width="3"/></svg></button>
+  </div>
+  <div id="intro">
+     <div id="seaTitle"><span id="sunMark"></span> Kalinga &nbsp; · &nbsp; 1280 CE</div>
+     <h2>Konark</h2>
+     <p>The first sign of home</p>
+     <div class="gameBtns"><button id="begin" class="primary">Set sail <svg viewBox="0 0 24 24"><path d="M2 12h19m-7-7 7 7-7 7"/></svg></button><button id="explore">Explore on foot</button><button id="openGallery">Photo mode</button></div>
+     <span id="startHelp">Mouse to look &nbsp; · &nbsp; Esc to release and pause</span>
+  </div>
+  <div id="shipsAtSea" role="group" aria-label="Select a ship with left and right arrows">
+     <button id="prevShip" aria-label="Previous ship" title="Previous ship (←)"><svg viewBox="0 0 24 24"><path d="m15 4-8 8 8 8"/></svg></button>
+     <span aria-live="polite"><span id="fleetLog">Returning from</span><span id="courseName">Bali</span><span id="fleetDots" aria-hidden="true"></span></span>
+     <button id="nextShip" aria-label="Next ship" title="Next ship (→)"><svg viewBox="0 0 24 24"><path d="m9 4 8 8-8 8"/></svg></button>
+  </div>
+  <div class="inPlay" id="quest">
+    <div id="chapter"></div><div id="goal"></div><div id="progressText"></div>
+  </div>
+  <div class="inPlay" id="heading">
+    <div id="ticks"></div><div id="bearing"></div>
+  </div>
+  <div id="targets" class="inPlay" aria-hidden="true"></div>
+  <span id="sideMark" class="inPlay" hidden aria-hidden="true"></span>
+  <div class="inPlay" id="updates" role="status"><div id="notify"></div><div id="tipLine"></div></div>
+  <div class="inPlay" id="navGear">
+    <div id="dial"><svg viewBox="-38 -38 76 76"><circle r="34" stroke-width="1" opacity=".68"/><circle r="28" stroke-dasharray="1 6.33" stroke-width="5" opacity=".68"/><path d="M-1 -29l1 -4 1 4 M-2 16l-4 -11 6 -17 6 17-4 11Z" fill="#f8e1b686" stroke-width="1.4"/><g id="windNeedle"><path d="M-6 -19l6 -13 6 13-6 -3Z" fill="#ffc16b" stroke="none"/></g></svg></div>
+    <div id="gauge"><b id="knots"></b> <small>kn</small><div id="sailText"></div></div>
+  </div>
+  <div id="timeScore" class="inPlay"></div>
+  <div id="keys" class="inPlay"></div>
+  <div class="inPlay" id="touchPad"><div id="stick"><span></span></div><button class="round" id="brake" aria-label="Brake or run">Slow</button></div>
+  <button class="inPlay" id="switchEye" aria-label="Switch view" title="Change view (V)"><svg viewBox="0 0 24 24"><path d="M2 12s7-14 20 0c-13 14-20 0-20 0Z"/><circle cx="12" cy="12" r="3.4"/></svg></button>
+  <button id="use" class="inPlay"><span id="clickKey" aria-label="Left click or"><svg viewBox="0 0 16 22" aria-hidden="true"><rect x="1" y="1" width="14" height="20" rx="7"/><path d="M8 1v9H1V8a7 7 0 0 1 7-7Z" fill="currentColor"/></svg></span><kbd>E</kbd><span></span></button>
+  <div id="victory" hidden><span id="winTop"></span><b>Home at last</b><p></p><div class="gameBtns"><button id="wander" class="primary">Walk to the pier</button><button id="again">Sail again</button></div></div>
+  <div id="changeover"></div>
+</section>
+<dialog id="pauseMenu">
+ <div class="menuHead"><span class="eyebrow">Konark &nbsp; / &nbsp; The homecoming</span><button class="round" id="dismissGame" aria-label="Close menu"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></svg></button></div>
+ <h2>Paused</h2><p id="missionBrief"></p>
+ <div id="commands"></div>
+ <div id="lookOptions" hidden>
+   <label>Mouse sensitivity<input type="range" id="sensitivity" min="20" max="250" step="5" value="100"><output id="speedValue" for="sensitivity">100%</output></label>
+   <label><input type="checkbox" id="captureMouse" checked>Capture mouse</label>
+   <label><input type="checkbox" id="invertY">Invert Y</label>
+ </div>
+ <button class="primary" id="resume">Resume</button><button id="reset">Choose ship</button>
+ <button id="gallery">Photo mode &amp; notes</button><select id="resolution" aria-label="Gameplay resolution"><option value="8k" selected>Graphics · 8K</option><option value="auto">Graphics · Auto</option><option value="native">Graphics · Native</option><option value="smooth">Graphics · Smooth</option><option value="high">Graphics · High</option><option value="3840">Graphics · 4K</option><option value="7680">8K · Fixed</option></select>
+ <select hidden id="walkTo" aria-label="Travel on foot"><option value="">Travel to…</option><option value="hall">Great hall</option><option value="sanctum">Sanctum</option><option value="dance-hall">Dance pavilion</option><option value="mayadevi">Mayadevi</option><option value="vaishnava">Vaishnava</option><option value="village">Village</option><option value="boat-shed">Boat shed</option></select>
+ <button id="timeOfDay">Light · Natural</button><button id="expand">Fullscreen</button>
+ <button id="gameCapture">Save 8K frame</button><button id="game4">Save 4K frame</button>
+ <small id="renderSize" aria-live="polite" hidden></small><small id="record"></small>
+</dialog>
+<main id="control"><div class="grad"></div><button id="returnGame">Return to game</button>
+<div id="loupe" hidden aria-hidden="true"><canvas></canvas></div><svg id="survey" hidden aria-hidden="true"><polygon/><line/><circle r="5"/><circle r="5"/></svg>
+<aside id="study" class="glass" aria-label="Inspect a detail" hidden>
+  <div class="bar"><select id="visits" aria-label="Jump to a detail"></select><button aria-label="Close inspector" id="endStudy" class="round"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></svg></button></div>
+  <p id="basis"></p><div aria-live="polite"><h3 id="subject"></h3><p id="finding"></p></div>
+  <a id="cite" target="_blank" rel="noopener"></a>
+  <div class="act"><button id="focusPoint">Closer</button><button id="compare">Photo</button><button id="tape" aria-pressed="false">Measure</button><button id="lens" title="Inspect with the 8K lens (L)" aria-pressed="false">8K lens</button></div>
+  <p id="reading" aria-live="polite"></p>
+</aside>
+<header>
+  <div class="brand"><span id="mark"></span><div><h1>Konark</h1><div class="eyebrow">Kalinga &nbsp;·&nbsp; c. 1280 CE</div></div></div>
+  <div class="tools">
+    <button id="inspect" class="glass" aria-pressed="false" aria-label="Inspect the model" title="Inspect the model (I)"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.9"/><path d="m15.2 15.2 5.4 5.4M10 7v6m-3-3h6"/></svg><span>Inspect</span></button>
+    <button class="glass round" id="camera" title="Picture quality and photos" aria-label="Picture quality and photos" aria-expanded="false" aria-controls="cameraBox"></button>
+    <button class="glass round" id="sound"></button>
+    <button class="glass round" id="book" title="Reconstruction notes" aria-label="Reconstruction notes"></button>
+    <button class="glass round" id="hide" title="Hide controls (H)" aria-label="Hide controls"></button>
+    <button class="glass round" id="full"></button>
+  </div>
+<div id="cameraBox" class="glass" hidden>
+    <div class="panelTitle"><span class="eyebrow">Picture quality</span><button id="closeCamera" class="round" aria-label="Close camera"></button></div>
+    <div class="group"><button id="smooth">Smooth</button><button id="ultra" title="Render up to 8.3 megapixels">Ultra</button><button id="ultra8" title="Refine the paused view to 7680 × 4320">8K</button></div>
+    <p id="refineHint" style="margin:-8px 0 18px">8K pauses the voyage and refines the view after you stop moving.</p><span class="eyebrow">Save photograph</span>
+    <label>Light &nbsp; <select id="skyMode"><option value="auto">By view</option><option value="0">Daylight</option><option value="1">Golden hour</option><option value="1.87">Dusk</option></select></label>
+    <div class="group export"><button id="save4k" title="3840 × 2160">4K</button><button id="save8k" title="7680 × 4320">8K</button></div>
+    <p>Save the current view as a widescreen JPEG without controls.</p><p id="textureInfo">Lightweight textures · choose Ultra for full detail</p>
+  </div>
+</header>
+<div id="origin" hidden aria-live="polite"><span class="eyebrow">Returning from</span><b></b></div>
+<div id="foot" hidden class="glass">
+  <button data-step="left" title="Step left (A)" aria-label="Step left"><svg viewBox="0 0 24 24"><path d="m10 5-7 7 7 7M3 12h18"/></svg></button>
+  <button data-step="forward" title="Walk forward (W)" aria-label="Walk forward"><svg viewBox="0 0 24 24"><path d="m5 10 7-7 7 7M12 3v18"/></svg></button>
+  <button data-step="back" title="Step back (S)" aria-label="Step back"><svg viewBox="0 0 24 24"><path d="m5 14 7 7 7-7M12 21V3"/></svg></button>
+  <button data-step="right" title="Step right (D)" aria-label="Step right"><svg viewBox="0 0 24 24"><path d="m14 5 7 7-7 7M21 12H3"/></svg></button>
+  <button id="pavement" title="Inspect the paving (C)"><svg viewBox="0 0 24 24"><path d="M3 19 6 6h12l3 13H3ZM5 12h14M10 6l-.5 6m5 0 .5 7"/></svg><span>Paving</span></button>
+</div>
+<footer>
+  <div id="fleetBox" class="glass" hidden>
+    <div class="panelTitle"><span class="eyebrow">Homebound ships</span><button class="round" id="closeFleet" aria-label="Close fleet"></button></div>
+    <div id="ships"></div>
+  </div>
+  <div class="dock">
+    <button class="glass" id="fleet" aria-expanded="false" aria-controls="fleetBox"></button>
+    <nav class="views glass" aria-label="Viewpoints"></nav>
+    <div id="tip"></div>
+  </div>
+  <div class="timeline">
+    <button id="play"></button>
+    <label for="progress">Open sea</label><div class="track"><input type="range" id="progress" min="0" max="10000" value="6950" aria-label="Voyage from open sea to anchorage"></div>
+    <span>Anchorage</span>
+  </div>
+</footer>
+</main>
+<button class="glass round" id="show" aria-label="Show controls" title="Show controls (H)" hidden></button>
+<div id="shooting" role="status" hidden></div>
+<dialog id="photo">
+  <div class="panelTitle"><a id="credit" target="_blank" rel="noopener"></a><button class="round glass" aria-label="Close reference" id="closePhoto" autofocus><svg viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></svg></button></div>
+  <button id="enlarge" aria-label="Toggle photograph magnification"><img alt="Photographic reference" id="sourcePhoto"></button>
+  <p>Click the photograph to zoom. Scroll to examine the original carving.</p>
+</dialog>
+<dialog id="notes">
+ <div class="panelTitle"><span class="eyebrow">Reconstruction notes</span><button class="round" id="closeNotes" aria-label="Close notes" autofocus></button></div>
+ <h2>The first sign of home</h2>
+ <p>On a clear day, the crown of the Sun Temple could have appeared above the Bay of Bengal while the beach was still hidden. Centuries later, sailors called this landmark the Black Pagoda.</p>
+ <p><a href="#first-sight">Watch for the tower from the deck</a> · <a href="#fleet">See all seven ships</a></p>
+ <h3>The temple of Surya</h3>
+ <p>The scene imagines the coast of Kalinga around 1280. The sanctuary tower rises about 68 metres beside the stepped assembly hall. The chariot platform carries 24 wheels and seven horses. The lost upper structures, smaller buildings and sculptural details are interpretive.</p>
+ <h3>Seven voyages</h3>
+ <p>Bali Jatra recalls Odisha’s overseas trade. The southwest monsoon helped merchants return. These Odia vessels represent journeys through islands, seas and ports of call. Their meeting here, sail colours, rigging and crews are imagined. Some journeys involved several stops.</p>
+ <p>The fleet approaches an offshore anchorage. The excavated medieval port of Khalkattapatna lay several kilometres away. The shoreline, distances, horizon and sailing time are compressed for this scene.</p>
+ <h3>What can be measured</h3>
+ <p>The wheel model follows the 9 ft 8 in diameter in <em>Orissa and Her Remains</em>. Odisha Review gives 9 ft 9 in. The rim and hub profiles, placement of individual motifs and the carving depths are approximations. Some reliefs repeat.</p>
+ <p>Conservation records document repairs to khondalite paving on the main path. The joints and sizes here are inferred. A rock texture supplies the grain. Neither the paving nor the sculpted surfaces come from an on-site 3D scan.</p>
+ <h3>Inside the complex</h3>
+ <p>Enter the <a href="#hall">assembly hall</a> and follow its western passage into the <a href="#sanctum">sanctum</a>. A <a href="https://granthaalayahpublication.org/Arts-Journal/ShodhKosh/article/download/2211/1995/17548#page=8" target="_blank" rel="noopener">study of the temple’s architecture</a> describes a ten-metre-square chlorite floor, a northern drain, plaster mouldings and a raised stone throne. The lost central image is imagined after a surviving Surya figure. The reconstructed forearms hold two lotuses, following <a href="https://www.rd.odisha.gov.in/en/odisha-tourism/important-tourist-pointskonark" target="_blank" rel="noopener">Odisha’s account of Surya</a>.</p>
+ <p>The <a href="https://asi.nic.in/pages/WorldHeritageKonarak" target="_blank" rel="noopener">Archaeological Survey of India</a> describes the <a href="#dance-hall">dance pavilion</a> and the <a href="#mayadevi">Mayadevi</a> and <a href="#vaishnava">Vaishnava</a> remains. Roofs, colours, fittings, rituals and the nearby <a href="#village">homes</a> and <a href="#boat-shed">workshops</a> are interpretations. In free roam, pause to travel between places.</p>
+ <p>To estimate how far the carvings project, I used <a href="https://huggingface.co/onnx-community/depth-anything-v2-small" target="_blank" rel="noopener">Depth Anything V2 Small</a> on individual photographs. The resulting surfaces follow reconstructed architectural profiles. Their fine contours are estimates, and the original lighting and later wear still affect them.</p>
+ <h3>The homecoming</h3>
+ <p>Choose one of seven ships, gather lost cargo and carry a flame from the south gate to the temple. You can finish after dark. The porters, pier, lamp keeper, recovered parcels, festive decorations and lighting ceremony are imagined for this story. The approach is compressed for play. The optional ending draws on <a target="_blank" rel="noopener" href="https://odishatourism.gov.in/en/bali-jatra">Boita Bandana</a>, when small boats are floated in memory of Odisha’s seafarers. Its placement on this shore in 1280 is an artistic choice. The mission has no connection to a magnetic legend.</p>
+ <p>When you set sail, move the mouse to look. Left click or press E for the action on screen. Hold the right button for a closer look. Press R to reset the camera. Esc releases the cursor and pauses play. Adjust sensitivity or disable mouse capture in the pause menu. On touchscreens, drag to look.</p>
+ <p>On supported desktops, 8K keeps the output at up to 7,680 × 4,320, fitted to your window. The renderer combines samples across frames and adjusts how many new samples it draws to aim for 60 fps. Press Esc to see both sizes. Choose 8K · Fixed or 4K to draw every pixel each frame. Auto adapts to the display and GPU. Native follows the screen resolution up to 20.48 megapixels. High and Smooth reduce GPU load.</p>
+ <p><a href="#gate">The south gate</a> · <a href="#doorway">The carved doorway</a> · <a href="#lanterns">The lamps at dusk</a> · <a href="#wishes">Boita Bandana</a></p>
+ <h3>Photo mode</h3>
+ <p>Press I for Inspect. Pick the temple, a floor slab or a ship. Choose Closer to orbit that point, or use the list of details. Photo opens an available reference. Measure between two points to read their straight-line separation in the model. Precision on screen applies only to this model.</p><p>Choose 8K lens or press L and wait for the view to sharpen. Move the pointer over the picture to see the rendered pixels at full size. Drag to change your viewpoint.</p>
+ <p>Drag to orbit and scroll or pinch to zoom. Pick a ship or choose one from the fleet to follow it. Select Deck to come aboard. Drag the voyage line back to open sea to watch land appear.</p>
+ <p>Choose Court to walk along the south terrace. Drag to look up or down. Hold the arrows or use WASD to move. Select Paving or press C to lower your viewpoint.</p>
+ <p>Use 1–7 to change views, Space to pause, H to hide the controls and R to reset the current view. Sound is optional. On supported desktops, the camera menu opens in 8K live. Choose Smooth to reduce GPU load or use the still setting to refine the view at 8K after each move. Press Play to sail on. Save a 4K or 8K photograph from any view.</p>
+ <p>Look closer at the <a href="#paving">paving</a>, <a href="#rim">wheel rim</a>, <a href="#spoke">spoke medallion</a>, <a href="#horses">chariot horses</a> or <a href="#surya">Surya shrine</a>.</p>
+ <h3>8K stills</h3><p id="stills"><!-- VIEWS --></p>
+ <p><a target="_blank" rel="noopener" href="/references/">Search the photographic index ↗</a></p>
+ <details><summary>Sources and credits</summary>
+   <ul>
+    <li><a href="https://asi.nic.in/pages/WorldHeritageKonarak" target="_blank" rel="noopener">Archaeological Survey of India · Konark</a></li>
+    <li><a href="https://whc.unesco.org/en/list/246/" target="_blank" rel="noopener">UNESCO · Sun Temple, Konârak</a></li>
+    <li><a href="https://mcrhrdi.gov.in/5th_mesfc2023/week5/Nagara%20temples%20-II%20%282%29.pdf#page=11" target="_blank" rel="noopener">Architectural reconstruction · plate 11</a></li>
+    <li><a href="https://drs.nio.res.in/drs/bitstream/2264/33/1/Curr_Sci_90_864.pdf" target="_blank" rel="noopener">S. Tripati &amp; L. N. Raut · Monsoon winds and maritime trade</a></li>
+    <li><a href="https://darwin-online.org.uk/converted/Ancillary/BeagleLibrary/1829_Horsburgh_A784.01.html#:~:text=When%20the%20Black%20Pagoda%20bears" rel="noopener" target="_blank">James Horsburgh · India Directory, 1829, p. 446</a></li>
+    <li><a href="https://doi.org/10.18520/CS/V109/I2/372-377" target="_blank" rel="noopener">Khalkattapatna port · Current Science, 2015</a></li>
+    <li><a target="_blank" rel="noopener" href="https://www.wisdomlib.org/history/book/orissa-and-her-remains-district-puri/d/doc1883038.html">Orissa and Her Remains · Ch. X, pp. 497–506</a> and <a target="_blank" rel="noopener" href="https://magazines.odisha.gov.in/orissareview/2015/Nov/engpdf/60-75.pdf#page=4">Odisha Review · November 2015, p. 62</a>.</li>
+    <li><a target="_blank" rel="noopener" href="https://ignca.gov.in/Asi_data/8428.pdf#page=114">Bishan Swarup · Konarka, 1910, plates I–III</a>. Smaller carvings in the tower draw on <a target="_blank" rel="noopener" href="https://ignca.gov.in/Asi_data/8428.pdf#page=138">plate XIII</a>. The print records another figure from the site.</li>
+    <li><a target="_blank" rel="noopener" href="https://sansad.in/getFile/loksabhaquestions/annex/184/AU1004_XBSQk4.pdf?source=pqals#page=3">Lok Sabha Q.1004 · path repairs</a> and <a target="_blank" rel="noopener" href="https://commons.wikimedia.org/wiki/File:Dance_Floor_at_Sun_Temple,_Konark.JPG">MadhuraMarathe · Dance Floor at Sun Temple, Konark</a>. Resized reference under <a target="_blank" rel="noopener" href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a>.</li>
+    <li>Carving textures adapted with UV mapping and colour adjustments from Bernard Gagnon’s <a target="_blank" rel="noopener" href="https://commons.wikimedia.org/wiki/File:Chariot_wheel,_Kon%C3%A2rak_04.jpg">Chariot wheel, Konârak 04</a>, <a target="_blank" rel="noopener" href="https://commons.wikimedia.org/wiki/File:Chariot_wheel,_Kon%C3%A2rak_03.jpg">03</a>, <a target="_blank" rel="noopener" href="https://commons.wikimedia.org/wiki/File:Chariot_wheel,_Kon%C3%A2rak_05.jpg">05</a> and <a target="_blank" rel="noopener" href="https://commons.wikimedia.org/wiki/File:Chariot_wheel,_Kon%C3%A2rak_07.jpg">07</a>. Original photographs and their adapted textures are shared under <a target="_blank" rel="noopener" href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a>.</li>
+    <li>Also by Bernard Gagnon, <a target="_blank" rel="noopener" href="https://commons.wikimedia.org/wiki/File:Sculptures_on_Sun_Temple,_Kon%C3%A2rak_02.jpg">Sculptures on Sun Temple, Konârak 02</a>, <a target="_blank" rel="noopener" href="https://commons.wikimedia.org/wiki/File:Sculptures_on_Sun_Temple,_Kon%C3%A2rak_03.jpg">03</a> and <a target="_blank" rel="noopener" href="https://commons.wikimedia.org/wiki/File:Mayadevi_Temple,_Kon%C3%A2rak_03.jpg">Mayadevi Temple, Konârak 03</a>. Photographs and relief adaptations under <a target="_blank" rel="noopener" href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a>.</li>
+    <li>রবিরশ্মি রায় · Sun Temple, Konark, Odisha · <a target="_blank" rel="noopener" href="https://commons.wikimedia.org/wiki/File:Sun_Temple_-_Konark_-_Odisha_-_detail_-_compositeimage01.jpg">detail, compositeimage01</a> and <a target="_blank" rel="noopener" href="https://commons.wikimedia.org/wiki/File:Sun_Temple_-_Konark_-_Odisha_-_compositeimage02_DxO.jpg">compositeimage02 DxO</a>. Photographs and relief adaptations under <a target="_blank" rel="noopener" href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>. Adaptations include cropping, scaling, colour and relief mapping.</li>
+    <li>The doorway bands follow Pratishkhedekar’s <a target="_blank" rel="noopener" href="https://commons.wikimedia.org/wiki/File:Main_doorway_of_Sun_Temple,_Konark.jpg">Main doorway of Sun Temple, Konark</a>. The rotated, resized photograph and relief adaptation retain <a target="_blank" rel="noopener" href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>. The south gate, its ceiling flowers and the bronze door fittings are artistic reconstructions.</li>
+    <li>The shrine relief uses an estimated depth profile and adjusted colour from <a href="https://commons.wikimedia.org/wiki/File:Konark_Sun_Temple_Statue_of_Sun_God.jpg" target="_blank" rel="noopener">Jayantanth’s Surya, edited by Ivanhoe</a>, under <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>. The horses draw on <a href="https://commons.wikimedia.org/wiki/File:Remnants_of_Chariot_Horses_at_Konark_Sun_Temple.jpg" target="_blank" rel="noopener">surviving fragments of the team</a>.</li>
+    <li>Rim scrolls after Andrew Moore’s <a target="_blank" rel="noopener" href="https://commons.wikimedia.org/wiki/File:24_Chariot_Wheels,_illustrative_intricate_carving_in_one_at_the_Konarka_Sun_Temple.jpg">Chariot Wheel Detail</a> under <a href="https://creativecommons.org/licenses/by-sa/2.0/" target="_blank" rel="noopener">CC BY-SA 2.0</a>. Hub after Subhrajyoti07’s <a href="https://commons.wikimedia.org/wiki/File:Closeup_of_the_center_of_a_stone_wheel_-_Konark_Sun_Temple,_Orissa,_India.jpg" target="_blank" rel="noopener">Closeup of the center of a stone wheel</a> under <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>. The adapted textures and reliefs retain each original licence. Adaptations include resampling, curvature, colour and inferred depth.</li>
+    <li>The figures and the player's hand use <a href="https://static.makehumancommunity.org/mpfb/faq/can_i_sell_models.html" target="_blank" rel="noopener">MakeHuman Community’s CC0 core assets</a>. Poses, clothing and the greeting at the gate are artistic interpretations.</li>
+    <li>Carried fruit uses <a href="https://polyhaven.com/a/food_lime_01" target="_blank" rel="noopener">Food Lime 01</a> by Oliver Harries, Poly Haven, CC0. Mesh simplified for real-time rendering.</li>
+    <li>Sunset lighting uses <a href="https://polyhaven.com/a/drackenstein_quarry_puresky" target="_blank" rel="noopener">Drackenstein Quarry (Pure Sky)</a> by Andreas Mischok and Jarod Guest, Poly Haven, CC0. The sky has been reoriented and colour graded.</li>
+    <li>Built with <a href="https://threejs.org/" target="_blank" rel="noopener">Three.js</a>, including the Water reflector and water normal map. Sky and surface textures from <a href="https://polyhaven.com/" target="_blank" rel="noopener">Poly Haven</a> under CC0, including <a href="https://polyhaven.com/a/weathered_brown_planks" target="_blank" rel="noopener">weathered brown planks</a>. Ambient sound synthesised in the browser.</li>
+   </ul>
+ </details>
+</dialog>
+<!-- APP --></body></html>

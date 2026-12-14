@@ -1,0 +1,78 @@
+import * as T from 'three';
+import {v,clamp} from './geometry.js';
+// Orthographic shadow atlas for the monument, with a second, movable footprint
+// for the surroundings of the observer. Blend over the outer 12% of the inset.
+export function sunlight(scene,renderer,sun,phone){
+ const entry=T.ShaderChunk.lights_fragment_begin;
+ const shadowLine=entry.match(/directLight.color \*= .*getShadow\( directionalShadowMap.*;/)?.[0];
+ if(!shadowLine)throw Error('Three.js shadow interface has changed');
+ T.ShaderChunk.lights_fragment_begin=entry.replace(shadowLine,`
+  #if NUM_DIR_LIGHT_SHADOWS == 2
+    #if UNROLLED_LOOP_INDEX == 0
+     if (directLight.visible && receiveShadow) {
+       vec4 farCoord=vDirectionalShadowCoord[0], detailCoord=vDirectionalShadowCoord[1];
+       vec3 q=abs(detailCoord.xyz/detailCoord.w-.5);
+       float nearWeight=1.-smoothstep(.425,.494,max(q.x,max(q.y,q.z)));
+       DirectionalLightShadow a0=directionalLightShadows[0];
+       DirectionalLightShadow a1=directionalLightShadows[1];
+       float farVis=1.,nearVis=1.;
+       if(nearWeight<.999)
+          farVis=getShadow(directionalShadowMap[0],a0.shadowMapSize,a0.shadowIntensity,a0.shadowBias,a0.shadowRadius,farCoord);
+       if(nearWeight>.001)
+          nearVis=getShadow(directionalShadowMap[1],a1.shadowMapSize,a1.shadowIntensity,a1.shadowBias,a1.shadowRadius,detailCoord);
+       directLight.color*=mix(farVis,nearVis,nearWeight);
+     }
+    #endif
+  #else
+    ${shadowLine}
+  #endif`);
+ const create=(intensity,res,depth)=>{
+   const l=new T.DirectionalLight(0xffe5c4,intensity);
+   scene.add(l,l.target);l.castShadow=true;
+   l.position.copy(sun).multiplyScalar(depth*.5);
+   const shadow=l.shadow;
+   shadow.mapSize.setScalar(res);shadow.autoUpdate=false;shadow.needsUpdate=true;
+   Object.assign(shadow.camera,{near:.2,far:depth});
+   return l;
+ };
+ const key=create(4.15,phone?1536:3584,490);
+ const detail=create(0,phone?1024:2560,310);
+ Object.assign(key.shadow.camera,{left:-132,right:132,bottom:-101,top:101});
+ key.shadow.camera.updateProjectionMatrix();
+ key.shadow.bias=-.000089;key.shadow.normalBias=.05;key.shadow.radius=1.39;
+ let oldRadius=-1,previousDip=-100,lastEye=v(0,-2000,0),oldView='',shipClock=-1;
+ const update=(S,camera,target,ships,dip,clock)=>{
+    const travel=S.view==='sail'||S.view==='deck'||S.view==='escort',wide=S.view==='landfall'||S.view==='aerial';
+    const distance=camera.position.distanceTo(target);
+    let focus=target.clone(),r=clamp(distance*1.07,1.12,60);
+    if(S.view==='court'||S.view==='foot'){
+      focus.lerp(camera.position,.3);r=10.6
+    }else if(S.view==='wheel')r=clamp(distance*.95,3.2,14);
+    else if(travel){
+      focus=ships[S.index].localToWorld(v(0,6,S.view==='deck'?-7.2:0));
+      r=S.view==='deck'?12:23;
+    }else if(wide){
+      focus=ships[2].position.clone().add(v(-7,6,30));r=130;
+    }
+    r=Math.ceil(r*8)/8;
+    const moved=lastEye.distanceTo(focus)>(travel?.045:wide?.64:r*.115);
+    if(moved||r!==oldRadius||oldView!==S.view||((travel||wide||S.view==='foot'||S.view==='court')&&clock-shipClock>(travel?.045:wide?.235:phone?.08:.046))){
+       const shadow=detail.shadow,map=shadow.camera;
+       detail.target.position.copy(focus);detail.position.copy(focus).addScaledVector(sun,155);
+       Object.assign(map,{left:-r,right:r,top:r,bottom:-r});
+       map.updateProjectionMatrix();
+       const pitch=r*2/shadow.mapSize.x;
+       shadow.bias=-.39*pitch/map.far;shadow.normalBias=pitch*.85;shadow.radius=r<20?1.78:1.12;
+       lastEye.copy(focus);oldRadius=r;oldView=S.view;shipClock=clock;
+       renderer.shadowMap.needsUpdate=shadow.needsUpdate=true;
+    }
+    if(Math.abs(dip-previousDip)>.7){
+       previousDip=dip;renderer.shadowMap.needsUpdate=key.shadow.needsUpdate=true;
+    }
+ };
+ return {key,detail,update,invalidate(){
+    renderer.shadowMap.needsUpdate=detail.shadow.needsUpdate=key.shadow.needsUpdate=true;
+    lastEye.set(0,-9999,0)
+ }}
+}
+

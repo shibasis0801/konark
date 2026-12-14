@@ -1,0 +1,151 @@
+import * as T from 'three';
+
+// Each group covers all four quadrants. The full cycle visits every cell
+// of a 4x4 grid and sums to zero. A camera cut invalidates the history.
+const pattern=[[1,-3],[-1,3],[-3,-1],[3,1],[-3,3],[3,-3],[1,1],[-1,-1],
+               [3,-1],[-3,1],[1,3],[-1,-3],[-3,-3],[3,3],[-1,1],[1,-1]];
+export function reconstruction(renderer,camera,post,quad,screen){
+ const make=()=>new T.WebGLRenderTarget(1,1,{depthBuffer:false});
+ const history=[make(),make()],surface=make();
+ const last=new T.Matrix4(),prevModel=new T.Matrix4(),eye=new T.Vector3(),look=new T.Quaternion();
+ const u={frame:{value:surface.texture},depth:{value:null},lastFrame:{value:null},
+   previous:{value:new T.Matrix4()},localFromEye:{value:new T.Matrix4()},deckToClip:{value:new T.Matrix4()},
+   waterPlane:{value:new T.Vector4()},travel:{value:false},valid:{value:false},size:{value:new T.Vector2()},offset:{value:new T.Vector2()},
+   frustum:{value:new T.Vector4()}};
+ const settings={toneMapped:false,depthTest:false,depthWrite:false,
+   vertexShader:'varying vec2 st;void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}'};
+ const accumulate=new T.ShaderMaterial({...settings,uniforms:u,
+   fragmentShader:`
+    varying vec2 st;
+    uniform sampler2D frame,depth,lastFrame;
+    uniform mat4 previous,localFromEye,deckToClip;
+    uniform bool travel,valid;
+    uniform vec4 frustum,waterPlane;
+    uniform vec2 size,offset;
+    // Alpha preserves the distance of the visible surface in logarithmic
+    // metres. Reprojection rejects the old background at an uncovered edge.
+    float encode(float z){return log2(max(.05,z))*.058+.262;}
+    void main(){
+      vec2 samplePos=st*size+offset,base=clamp(floor(samplePos)+.5,vec2(.5),size-.5),px=1./size;
+      vec2 centre=base*px,err=samplePos-base;
+      ivec2 cell=ivec2(base);
+      float value=texelFetch(depth,cell,0).r;
+      float z=1./(frustum.z+frustum.w*value);
+      vec3 now=texture2D(frame,samplePos*px).rgb;
+      float zCode=encode(z);
+      if(!valid){gl_FragColor=vec4(now,zCode);return;}
+      vec4 point=vec4(((st*2.-1.)*frustum.xy)*z,-z,1.);
+      vec4 prev=previous*point;
+      // The sea glints move with the wave normals. At a moving water
+      // surface spatial coverage matters more than old reflected light.
+      float surf=1.-smoothstep(.68,1.28,abs(dot(waterPlane,point)));
+      if(travel && z<138.){
+        // Hull, mast and sail translate and roll independently of land.
+        vec4 deck=localFromEye*point;
+        if(deck.y>.27 && deck.y<29. && abs(deck.x)<(deck.y>5.2?10.8:4.2) && abs(deck.z)<15.6)
+          {prev=deckToClip*deck;surf=0.;}
+      }
+      vec2 uv=prev.xy/prev.w*.5+.5;
+      vec4 old=texture2D(lastFrame,uv);
+      float gap=abs(encode(prev.w)-old.a);
+      float reject=smoothstep(.0031,.0104,gap);
+      if(prev.w<=0.||min(uv.x,uv.y)<0.||max(uv.x,uv.y)>1.)reject=1.;
+      // The sky and open water have no sharp stationary detail. Retire
+      // changing glints early and skip the five-tap neighbourhood here.
+      if(surf>.995||value>=1.){
+        vec3 delta=old.rgb-now;
+        float change=smoothstep(.029,.172,abs(dot(delta,vec3(.21,.69,.10))));
+        float keep=(value>=1.?.86:.61)*(1.-reject)*(1.-change*.84);
+        gl_FragColor=vec4(now+keep*clamp(delta,-.069,.069),zCode);
+        return;
+      }
+      // Current centre and its nearest neighbours bound the colour of a
+      // moving edge. This prevents trails on ropes, hands and flames.
+      vec2 x=vec2(px.x,0.),y=vec2(0.,px.y);
+      vec3 c=texelFetch(frame,cell,0).rgb;
+      vec3 a=texture2D(frame,centre-x).rgb,b=texture2D(frame,centre+x).rgb;
+      vec3 d=texture2D(frame,centre-y).rgb,e=texture2D(frame,centre+y).rgb;
+      vec3 lo=min(c,min(min(a,b),min(d,e))),hi=max(c,max(max(a,b),max(d,e)));
+      vec3 margin=(hi-lo)*.043+.004;
+      vec3 prior=clamp(old.rgb,lo-margin,hi+margin);
+      vec3 loss=abs(old.rgb-prior);
+      reject=max(reject,smoothstep(.024,.168,max(loss.r,max(loss.g,loss.b))));
+      float moving=min(1.,length((uv-st)*size)*.14);
+      float diff=abs(dot(c-prior,vec3(.21,.69,.10)));
+      float react=smoothstep(.076,.34,diff);
+      float hit=1.-smoothstep(.007,.26,dot(err,err));
+      float w=mix(.017,.423,hit)+(.036+.098*react)*moving;
+      vec3 sampleRGB=mix(c,now,clamp(.075+.25*moving+.23*react+reject,.0,1.));
+      sampleRGB=mix(sampleRGB,now,surf*.94);
+      w=mix(w,.39+.27*react,surf);
+      gl_FragColor=vec4(mix(prior,sampleRGB,mix(w,1.,reject)),zCode);
+    }`});
+ const tex={value:null};
+ const present=new T.ShaderMaterial({...settings,uniforms:{image:tex},fragmentShader:`
+   uniform sampler2D image;
+   // Restore subpixel contrast only on the display pass. The next frame
+   // never accumulates sharpened light, preventing ringing over time.
+   void main(){
+     ivec2 at=ivec2(gl_FragCoord.xy),hiPixel=textureSize(image,0)-1;
+     vec3 c=texelFetch(image,at,0).rgb;
+     vec3 a=texelFetch(image,max(at-ivec2(1,0),ivec2(0)),0).rgb;
+     vec3 b=texelFetch(image,min(at+ivec2(1,0),hiPixel),0).rgb;
+     vec3 d=texelFetch(image,max(at-ivec2(0,1),ivec2(0)),0).rgb;
+     vec3 e=texelFetch(image,min(at+ivec2(0,1),hiPixel),0).rgb;
+     vec3 lo=min(min(a,b),min(d,e)),hi=max(max(a,b),max(d,e));
+     vec3 change=c-(a+b+d+e)*.25;
+     vec3 bound=.5*min(c,1.-c)+.006;
+     float strength=.99-.68*smoothstep(.12,.52,dot(hi-lo,vec3(.21,.69,.1)));
+     vec3 sharpen=clamp(change*strength,-bound,bound);
+     // Dither once at the final pixel pitch to avoid a magnified pattern.
+     vec3 hash=fract(gl_FragCoord.xyx*vec3(.1031,.1030,.0973));
+     hash+=dot(hash,hash.yzx+33.33);
+     float grain=fract((hash.x+hash.y)*hash.z)-.5;
+     gl_FragColor=vec4(clamp(c+sharpen,min(c,lo)-.019,max(c,hi)+.019)+grain*.0059,1.);
+   }`});
+ let index=0,sequence=0,active=false,fov=0,shipId=-1;
+ function reset(){
+   if(active)for(const target of [surface,...history])target.setSize(1,1);
+   active=false;sequence=0
+ }
+ function begin(scene,display,raw,ship){
+   camera.updateMatrixWorld();
+   const id=ship?.id??-1;
+   if(!active||id!==shipId||Math.abs(fov-camera.fov)>2.2||eye.distanceToSquared(camera.position)>9||
+      Math.abs(look.dot(camera.quaternion))<.992||history[0].width!==display.x||history[0].height!==display.y)sequence=0;
+   active=true;fov=camera.fov;shipId=id;
+   for(const target of history)target.setSize(display.x,display.y);
+   surface.setSize(raw.x,raw.y);
+   eye.copy(camera.position);look.copy(camera.quaternion);
+   u.size.value.copy(raw);u.depth.value=scene.depthTexture;
+   u.previous.value.multiplyMatrices(last,camera.matrixWorld);
+   u.travel.value=!!ship;
+   const elements=camera.matrixWorld.elements;
+   u.waterPlane.value.set(elements[1],elements[5],elements[9],elements[13]);
+   if(ship){
+     ship.updateWorldMatrix(true,false);
+     u.localFromEye.value.copy(ship.matrixWorld).invert().multiply(camera.matrixWorld);
+     u.deckToClip.value.multiplyMatrices(last,prevModel);
+     prevModel.copy(ship.matrixWorld)
+   }
+   u.valid.value=sequence>0;
+   const projection=camera.projectionMatrix;
+   last.multiplyMatrices(projection,camera.matrixWorldInverse);
+   u.frustum.value.set(1/projection.elements[0],1/projection.elements[5],1/camera.near,1/camera.far-1/camera.near);
+   const tap=pattern[sequence++%pattern.length];
+   u.offset.value.set(tap[0]/8,tap[1]/8);
+   projection.elements[8]-=2*u.offset.value.x/raw.x;
+   projection.elements[9]-=2*u.offset.value.y/raw.y;
+   camera.projectionMatrixInverse.copy(projection).invert()
+ }
+ function resolve(){
+   renderer.setRenderTarget(surface);renderer.render(post,quad);
+   camera.updateProjectionMatrix();
+   u.lastFrame.value=history[1-index].texture;
+   const target=history[index];index=1-index;
+   screen.material=accumulate;renderer.setRenderTarget(target);renderer.render(post,quad);
+   tex.value=target.texture;screen.material=present;
+   renderer.setRenderTarget(null);renderer.render(post,quad)
+ }
+ return {begin,resolve,reset}
+}

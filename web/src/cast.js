@@ -1,0 +1,346 @@
+import * as T from 'three';
+import {spill,lamps} from './firelight.js';
+import bytes from './cast.bin';
+import edgePairs from './selvage.json';
+import {Batch,grid,PI,TAU,dice,col,sin,cos,mix,v,clamp,smooth} from './geometry.js';
+
+// Three poses share one topology, including the garment seams. All distances
+// here are in metres. The portrait atlas and the dyed linen use separate UVs.
+const data=new DataView(bytes.buffer,bytes.byteOffset);
+const n=data.getUint32(0,true), f=data.getUint32(4,true);
+const tex=new Uint16Array(bytes.buffer,bytes.byteOffset+8+18*n,n*2);
+const indices=new Uint16Array(bytes.buffer,bytes.byteOffset+8+22*n,3*f);
+const bodies=[0,1,2].map(k=>{
+ const g=new T.BufferGeometry();
+ const points=new Int16Array(bytes.buffer,bytes.byteOffset+8+6*k*n,3*n);
+ g.setAttribute('position',new T.BufferAttribute(Float32Array.from(points,x=>x/16000),3));
+ g.setAttribute('uv',new T.BufferAttribute(Float32Array.from(tex,x=>x/16000),2));
+ g.setIndex(new T.BufferAttribute(indices,1));g.computeVertexNormals();
+ return g
+});
+export function portrait(s,m){
+ s.uniforms.portraits={value:m.tex.faces};
+ s.uniforms.lightingWave=lamps;
+ s.uniforms.tentLights=m.tentLights;
+ s.fragmentShader=spill+'uniform sampler2D portraits;uniform vec3 tentLights[4];\n'+s.fragmentShader
+  .replace('#include <map_fragment>',`
+    bool exposed=vMapUv.x>63.5;
+    vec2 st=exposed?vMapUv-vec2(64.,0.):vMapUv;
+    vec3 fibre=texture2D(map,st*vec2(3.,2.)).rgb;
+    vec3 tint=texture2D(portraits,st).rgb;
+    vec3 cloth=mix(vec3(.87),fibre*vec3(1.94,2.32,2.58),.72);
+    vec2 p=st*vec2(8192.,4096.);
+    float pores=fract(52.982*fract(dot(floor(p),vec2(.06711,.00584))));
+    float knit=sin(st.x*810.)*sin(st.y*685.)*.11;
+    float close=1.-smoothstep(.72,2.2,length(fwidth(p)));
+    tint*=vec3(.94,.995,1.063)*(1.+close*(pores-.5)*.31);
+    cloth*=1.+knit*(1.-smoothstep(.003,.009,length(fwidth(st))));
+    diffuseColor.rgb*=exposed?tint*vec3(1.03,.99,1.02):cloth;
+  `)
+  .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+    roughnessFactor=exposed?.54+.14*tint.g:.85;
+  `)
+  .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+    if(exposed){
+     vec3 dx=dFdx(-vViewPosition),dy=dFdy(-vViewPosition);
+     vec3 a=cross(dy,normal),b=cross(normal,dx);
+     float det=dot(dx,a);
+     vec2 diff=vec2(dFdx(tint.g),dFdy(tint.g));
+     normal=normalize(normal-.00059*sign(det)*(diff.x*a+diff.y*b)/max(abs(det),1.e-11));
+    }
+  `)
+  .replace('#include <opaque_fragment>',`
+    vec3 worldP=cameraPosition-(vec4(vViewPosition,0.)*viewMatrix).xyz;
+    vec3 worldN=(vec4(normal,0.)*viewMatrix).xyz;
+    float rim=pow(1.-max(0.,dot(normal,normalize(vViewPosition))),2.);
+    if(exposed)outgoingLight+=diffuseColor.rgb*vec3(.14,.053,.026)*rim;
+    // Project the nearest wick onto moving skin and folded linen. Normal
+    // directions keep the unlit side in shadow as the porter turns.
+    if(worldP.z>14.&&worldP.z<73.){
+       float side=sign(worldP.x-12.);
+       vec3 closest=vec3(12.+side*2.94,5.314,clamp(worldP.z,28.13,52.1));
+       if(worldP.z>55.)closest=vec3(12.+side*2.62,6.47,60.66);
+       float facing=smoothstep(-.37,.935,dot(worldN,normalize(closest-worldP)));
+       vec3 light=warmth(worldP)*(.224+1.27*facing+.38*rim);
+       if(worldP.z>60.){
+         for(int i=0;i<4;i++){
+           vec3 d=tentLights[i]-worldP;
+           float direct=smoothstep(-.23,.85,dot(worldN,normalize(d)));
+           light+=vec3(.457,.201,.065)*(.134+.851*direct)/(.395+dot(d,d));
+         }
+       }
+       outgoingLight+=light*(diffuseColor.rgb+vec3(.034,.029,.023)*rim);
+    }
+    #include <opaque_fragment>
+   `)
+}
+export function actorMaterial(m){
+ const mat=new T.MeshStandardMaterial({map:m.tex.linen,roughness:.77,vertexColors:true,side:T.DoubleSide});
+ mat.onBeforeCompile=s=>portrait(s,m);
+ return mat
+}
+export function citizen(b,x,y,z,yaw,scale,cloth,skin,role=''){
+ const elder=role==='keeper',load=role==='porter',pose=elder?2:load?1:0;
+ const phase=x*75.13+z*26.21+yaw*6.006;
+ const trim=sin(phase*5)>.12?0x972a1b:0xe9b960;
+ const sash=elder?0xe6752a:cos(phase*1.85)>.34?0x973728:0xf0d69a;
+ const coat=elder?0xba5925:sin(phase*8)>.17?col(cloth,.96):0xe2cca1;
+ const pigment=col(coat,.98),tone=col(0xffffff,elder?1.01:.81+.216*sin(phase)+.07*cos(phase*13));
+ const first=b.size;
+ b.frame(x,y,z,yaw,scale);
+ b.add(bodies[pose],0,0,0,1,1,1,0xffffff,null,false);
+ const {position:p}=bodies[pose].attributes;
+ for(let i=0;i<n;i++){
+   const k=(i+first)*11,skin=b.buf[k+9]<1.5;
+   const Y=p.getY(i),X=p.getX(i),Z=p.getZ(i);
+   if(skin){
+     b.buf[k+9]=64+(elder?.5:0)+b.buf[k+9]*.5;
+     const occ=Y<.2?.64+Y*1.8:Y>1.44&&Y<1.491?.72:1;
+     b.buf[k+6]=tone.r*occ;b.buf[k+7]=tone.g*occ;b.buf[k+8]=tone.b*occ
+   }else{
+     const crease=sin(Y*62+sin(X*16+Y)+Z*16)+.46*sin(Y*142+Z*19-X*34);
+     const bias=(crease*.0026+.008)*smooth(.004,.042,1.447-Y);
+     const norm=bodies[pose].attributes.normal;
+     const dx=norm.getX(i),dz=norm.getZ(i);
+     b.buf[k]+=bias*scale*(cos(yaw)*dx+sin(yaw)*dz);b.buf[k+2]+=bias*scale*(cos(yaw)*dz-sin(yaw)*dx);
+     b.buf[k+9]=(X+.47*Z)*1.32;b.buf[k+10]=Y;
+     const light=(.91+.078*crease)*(.81+.19*smooth(.94,1.1,Y));
+     b.buf[k+6]=pigment.r*light;b.buf[k+7]=pigment.g*light;b.buf[k+8]=pigment.b*light
+   }
+ }
+ // Bind the short sleeves to the exact arm contours of all three poses.
+ // Join the two layers so a raised arm never exposes the inside of the shirt.
+ const seam=bodies[pose].attributes.normal;
+ const point=i=>v().fromBufferAttribute(p,i);
+ const rolled=i=>{
+   const n=v().fromBufferAttribute(seam,i);
+   return point(i).addScaledVector(n,.0086)
+ };
+ for(const [i,j] of edgePairs){
+   const A=rolled(i),B=rolled(j);
+   b.face(point(i),point(j),B,A,col(coat,.64));
+   if(p.getY(i)<1.41||Math.abs(p.getX(i))>.138)b.beam(A,B,.0041,trim,.0041,5)
+ }
+ function surface(nx,ny,at,c){
+   const g=grid(nx,ny,at);
+   b.add(g,0,0,0,1,1,1,c,null,false);g.dispose()
+ }
+ // Wound lower garment. A second panel crosses the waistband and creates
+ // a real overlapping edge running down into the accordion pleats.
+ const hem=elder?.109:.204+.05*sin(phase*5.21);
+ function fold(u,t,extra=0){
+   const a=TAU*u,swirl=a+.166*sin(t*2+a*3)+.183*sin(phase)*t;
+   const crease=.011*sin(13*swirl)+.005*sin(23*swirl)+.008*cos(6*swirl);
+   const r=extra+crease*(1.1-.54*t);
+   const h=hem+.039*sin(a*2+phase)+.018*cos(a+2);
+   return [(mix(.222,.179,t)+r+.006*sin(PI*t))*sin(a),
+      mix(h,.974+.015*sin(a+4),t),
+      (.139+.031*(1-t)+r+.024*sin(PI*t))*cos(a)+.01]
+ }
+ // Adjacent woven stripes share the exact hem boundary. This avoids
+ // z-fighting between a short trim strip and a curved base panel.
+ const bands=[0,.029,.056,.083,.094,.91,.921,1];
+ for(let i=1;i<bands.length;i++){
+   const a=bands[i-1],z=bands[i];
+   surface(64,Math.max(1,Math.round((z-a)*14)),(u,t)=>fold(u,mix(a,z,t)),i%2?cloth:trim)
+ }
+ surface(16,16,(u,t)=>{
+   const a=.426+.162*u-.042*t;
+   const p=fold(a,t,.012+.009*cos(30*u+t*3));p[1]+=.057*u*(1-t);return p
+ },col(cloth,.87));
+ surface(52,8,(u,t)=>{
+   const a=TAU*u,r=.004*cos(16*t+sin(a*5));
+   return [(.203+r)*sin(a),.896+.085*t+.016*sin(a+2),(.166+r)*cos(a)+.01]
+ },sash);
+ // Draped uttariya crosses one shoulder and passes round the back.
+ surface(38,8,(u,t)=>{
+   const a=TAU*u,r=.004*cos(t*17+a*.42);
+   return [(.121-.053*t+r)*sin(a),1.398+.064*t+.014*cos(a),-.007+(.105-.04*t+r)*cos(a)]
+ },col(coat,.764));
+ const side=cos(phase*4)>-.25?1:-1;
+ const drape=(u,t,lift=0)=>{
+   const a=TAU*u,dy=cos(a);
+   const w=.068*(2*t-1),x=side*(.014+.137*dy+w);
+   const r=.177+.009*sin(22*t+sin(a*3))+.006*cos(8*a+2*t)+lift;
+   return [x,1.169+.262*dy-w*.33, .006+(r-Math.pow(Math.abs(x),2)*.68)*Math.sign(sin(a))*Math.pow(Math.abs(sin(a)),.55)]
+ };
+ surface(44,9,(u,t)=>drape(u,t),sash);
+ for(const i of [.045,.87])surface(44,1,(u,t)=>drape(u,i+.059*t,.0025),trim);
+ const hair=elder?0x443833:0x1d1512;
+ // Eyes, corneas, brows and ear ornaments. The blink is skinned with the face.
+ const eyes=elder?1.595:1.601,depth=elder?-.09527:-.09928;
+ for(const sign of [-1,1]){
+   const cx=sign*.029;
+   b.egg(cx,eyes,depth,.0177,.0155,.01755,0x958171,null,16);
+   b.egg(cx+sign*.0012,eyes+.0004,depth-.0167,.006,.0064,.00185,0x382518,null,14);
+   b.egg(cx+sign*.0012,eyes+.0006,depth-.0181,.00351,.0035,.00089,0x130d0a,null,10);
+   b.egg(cx+sign*.0012-.0016,eyes+.00242,depth-.019,.0007,.00069,.00056,0xffe7c1,null,6);
+   for(let j=0;j<6;j++){
+     const arc=t=>v(sign*(.011+.042*t),eyes+.015+.004*sin(PI*t)-.005*t,depth-.024+.014*t*t);
+     b.beam(arc(j/6),arc((j+1)/6),.0029-j*.00028,hair,.0027-j*.00029,5)
+   }
+   if(elder||sin(phase)>.3){
+     const loop=new T.TorusGeometry(.013,.002,5,13);
+     b.add(loop,.072*sign,1.543,-.011,1,1.22,1,0xd79a43,[0,.64*sign,0],false);
+     loop.dispose()
+   }
+ }
+ const wrapped=elder||cos(phase*2.3)>-.16;
+ const turban=elder?0xb83a12:cos(phase*4)>.15?cloth:0xddba87;
+ b.egg(0,1.66,-.012,.079,.063,.104,hair,null,19);
+ b.egg(0,1.609,.035,.076,.082,.051,hair,null,14);
+ if(wrapped){
+   b.egg(0,1.684,-.019,.097,.059,.116,turban,null,18);
+   for(let i=0;i<5;i++){
+     const a=i*.76+phase;
+     surface(36,6,(u,t)=>{
+       const f=TAU*u,w=.011*sin(PI*t)+.002*cos(f*7)+.007*sin(i*.93);
+       return [(.091+w)*sin(f),1.624+.014*i+.037*t+.014*cos(f+a)+.014*(i%2?1:-1)*sin(f),(.112+w)*cos(f)-.02]
+     },col(turban,.71+.092*i))
+   }
+ }else{
+   b.egg(0,1.637,.093,.057,.048,.05,hair,null,15);
+   for(let i=0;i<8;i++)b.egg(.07*sin(i*2.4),1.661+.007*sin(i),.085*cos(i*2.4)-.016,.017,.029,.022,hair,null,8)
+ }
+ if(elder){
+   b.egg(0,1.626,-.123,.0048,.011,.002,0xd66d1b,null,10);
+   const rng=dice(2741);
+   // Brush individual curved whiskers along the jaw and upper lip.
+   // Each root is set into the skin. The tips curl freely away from it.
+   function strand(root,end,h,c,bow){
+     let p=root,d=v(h,0,0);
+     const angle=rng()*6,width=.0005+rng()*.0016;
+     for(let k=1;k<=4;k++){
+       const t=k*.25,u=root.clone().lerp(end,t);
+       u.z-=sin(PI*t)*bow+sin(5*t+angle)*width;
+       u.x+=sin(6*t+angle)*.002;
+       const w=v(h*(1-t*.92),.00008*sin(angle),.00026*cos(angle)*(1-t));
+       b.face(p.clone().sub(d),p.clone().add(d),u.clone().add(w),u.clone().sub(w),c,undefined,[.53+.45*t,.53+.45*t,.66+.39*t,.66+.39*t]);
+       d=w;p=u
+     }
+   }
+   for(let i=0;i<2500;i++){
+     const a=(rng()-.5)*2.51,q=rng(),x=.061*sin(a);
+     const y=1.511+.039*Math.pow(Math.abs(a)*.8,1.36)-.021*q+.003*(rng()-.5);
+     const z=-.116+.019*a*a+.006*q+.004*rng();
+     const root=v(x,y,z),end=v(x*(.7+.23*rng())+.007*(rng()-.5),y-(.024+rng()*.034)*(1.15-.56*a*a),z-.011+.013*rng());
+     const grey=rng();
+     strand(root,end,.00048+.00083*rng(),col(0xc9b89e,.058+.86*grey**2.6),.004+.008*rng())
+   }
+   for(const sign of [-1,1])for(let j=0;j<381;j++){
+     const a=rng(),q=rng(),x=.023*a,y=1.541+.002*rng()-.011*a-.005*q;
+     const root=v(x*sign,y,-.124+.009*a*a);
+     strand(root,v((x+.004+.011*rng())*sign,y-.009-.02*a*rng(),-.128+.011*a+.005*rng()),.00049+rng()*.00062,
+        col(0xab9d84,.086+.9*rng()**2.2),.003+rng()*.002)
+   }
+   for(let i=0;i<=37;i++){
+     const a=PI*i/37;
+     b.egg(.135*cos(a),1.398-.184*sin(a),-.037-.125*sin(a),.0086,.0087,.0086,i%5===0?0xc48842:0x552d19)
+   }
+ }
+ b.frame()
+}
+
+// A small distant mesh per outfit keeps the complete flotilla affordable.
+// Collapse within material and UV islands only. The close model retains every
+// fingertip and fold. Variants share buffers across all seven ships.
+export function simplify(source){
+ const pos=source.attributes.position.data.array;
+ const remap=[],fused=[],sums=[],out=[],cells=new Map();
+ for(let i=0;i<pos.length;i+=11){
+    const skin=pos[i+9]>63, q=skin?37:21;
+    const x=Math.round(pos[i]*q),y=Math.round(pos[i+1]*q),z=Math.round(pos[i+2]*q);
+    const key=((x*128+y)*128+z)*2+(skin?1:0);
+    let j=cells.get(key);
+    if(j===undefined){j=fused.length/11;cells.set(key,j);fused.push(...pos.subarray(i,i+11));sums.push(1)}
+    else{
+      for(let k=0;k<9;k++)fused[j*11+k]+=pos[i+k];
+      sums[j]++
+    }
+    remap.push(j)
+ }
+ for(let i=0;i<sums.length;i++)for(let j=0;j<9;j++)fused[i*11+j]/=sums[i];
+ const ix=source.index.array;
+ for(let i=0;i<ix.length;i+=3){
+   const a=remap[ix[i]],b=remap[ix[i+1]],c=remap[ix[i+2]];
+   if(a!==b&&b!==c&&a!==c)out.push(a,b,c)
+ }
+ const b=new Batch();b.buf=new Float32Array(fused);b.size=sums.length;b.index=out;
+ return b.build()
+}
+const outfits=new Map();
+function uniform(k,c){
+ const key=k*16777216+c;
+ if(!outfits.has(key)){
+   const b=new Batch(),a=k*.619;
+   citizen(b,0,0,0,a,1,c,0x915337);
+   const g=b.build();g.rotateY(-a);
+   outfits.set(key,[g,simplify(g)])
+ }
+ return outfits.get(key)
+}
+export function company(parent,m,time,actors,call=null,id=0){
+ const candidate=new T.Object3D(),poses=new T.Group();
+ const set=call?[0xe3c693,0xa94d27,0xd8a441]:[0xe5a553,0xf1d8ae,0x9d3725,0xd7cd98,0x658a78];
+ parent.add(poses);
+ const mat=actorMaterial(m);
+ mat.onBeforeCompile=s=>{
+   portrait(s,m);
+   s.uniforms.chronos=time;s.uniforms.signal=call||{value:50};
+   s.vertexShader='uniform float chronos,signal;\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+     vec3 foot=instanceMatrix[3].xyz;
+     float b=position.y,phi=foot.x*5.31+foot.z*.93;
+     float torso=smoothstep(.49,1.39,b);
+     float delay=mod(phi,1.63);
+     float turn=smoothstep(delay,delay+.64,signal)*(1.-smoothstep(delay+2.07,delay+3.44,signal));
+     float angle=sin(chronos*.857+phi)*.19*torso+(.49*sin(.631*chronos+phi)+.79*turn)*smoothstep(1.395,1.529,b);
+     float a=cos(angle),d=sin(angle);
+     transformed.xz=mat2(a,-d,d,a)*position.xz;
+     transformed.z+=torso*.018*sin(chronos*1.42+phi);
+     transformed.x+=torso*.033*sin(chronos*1.079+phi);
+     transformed.y+=torso*.005*sin(chronos*1.687+phi);
+    `)
+ };
+ for(let i=0;i<set.length;i++){
+   const list=actors.filter((a,j)=>(j+id)%set.length===i);
+   if(!list.length)continue;
+   const lod=new T.LOD(),templates=uniform(i,set[i]),origin=v();
+   for(const [x,y,z] of list)origin.add(v(x,y,z));
+   lod.position.copy(origin.divideScalar(list.length));
+   for(let level=0;level<2;level++){
+     const actor=new T.InstancedMesh(templates[level],mat,list.length);
+     actor.castShadow=actor.receiveShadow=true;
+     list.forEach(([x,y,z,angle,size],j)=>{
+       candidate.position.set(x,y,z).sub(lod.position);
+       candidate.rotation.y=angle;candidate.scale.setScalar(size);candidate.updateMatrix();
+       actor.setMatrixAt(j,candidate.matrix)
+     });
+     actor.computeBoundingSphere();
+     lod.addLevel(actor,level?(call?26:33):0,.09)
+   }
+   poses.add(lod)
+ }
+ return poses
+}
+
+// Soft contact term at each foot, including under canopies where sunlight is
+// blocked. The long directional shadow comes from the real light maps.
+export function contacts(parent,count){
+ const shape=new T.PlaneGeometry(1,1);shape.rotateX(-PI/2);
+ const mat=new T.ShaderMaterial({
+  vertexShader:`varying vec2 p;void main(){
+   p=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
+  }`,fragmentShader:`varying vec2 p;void main(){
+    float r=dot(p,p);gl_FragColor=vec4(.008,.005,.004,.4*exp(-5.34*r)+.1*max(0.,1.-r));
+    #include <colorspace_fragment>
+  }`,
+  transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1
+ });
+ const patch=new T.InstancedMesh(shape,mat,count),point=new T.Object3D();
+ patch.frustumCulled=false;parent.add(patch);
+ return (i,x,y,z,yaw,width=.8,length=.75,tilt=0)=>{
+   point.position.set(x,y+.007,z);point.rotation.set(tilt,yaw,0,'XYZ');
+   point.scale.set(width,1,length);point.updateMatrix();patch.setMatrixAt(i,point.matrix);
+   patch.instanceMatrix.needsUpdate=true
+ }
+}
