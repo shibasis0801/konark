@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {reconstruction} from './reconstruct.js';
 import {temporal} from './temporal.js';
+import {trails} from './trail.js';
 import {sun,lightLevel} from './sea.js';
 import {bloomChain} from './bloom.js';
 
@@ -240,9 +241,10 @@ export function finish(renderer,scene,camera,light){
   const screen=new T.Mesh(new T.PlaneGeometry(2,2),single);
   post.add(screen);
   const u=options.uniforms;
-  const aa=temporal(renderer,camera,post,quadCamera,screen);
+  const moved=trails(renderer,camera);
+  const aa=temporal(renderer,camera,post,quadCamera,screen,moved.texture);
   const glare=bloomChain(renderer,post,quadCamera,screen);
-  const superRes=reconstruction(renderer,camera,post,quadCamera,screen);
+  const superRes=reconstruction(renderer,camera,post,quadCamera,screen,moved.texture);
   const display=new T.Vector2();
   return Object.assign((playing=false,fast=false,raw=null,output8k=false,ship=null)=>{
     u.nearFar.value.set(camera.near,camera.far);u.edgeFilter.value=fast;
@@ -274,6 +276,8 @@ export function finish(renderer,scene,camera,light){
     if(reconstruct&&!upscale)aa.begin(rt,display,resolution);
     else aa.reset();
     renderer.setRenderTarget(rt);renderer.render(scene,camera);
+    // The people's own movement, while the lens still has this frame's offset.
+    if(reconstruct)moved.draw(resolution);else moved.reset();
     if(reconstruct&&!upscale)aa.restore();
     u.image.value=rt.texture;
     u.shadowAtlas.value=key.shadow.map.texture;

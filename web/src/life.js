@@ -3,8 +3,12 @@ import {basket} from './citrus.js';
 import * as T from 'three';
 import {Batch,grid,at,mesh,v,dice,col,TAU,PI,mix,clamp,smooth,sin,cos} from './geometry.js';
 import {citizen as sailor,actorMaterial,portrait,contacts,simplify,rigged} from './cast.js';
-import {pose,shadow,clips,slotAt,jointAt,carried,restJoint,bone} from './rig.js';
+import {pose,shadow,trail,follow,clips,slotAt,jointAt,carried,restJoint,bone} from './rig.js';
 import {height} from './coast.js';
+
+// What is carried goes where its bearer goes: a basket with its own place of
+// a frame ago, a bale with the group that holds it.
+const borne=trail(null,null,null,true),held=trail(null);
 
 // Each walker has an independent route. The stride is a recorded one, read by
 // the distance covered, so a planted foot stays where it was put down.
@@ -33,17 +37,24 @@ export function travellers(world,m,time){
    const pools=[geometry,simplify(geometry)].map(g=>{
      const gait=new T.InstancedBufferAttribute(new Float32Array(count*3),3);
      g.setAttribute('gait',gait);
+     // Where each was a frame ago, and in which pose, for the sharp picture.
+     const gaitOld=new T.InstancedBufferAttribute(new Float32Array(count*3),3),placeOld=new T.InstancedBufferAttribute(new Float32Array(count*16),16);
+     gaitOld.setUsage(T.DynamicDrawUsage);placeOld.setUsage(T.DynamicDrawUsage);
+     g.setAttribute('gaitOld',gaitOld);g.setAttribute('instanceOld',placeOld);
      const mesh=new T.InstancedMesh(g,material,count);
      mesh.castShadow=mesh.receiveShadow=true;mesh.customDepthMaterial=material.rigShadow;
      mesh.boundingSphere=new T.Sphere();
      mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);world.add(mesh);
-     return {mesh,gait,box:new T.Box3()}
+     follow(mesh,material.rigTrail);
+     return {mesh,gait,gaitOld,placeOld,box:new T.Box3()}
    });
    const positions=new Float32Array(16*count),poses=new Float32Array(3*count),carry=new Float32Array(16*count);
+   const positionsOld=new Float32Array(16*count),posesOld=new Float32Array(3*count),carryOld=new Float32Array(16*count);
    const pots=(k===1||k===2?basket(m,k===1):[]).map(([g,mat],i)=>{
-     const obj=new T.InstancedMesh(g,mat,count);
+     const obj=new T.InstancedMesh(g,mat,count),old=new T.InstancedBufferAttribute(new Float32Array(count*16),16);
      obj.castShadow=i!==1;obj.receiveShadow=true;
      obj.instanceMatrix.setUsage(T.DynamicDrawUsage);world.add(obj);
+     old.setUsage(T.DynamicDrawUsage);g.setAttribute('instanceOld',old);follow(obj,borne);
      return obj
    });
    const anchor=new T.Vector3(),choice=new Uint8Array(count),basketTier=new Uint8Array(count);
@@ -61,28 +72,31 @@ export function travellers(world,m,time){
           const small=playing&&distance>((basketTier[i]?11:13)*bias)**2;
           basketTier[i]=Number(small);
           for(let k=small?2:0;k<(small?3:2);k++){
-             const item=pots[k];
+             const item=pots[k],slot=16*item.count++;
              // The basket rides on the raised arms, which move with the chest.
-             item.instanceMatrix.array.set(carry.subarray(i*16,i*16+16),16*item.count++)
+             item.instanceMatrix.array.set(carry.subarray(i*16,i*16+16),slot);
+             item.geometry.attributes.instanceOld.array.set(carryOld.subarray(i*16,i*16+16),slot)
           }
        }
-       const {mesh,gait,box}=pools[choice[i]],j=mesh.count++;
+       const {mesh,gait,gaitOld,placeOld,box}=pools[choice[i]],j=mesh.count++;
        box.expandByPoint(anchor);
        mesh.instanceMatrix.array.set(positions.subarray(i*16,i*16+16),j*16);
-       gait.setXYZ(j,poses[i*3],poses[i*3+1],poses[i*3+2])
+       gait.setXYZ(j,poses[i*3],poses[i*3+1],poses[i*3+2]);
+       placeOld.array.set(positionsOld.subarray(i*16,i*16+16),j*16);
+       gaitOld.setXYZ(j,posesOld[i*3],posesOld[i*3+1],posesOld[i*3+2])
      }
      for(const item of pots){
        item.visible=item.count>0;
-       if(item.visible){item.instanceMatrix.needsUpdate=true;item.computeBoundingSphere()}
+       if(item.visible){item.instanceMatrix.needsUpdate=item.geometry.attributes.instanceOld.needsUpdate=true;item.computeBoundingSphere()}
      }
-     for(const {mesh,gait,box} of pools){
+     for(const {mesh,gait,gaitOld,placeOld,box} of pools){
        mesh.visible=mesh.count>0;
        if(!mesh.visible)continue;
        box.expandByScalar(2.23).getBoundingSphere(mesh.boundingSphere);
-       gait.needsUpdate=true;mesh.instanceMatrix.needsUpdate=true
+       gait.needsUpdate=gaitOld.needsUpdate=placeOld.needsUpdate=true;mesh.instanceMatrix.needsUpdate=true
      }
    };
-   profiles.push({positions,poses,carry})
+   profiles.push({positions,poses,carry,positionsOld,posesOld,carryOld})
  }
  const actors=routes.map(([x,z,a,b],j)=>{
    const l=Math.hypot(a-x,b-z),pace=rand(),offset=rand()*l*2,scale=.879+.173*rand();
@@ -92,7 +106,9 @@ export function travellers(world,m,time){
      scale,clip,j:Math.floor(j/4),base:profiles[j%4]}
  });
  const chest=new T.Matrix4(),ankle=new T.Vector3(),planted=restJoint(bone.footR).y;
+ let begun=false;
  function move(t,mark){
+   for(const p of profiles){p.positionsOld.set(p.positions);p.posesOld.set(p.poses);p.carryOld.set(p.carry)}
    for(const {id,x,z,a,b,l,yaw,speed,offset,scale,clip,j,base} of actors){
      const u=(t*speed+offset)%(2*l);
      const r=(l-Math.abs(l-u))/l,angle=yaw+PI*(smooth(l-.49,l+.49,u)+smooth(2*l-.49,2*l,u)*.5-(1-smooth(0,.49,u))*.5);
@@ -116,6 +132,8 @@ export function travellers(world,m,time){
      chest.multiplyMatrices(locator.matrix,carried(slot,bone.chest,chest)).toArray(base.carry,16*j);
      base.poses[3*j]=slot;base.poses[3*j+1]=0;base.poses[3*j+2]=j*3.52;
    }
+   // Nobody was anywhere before the first step.
+   if(!begun){begun=true;for(const p of profiles){p.positionsOld.set(p.positions);p.posesOld.set(p.poses);p.carryOld.set(p.carry)}}
  }
  move(time.value);return move
 }
@@ -193,6 +211,9 @@ function walkingMaterial(m,porter=false,carrying=false){
    const options={
      declare:(porter?'attribute vec3 relaxed;\n':'')+'attribute vec3 gait;\n',
      slot:'float rigSlot=gait.x;',
+     pastDeclare:'attribute vec3 gaitOld;\n',
+     past:'float rigSlotOld=gaitOld.x;',
+     pastBlend:porter?'float rigRestOld=smoothstep(0.,.5,gaitOld.z);rigOld=rigOld*(1.-rigRestOld)+rigPose(gaitOld.y)*rigRestOld;':'',
      // A porter comes to rest as the bale goes down.
      blend:porter?'float rigRest=smoothstep(0.,.5,gait.z);rigNow=rigNow*(1.-rigRest)+rigPose(gait.y)*rigRest;':'',
      before:porter?`transformed=mix(transformed,relaxed,gait.z);
@@ -201,6 +222,9 @@ function walkingMaterial(m,porter=false,carrying=false){
    material.onBeforeCompile=s=>{portrait(s,m);pose(s,options)};
    material.customProgramCacheKey=()=>name;
    material.rigShadow=shadow(name,options,defines);
+   // Each walker brings their own place of a frame ago. A porter is moved
+   // by the group they stand in.
+   material.rigTrail=trail(options,defines,null,!porter);
    return material
 }
 
@@ -224,23 +248,23 @@ export function porters(stage,m,bundle,ground){
    const rest=body.build();
    geo.setAttribute('relaxed',rest.attributes.position);
    rest.dispose();
-   const gait=new T.InstancedBufferAttribute(new Float32Array(3),3);
-   geo.setAttribute('gait',gait);
+   const gait=new T.InstancedBufferAttribute(new Float32Array(3),3),gaitOld=new T.InstancedBufferAttribute(new Float32Array(3),3);
+   geo.setAttribute('gait',gait);geo.setAttribute('gaitOld',gaitOld);
    const man=new T.InstancedMesh(geo,mat,1);
    man.castShadow=man.receiveShadow=true;man.customDepthMaterial=mat.rigShadow;
-   man.frustumCulled=false;
+   man.frustumCulled=false;follow(man,mat.rigTrail);
    const group=at(stage),patch=contacts(group,1);
    patch(0,0,0,0,0,.892,.81);
    group.add(man);
    bundle(cargo,0,0,0,.577,goods[k]);
-   const parcel=cargo.put(group,m.plain);
+   const parcel=cargo.put(group,m.plain);follow(parcel,held);
    const path=new T.CatmullRomCurve3(points.map(([x,z])=>v(x,0,z)));
-   return {group,man,parcel,gait,path,length:path.getLength()}
+   return {group,man,parcel,gait,gaitOld,path,length:path.getLength()}
  });
  const chest=new T.Matrix4(),load=new T.Vector3(),{walk,stand}=clips;
  return (g,atSea)=>{
     for(let i=0;i<3;i++){
-      const {group,man,parcel,gait,path,length}=actors[i];
+      const {group,man,parcel,gait,gaitOld,path,length}=actors[i];
       group.visible=!!g&&!atSea&&g.found[i];
       if(!group.visible)continue;
       const s=(g.run-g.ashore)*(1.48+.035*i);
@@ -249,6 +273,7 @@ export function porters(stage,m,bundle,ground){
       const drop=smooth(0,1.78,s-length);
       const bearing=Math.atan2(-d.x,-d.z);
       group.position.set(p.x,ground(p.x,p.z),p.z);group.rotation.y=bearing;
+      gaitOld.setXYZ(0,gait.getX(0),gait.getY(0),gait.getZ(0));gaitOld.needsUpdate=true;
       gait.setXYZ(0,slot,slotAt(stand,g.run/stand.seconds+.31*i),drop);gait.needsUpdate=true;
       man.rotation.x=.19*sin(drop*PI);
       // Let the worker step back from the bale as it meets the ground.

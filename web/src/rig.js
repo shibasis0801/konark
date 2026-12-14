@@ -80,14 +80,18 @@ mat4 rigPose(float slot){
 `;
 // Adds the skeleton to a compiled material. `slot` is GLSL that declares
 // `float rigSlot`. `before` moves vertices in the rest pose, ahead of the bones.
-export function pose(shader,{declare='',slot,blend='',before=''}){
+// `earlier` also works out the pose of a frame ago, as `rigOld`, from the
+// `past` GLSL that declares `float rigSlotOld`, and keeps the vertex as it
+// was before the bones moved it, as `rigStill`.
+export function pose(shader,{declare='',slot,blend='',before='',pastDeclare='',past='',pastBlend=''},earlier=false){
  if(!texture)bake();
  shader.uniforms.rigPoses={value:texture};
  if(!shader.vertexShader.includes('void main() {')||!shader.vertexShader.includes('#include <begin_vertex>'))throw Error('Three.js vertex shader has changed');
- shader.vertexShader=glsl+declare+shader.vertexShader
-   .replace('void main() {','void main() {\n'+slot+'\nmat4 rigNow=rigPose(rigSlot);\n'+blend)
+ if(earlier&&!past)throw Error('This movement does not say where it was a frame ago');
+ shader.vertexShader=glsl+declare+(earlier?pastDeclare:'')+shader.vertexShader
+   .replace('void main() {','void main() {\n'+slot+'\nmat4 rigNow=rigPose(rigSlot);\n'+blend+(earlier?'\n'+past+'\nmat4 rigOld=rigPose(rigSlotOld);\n'+pastBlend:''))
    .replace('#include <beginnormal_vertex>','#include <beginnormal_vertex>\nobjectNormal=mat3(rigNow)*objectNormal;')
-   .replace('#include <begin_vertex>','#include <begin_vertex>\n'+before+'\ntransformed=(rigNow*vec4(transformed,1.)).xyz;')
+   .replace('#include <begin_vertex>','#include <begin_vertex>\n'+before+(earlier?'\nvec3 rigStill=transformed;':'')+'\ntransformed=(rigNow*vec4(transformed,1.)).xyz;')
 }
 // The same movement for the shadow pass.
 export function shadow(name,options,defines,uniforms){
@@ -97,11 +101,71 @@ export function shadow(name,options,defines,uniforms){
  depth.customProgramCacheKey=()=>'rig-shadow-'+name;
  return depth
 }
+
+// The sharp picture is built up over many frames, so it has to know where on
+// the screen each thing was a frame ago. The camera's own movement says that
+// for everything that stands still. People walk, wave and ride on ships, so
+// they are drawn once more into a small picture that holds, for every point
+// of them in view, how far it has come across the screen since the last
+// frame, how far away it is now and how far away it was.
+export const past={value:1};
+export const course={clip:{value:new T.Matrix4()},plain:{value:new T.Matrix4()},eye:null};
+export const followed=[],shown=new Set();
+const trailVertex=was=>`
+varying vec4 trailNow,trailWas;
+uniform mat4 wasClip,plainProjection,wasPlace;
+#ifdef TRAIL_PLACES
+attribute mat4 instanceOld;
+#endif
+void main() {
+ #include <begin_vertex>
+ #include <project_vertex>
+ vec4 was=${was};
+ #ifdef USE_INSTANCING
+ #ifdef TRAIL_PLACES
+ was=instanceOld*was;
+ #else
+ was=instanceMatrix*was;
+ #endif
+ #endif
+ trailWas=wasClip*(wasPlace*was);
+ trailNow=plainProjection*mvPosition;
+}`;
+// The two distances are written the way the reconstruction keeps them.
+const trailFragment=`
+varying vec4 trailNow,trailWas;
+float encode(float z){return log2(max(.05,z))*.058+.262;}
+void main(){
+ gl_FragColor=vec4((trailWas.xy/trailWas.w-trailNow.xy/trailNow.w)*.5,encode(trailNow.w),encode(trailWas.w));
+}`;
+// The same movement once more, for that picture. `places` is for a crowd
+// whose members each move over the ground and bring `instanceOld` with them.
+// Without `options` it is for a stiff thing that is only carried about.
+export function trail(options,defines,uniforms,places=false){
+ const s={uniforms:{wasClip:course.clip,plainProjection:course.plain,wasPlace:{value:new T.Matrix4()},chronosOld:past},
+   vertexShader:trailVertex(options?'rigOld*vec4(rigStill,1.)':'vec4(position,1.)')};
+ if(options){uniforms?.(s);pose(s,options,true)}
+ return new T.ShaderMaterial({uniforms:s.uniforms,vertexShader:s.vertexShader,fragmentShader:trailFragment,
+   defines:{...defines,...(places?{TRAIL_PLACES:1}:{})},side:T.DoubleSide,toneMapped:false})
+}
+// Has the main view's drawing of `mesh` repeated with `material` whenever the
+// main view shows it. The stand-in shares its shape and its places.
+export function follow(mesh,material){
+ const ghost=mesh.isInstancedMesh?new T.InstancedMesh(mesh.geometry,material,0):new T.Mesh(mesh.geometry,material),before=new T.Matrix4();
+ if(mesh.isInstancedMesh)ghost.instanceMatrix=mesh.instanceMatrix;
+ ghost.frustumCulled=false;
+ ghost.matrixAutoUpdate=ghost.matrixWorldAutoUpdate=false;
+ ghost.onBeforeRender=()=>{material.uniforms.wasPlace.value.copy(before);material.uniformsNeedUpdate=true};
+ mesh.onBeforeRender=(_r,_s,camera)=>{if(camera===course.eye)shown.add(mesh)};
+ followed.push({mesh,ghost,before})
+}
 // Standing loops for a crowd. Each person keeps one loop, chosen from where
 // they stand, and starts it at their own moment.
 export const idle={value:['stand','stand','stand','explain','explain','gesture','gesture','laugh'].map(name=>new T.Vector3(clips[name].first,clips[name].count,clips[name].rate))};
 export const crowd={
  declare:'uniform float chronos,signal;uniform vec3 rigIdle[8];attribute float rigSeed;\n',
+ pastDeclare:'uniform float chronosOld;\n',
+ past:'float rigSlotOld=rigClip.x+mod(floor(chronosOld*rigClip.z+rigPhi*211.),rigClip.y);',
  // One number for each person, from where they stand, picks the loop and
  // where in it they begin. It stays the same when what they stand on moves.
  slot:`float rigPhi=rigSeed;
@@ -123,6 +187,10 @@ export const led={
  blend:`if(drawn>.001){
    float rigOther=rigLead.x+mod(floor(chronos*rigLead.z+rigPhi*97.),rigLead.y);
    rigNow=rigNow*(1.-drawn)+rigPose(rigOther)*drawn;
+ }`,
+ pastBlend:`if(drawn>.001){
+   float rigOtherOld=rigLead.x+mod(floor(chronosOld*rigLead.z+rigPhi*97.),rigLead.y);
+   rigOld=rigOld*(1.-drawn)+rigPose(rigOtherOld)*drawn;
  }`
 };
 

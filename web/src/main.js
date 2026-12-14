@@ -17,6 +17,7 @@ import {temple} from './temple.js';
 import {ports,fleet,landfall} from './fleet.js';
 import {install} from './interface.js';
 import {finish} from './film.js';
+import {past} from './rig.js';
 import {walk} from './walk.js';
 import {inspector} from './inspect.js';
 import {village} from './village.js';
@@ -49,7 +50,9 @@ async function start(){
  const echo=interiors(world,m,clock,fire);
  skylight(world,m,clock,sun);
  const wakes=water.material.uniforms.motion.value;
- const draw=finish(renderer,scene,camera,light);
+ const frame=finish(renderer,scene,camera,light);
+ // After each picture, remember the moment it showed.
+ const draw=Object.assign((...a)=>{frame(...a);past.value=clock.value},frame);
  const selectDetail=detailControl(scene,camera),playShadows=movingFilter(scene);
  const seaVisible=reflections(water,()=>S);
  const controls=new OrbitControls(camera,canvas);

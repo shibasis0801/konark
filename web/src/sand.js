@@ -53,11 +53,12 @@ export function sand(m){
  mat.onBeforeCompile=s=>{
    s.uniforms.trailHeight={value:m.traces.map};s.uniforms.footShade={value:contacts};
    s.uniforms.grit={value:m.tex.grain};
+   s.uniforms.sandFine={value:m.tex.sandfine};s.uniforms.sandDamp={value:m.tex.sanddamp};
    s.uniforms.mirrorSampler=m.mirror.map;s.uniforms.mirrorMatrix=m.mirror.matrix;
    s.vertexShader='varying vec3 dune;\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
       dune=position;vNormalMapUv=dune.xz*.791;
    `);
-   s.fragmentShader='varying vec3 dune;uniform sampler2D grit, trailHeight, footShade, mirrorSampler;uniform mat4 mirrorMatrix;\n'+s.fragmentShader
+   s.fragmentShader='varying vec3 dune;uniform sampler2D grit, trailHeight, footShade, mirrorSampler, sandFine, sandDamp;uniform mat4 mirrorMatrix;\n'+s.fragmentShader
      .replace('#include <map_fragment>',`
        vec2 p=dune.xz;
        float grains=texture2D(grit,p*vec2(1.28,.99)).g;
@@ -96,6 +97,18 @@ export function sand(m){
        // Windblown shell grit piles up outside the traffic lane.
        float ruts=texture2D(grit,bank*.143+vec2(.28,.19)).g;
        base*=vec3(1.16,.975,.79)*(.75+.95*ruts+.16*salt);
+       // Scanned sand at the size it was found, where the eye is near enough
+       // to see it: trodden and dry up the beach, smooth and pitted where the
+       // sea has just been. Two turns of the dry scan hide its repeat.
+       float underfoot=1.-smoothstep(6.,34.,length(vViewPosition));
+       vec2 lie=vec2(p.x,-p.y);
+       const mat2 askew=mat2(.8,.6,-.6,.8);
+       vec3 trod=texture2D(sandFine,lie/1.5).rgb,other=texture2D(sandFine,askew*lie/2.07+.37).rgb;
+       float swap=smoothstep(.1,.2,drift);
+       vec3 swept=texture2D(sandDamp,lie*.5).rgb;
+       // The second scan lies turned, so its slope is turned back.
+       vec2 lumps=mix(mix(trod.xy*2.-1.,(other.xy*2.-1.)*askew,swap),swept.xy*2.-1.,wet);
+       base*=mix(1.,2.*mix(mix(trod.b,other.b,swap),swept.b,wet),underfoot*.86);
        diffuseColor.rgb*=base;
      `).replace('#include <roughnessmap_fragment>',`
        #include <roughnessmap_fragment>
@@ -104,7 +117,7 @@ export function sand(m){
        #include <normal_fragment_maps>
        vec2 d=texture2D(normalMap,uv*6.1).rg-.5;
        vec3 detail=mat3(viewMatrix)*vec3(d.x+.039*ridge+press.x*.736,0.,d.y+press.y*.736);
-       normal=normalize(normal+detail*.746);
+       normal=normalize(normal+detail*.746+mat3(viewMatrix)*vec3(lumps.x,0.,-lumps.y)*(1.15*underfoot));
      `).replace('#include <opaque_fragment>',`
        // Sand the last wave has just left holds a film of water. It
        // mirrors the sky, the hulls and the palms until it drains.

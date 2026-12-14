@@ -224,12 +224,14 @@ try{
    }
    // One piece of the game's own buffer at its true size, in any mode:
    // --crop=0.5,0.45,1920,1080 is centred half way across and 45% down.
+   // A fifth number scales the saved piece: 0.5,0.5,7680,3296,0.25.
    const piece=args.find(s=>s.startsWith('--crop='))?.slice(7).split(',').map(Number);
    if(piece){
-     const png=await page.evaluate(([v,q,n,[fx,fy,w,h]])=>{
+     const png=await page.evaluate(([v,q,n,[fx,fy,w,h,scale=1]])=>{
        const p=window.probe;p.run(v,q,n);
-       const source=p.renderer.domElement,canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
-       canvas.getContext('2d',{alpha:false}).drawImage(source,Math.round(source.width*fx-w/2),Math.round(source.height*fy-h/2),w,h,0,0,w,h);
+       const source=p.renderer.domElement,canvas=document.createElement('canvas');canvas.width=Math.round(w*scale);canvas.height=Math.round(h*scale);
+       const ctx=canvas.getContext('2d',{alpha:false});ctx.imageSmoothingQuality='high';
+       ctx.drawImage(source,Math.round(source.width*fx-w/2),Math.round(source.height*fy-h/2),w,h,0,0,canvas.width,canvas.height);
        return canvas.toDataURL()
      },[view,quality,+(args.find(s=>s.startsWith('--still='))?.slice(8)||10),piece]);
      write(base+'/'+file+'-'+quality+'-crop.png',Buffer.from(png.split(',')[1],'base64'))

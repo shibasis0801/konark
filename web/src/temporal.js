@@ -1,16 +1,17 @@
 import * as T from 'three';
+import {course} from './rig.js';
 
 // A rotated eight-sample pattern. Pairs lie on opposite sides of the
 // pixel centre, so short sequences are balanced even after a camera cut.
 const taps=[[-3,1],[3,-1],[1,3],[-1,-3],[1,-3],[-1,3],[3,1],[-3,-1]];
-export function temporal(renderer,camera,post,quad,screen){
+export function temporal(renderer,camera,post,quad,screen,trail){
  const targets=Array.from({length:2},()=>new T.WebGLRenderTarget(1,1,{
    type:T.UnsignedInt101111Type,format:T.RGBFormat,depthBuffer:false
  }));
  const last=new T.Matrix4(),current=new T.Matrix4();
  const eye=new T.Vector3(),turn=new T.Quaternion();
  const previous=new T.Matrix4();
- const u={source:{value:null},depth:{value:null},history:{value:null},
+ const u={source:{value:null},depth:{value:null},history:{value:null},trail:{value:trail},range:{value:new T.Vector2()},
    previous:{value:previous},sourceSize:{value:new T.Vector2()},
    offset:{value:new T.Vector2()},valid:{value:false},motion:{value:0}};
  const mat=new T.ShaderMaterial({
@@ -18,8 +19,8 @@ export function temporal(renderer,camera,post,quad,screen){
   vertexShader:`varying vec2 st;
     void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}`,
   fragmentShader:`
-    uniform sampler2D source,history,depth;
-    uniform vec2 sourceSize,offset;
+    uniform sampler2D source,history,depth,trail;
+    uniform vec2 sourceSize,offset,range;
     uniform mat4 previous;
     uniform bool valid;
     uniform float motion;
@@ -36,7 +37,12 @@ export function temporal(renderer,camera,post,quad,screen){
       float z=texture2D(depth,here).r;
       vec4 past=previous*vec4(st*2.-1.,z*2.-1.,1.);
       vec2 uv=past.xy/past.w*.5+.5;
-      if(past.w<=0. || min(uv.x,uv.y)<0. || max(uv.x,uv.y)>1.){
+      bool lost=past.w<=0.;
+      // A person brings their own path across the screen, where the person
+      // is what this cell shows. The distances are kept as in reconstruct.js.
+      vec4 mover=texelFetch(trail,ivec2(centre),0);
+      if(mover.a>0.&&abs(mover.b-log2(max(.05,1./mix(range.x,range.y,z)))*.058-.262)<.0012){uv=st+mover.rg;lost=false;}
+      if(lost || min(uv.x,uv.y)<0. || max(uv.x,uv.y)>1.){
         gl_FragColor=vec4(c*c,1.);return;
       }
       // Clip reprojected light in a perceptual colour space. Occluded
@@ -87,6 +93,8 @@ export function temporal(renderer,camera,post,quad,screen){
    u.motion.value=Math.min(1,distance*2.5+Math.sqrt(Math.max(0,1-dot))*55);
    eye.copy(camera.position);turn.copy(camera.quaternion);lastFov=camera.fov;
    previous.multiplyMatrices(last,camera.matrixWorld).multiply(camera.projectionMatrixInverse);
+   course.clip.value.copy(last);course.plain.value.copy(camera.projectionMatrix);
+   u.range.value.set(1/camera.near,1/camera.far);
    current.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
    last.copy(current);
    const v=taps[frame++%taps.length];

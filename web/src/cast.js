@@ -3,7 +3,7 @@ import {spill,lamps} from './firelight.js';
 import bytes from './cast.bin';
 import edgePairs from './selvage.json';
 import {Batch,grid,PI,TAU,dice,col,sin,cos,mix,v,clamp,smooth} from './geometry.js';
-import {bind,pose,shadow,crowd,idle,led} from './rig.js';
+import {bind,pose,shadow,trail,follow,crowd,idle,led} from './rig.js';
 
 // Three poses share one topology, including the garment seams. All distances
 // here are in metres. The portrait atlas and the dyed linen use separate UVs.
@@ -446,7 +446,7 @@ export function company(parent,m,time,actors,call=null,id=0,lead=null){
  const moves=lead?led:crowd,name=lead?'company-led':'company';
  mat.onBeforeCompile=s=>{portrait(s,m);live(s);pose(s,moves)};
  mat.customProgramCacheKey=()=>name;
- const depth=shadow(name,moves,null,live);
+ const depth=shadow(name,moves,null,live),path=trail(moves,null,live);
  for(let i=0;i<set.length;i++){
    const list=actors.filter((a,j)=>(j+id)%set.length===i);
    if(!list.length)continue;
@@ -456,6 +456,7 @@ export function company(parent,m,time,actors,call=null,id=0,lead=null){
    for(let level=0;level<2;level++){
      const actor=new T.InstancedMesh(seeded(templates[level],list),mat,list.length);
      actor.castShadow=actor.receiveShadow=true;actor.customDepthMaterial=depth;
+     follow(actor,path);
      list.forEach(([x,y,z,angle,size],j)=>{
        candidate.position.set(x,y,z).sub(lod.position);
        candidate.rotation.y=angle;candidate.scale.setScalar(size);candidate.updateMatrix();

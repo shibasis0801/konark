@@ -156,7 +156,7 @@ export async function materials(renderer,assets){
       t.generateMipmaps=false;t.minFilter=t.magFilter=T.LinearFilter
     }
     if(name==='amber')t.wrapT=T.ClampToEdgeWrapping;
-    if(!['skylight','amber','spectrum','waternormals','relief','grooves','patina','zest','floraform','canopyform','frondform','palmbarkform','thatchform','linenform'].includes(name))t.colorSpace=T.SRGBColorSpace;
+    if(!['skylight','amber','spectrum','waternormals','relief','grooves','patina','zest','floraform','canopyform','frondform','palmbarkform','thatchform','linenform','sandfine','sanddamp'].includes(name))t.colorSpace=T.SRGBColorSpace;
     textures[name]=t;
  }));
  const phong=(params={})=>new T.MeshPhongMaterial({vertexColors:true,side:T.DoubleSide,shininess:7,specular:0x090707,...params});

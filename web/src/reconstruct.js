@@ -1,14 +1,15 @@
 import * as T from 'three';
+import {course} from './rig.js';
 
 // Each group covers all four quadrants. The full cycle visits every cell
 // of a 4x4 grid and sums to zero. A camera cut invalidates the history.
 const pattern=[[1,-3],[-1,3],[-3,-1],[3,1],[-3,3],[3,-3],[1,1],[-1,-1],
                [3,-1],[-3,1],[1,3],[-1,-3],[-3,-3],[3,3],[-1,1],[1,-1]];
-export function reconstruction(renderer,camera,post,quad,screen){
+export function reconstruction(renderer,camera,post,quad,screen,trail){
  const make=()=>new T.WebGLRenderTarget(1,1,{depthBuffer:false});
  const history=[make(),make()],surface=make();
  const last=new T.Matrix4(),prevModel=new T.Matrix4(),eye=new T.Vector3(),look=new T.Quaternion();
- const u={frame:{value:surface.texture},depth:{value:null},lastFrame:{value:null},
+ const u={frame:{value:surface.texture},depth:{value:null},lastFrame:{value:null},trail:{value:trail},
    previous:{value:new T.Matrix4()},localFromEye:{value:new T.Matrix4()},deckToClip:{value:new T.Matrix4()},
    waterPlane:{value:new T.Vector4()},travel:{value:false},valid:{value:false},size:{value:new T.Vector2()},offset:{value:new T.Vector2()},
    frustum:{value:new T.Vector4()}};
@@ -17,7 +18,7 @@ export function reconstruction(renderer,camera,post,quad,screen){
  const accumulate=new T.ShaderMaterial({...settings,uniforms:u,
    fragmentShader:`
     varying vec2 st;
-    uniform sampler2D frame,depth,lastFrame;
+    uniform sampler2D frame,depth,lastFrame,trail;
     uniform mat4 previous,localFromEye,deckToClip;
     uniform bool travel,valid;
     uniform vec4 frustum,waterPlane;
@@ -25,9 +26,51 @@ export function reconstruction(renderer,camera,post,quad,screen){
     // Alpha preserves the distance of the visible surface in logarithmic
     // metres. Reprojection rejects the old background at an uncovered edge.
     float encode(float z){return log2(max(.05,z))*.058+.262;}
+    float tone(vec3 c){return dot(c,vec3(.299,.587,.114));}
+    // A figure in motion leaves no useful past behind its outline, so the
+    // coarse grid of this frame would show there as a staircase. Find the
+    // step the outline makes through this cell, measure how far that step
+    // runs each way, and draw the outline as the slope those runs imply.
+    vec3 mend(vec2 at,vec2 mid,vec2 px,float fine,vec3 m,vec3 w,vec3 e,vec3 s,vec3 n){
+      vec3 soft=texture2D(frame,at).rgb;
+      float lm=tone(m),lw=tone(w),le=tone(e),ls=tone(s),ln=tone(n);
+      float lo=min(lm,min(min(lw,le),min(ls,ln))),hi=max(lm,max(max(lw,le),max(ls,ln)));
+      float range=hi-lo;
+      if(range<max(.02,hi*.11))return soft;
+      float lnw=tone(texture2D(frame,mid+vec2(-px.x,px.y)).rgb),lne=tone(texture2D(frame,mid+px).rgb);
+      float lsw=tone(texture2D(frame,mid-px).rgb),lse=tone(texture2D(frame,mid+vec2(px.x,-px.y)).rgb);
+      bool level=abs(lnw+lsw-2.*lw)+2.*abs(ln+ls-2.*lm)+abs(lne+lse-2.*le)>=
+                 abs(lnw+lne-2.*ln)+2.*abs(lw+le-2.*lm)+abs(lsw+lse-2.*ls);
+      float l1=level?ls:lw,l2=level?ln:le;
+      bool first=abs(l1-lm)>=abs(l2-lm);
+      vec3 beyond=level?(first?s:n):(first?w:e);
+      float limit=.25*max(abs(l1-lm),abs(l2-lm));
+      float mean=.5*((first?l1:l2)+lm),side=first?-1.:1.;
+      vec2 across=level?vec2(0.,px.y*side):vec2(px.x*side,0.),along=level?vec2(px.x,0.):vec2(0.,px.y);
+      vec2 start=mid+across*.5;
+      float back=1.,ahead=1.;
+      float e1=tone(texture2D(frame,start-along).rgb)-mean,e2=tone(texture2D(frame,start+along).rgb)-mean;
+      bool end1=abs(e1)>=limit,end2=abs(e2)>=limit;
+      for(int i=0;i<8;i++){
+        if(end1&&end2)break;
+        if(!end1){back+=1.5;e1=tone(texture2D(frame,start-along*back).rgb)-mean;end1=abs(e1)>=limit;}
+        if(!end2){ahead+=1.5;e2=tone(texture2D(frame,start+along*ahead).rgb)-mean;end2=abs(e2)>=limit;}
+      }
+      // Where the step ends by this cell's row changing, the outline has
+      // come half way into the cell. Where the row beyond changes, it has
+      // gone half way out. Between the two it crosses in a straight line.
+      vec2 rel=(at-mid)/px;
+      float run=level?rel.x:rel.y,rise=(level?rel.y:rel.x)*side;
+      float d1=back+run,d2=ahead-run;
+      float lean=.5-min(d1,d2)/(d1+d2);
+      if(((d1<d2?e1:e2)<0.)==(lm<mean))lean=-lean;
+      vec3 drawn=mix(m,beyond,smoothstep(-fine,fine,rise-.5+lean));
+      return mix(soft,drawn,smoothstep(.11,.3,range/hi));
+    }
     void main(){
       vec2 samplePos=st*size+offset,base=clamp(floor(samplePos)+.5,vec2(.5),size-.5),px=1./size;
       vec2 centre=base*px,err=samplePos-base;
+      float fine=.62*fwidth(samplePos.x);
       ivec2 cell=ivec2(base);
       float value=texelFetch(depth,cell,0).r;
       float z=1./(frustum.z+frustum.w*value);
@@ -46,10 +89,16 @@ export function reconstruction(renderer,camera,post,quad,screen){
           {prev=deckToClip*deck;surf=0.;}
       }
       vec2 uv=prev.xy/prev.w*.5+.5;
+      float wasCode=encode(prev.w);
+      bool lost=prev.w<=0.;
+      // A person brings their own path across the screen. It counts where
+      // the person is what this cell shows, and nothing nearer hides them.
+      vec4 mover=texelFetch(trail,cell,0);
+      if(mover.a>0.&&abs(mover.b-zCode)<.0012){uv=st+mover.rg;wasCode=mover.a;lost=false;surf=0.;}
       vec4 old=texture2D(lastFrame,uv);
-      float gap=abs(encode(prev.w)-old.a);
+      float gap=abs(wasCode-old.a);
       float reject=smoothstep(.0031,.0104,gap);
-      if(prev.w<=0.||min(uv.x,uv.y)<0.||max(uv.x,uv.y)>1.)reject=1.;
+      if(lost||min(uv.x,uv.y)<0.||max(uv.x,uv.y)>1.)reject=1.;
       // The sky and open water have no sharp stationary detail. Retire
       // changing glints early and skip the five-tap neighbourhood here.
       if(surf>.995||value>=1.){
@@ -75,6 +124,7 @@ export function reconstruction(renderer,camera,post,quad,screen){
       float react=smoothstep(.076,.34,diff);
       float hit=1.-smoothstep(.007,.26,dot(err,err));
       float w=mix(.017,.423,hit)+(.036+.098*react)*moving;
+      if(reject>.3)now=mend(samplePos*px,centre,px,fine,c,a,b,d,e);
       vec3 sampleRGB=mix(c,now,clamp(.075+.25*moving+.23*react+reject,.0,1.));
       sampleRGB=mix(sampleRGB,now,surf*.94);
       w=mix(w,.39+.27*react,surf);
@@ -119,6 +169,7 @@ export function reconstruction(renderer,camera,post,quad,screen){
    eye.copy(camera.position);look.copy(camera.quaternion);
    u.size.value.copy(raw);u.depth.value=scene.depthTexture;
    u.previous.value.multiplyMatrices(last,camera.matrixWorld);
+   course.clip.value.copy(last);course.plain.value.copy(camera.projectionMatrix);
    u.travel.value=!!ship;
    const elements=camera.matrixWorld.elements;
    u.waterPlane.value.set(elements[1],elements[5],elements[9],elements[13]);
