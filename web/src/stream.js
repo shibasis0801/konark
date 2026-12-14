@@ -6,7 +6,7 @@ export function stream(textures,onChange){
  const count=pending.length;
  // Queue in travel order. Auto only requests the regions reached so far.
  // The temporal 8K path spreads uploads of the full set across frames.
- const sea=['amber','spectrum','timber','grooves','linen','faces','sky'];
+ const sea=['amber','spectrum','timber','grooves','linen','linenform','faces','sky'];
  const beach=['beach','bark','palmbark','thatch','blocks','patina','grain','door','gallery','palmbarkform','thatchform'];
  const temple=['stone','relief','carved','wall','elephants','procession','shrine','surya','court'];
  const order=[...sea,...beach,...temple];

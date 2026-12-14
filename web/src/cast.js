@@ -19,27 +19,106 @@ const bodies=[0,1,2].map(k=>{
  g.setIndex(new T.BufferAttribute(indices,1));g.computeVertexNormals();
  return g
 });
+// Skin lets sunlight a little way in. At the edge of a shadow the red part
+// carries furthest, which keeps a face from looking carved out of clay. Hair
+// is lit along its strands in two bands of sheen, not across them.
+const direct=T.ShaderChunk.lights_physical_pars_fragment,lambert='reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );';
+if(!direct.includes(lambert))throw Error('Three.js direct lighting has changed');
+const lighting=direct.replace(lambert,`
+	if(fleshy>.5){
+	  const vec3 reach=vec3(.36,.13,.06);
+	  irradiance=directLight.color*clamp((dot(geometryNormal,directLight.direction)+reach)/(1.+reach),0.,1.);
+	}
+	${lambert}
+	if(tressy>.5){
+	  vec3 halfway=normalize(directLight.direction+geometryViewDir);
+	  float a=dot(normalize(strandAlong+geometryNormal*(strandLean-.1)),halfway);
+	  float b=dot(normalize(strandAlong+geometryNormal*(strandLean+.14)),halfway);
+	  float facing=clamp(.3+.7*dot(geometryNormal,directLight.direction),0.,1.);
+	  reflectedLight.directSpecular+=directLight.color*facing*(vec3(.06)*pow(max(0.,1.-a*a),70.)+vec3(.05,.033,.02)*pow(max(0.,1.-b*b),14.));
+	}`);
+// The first texture coordinate says what a vertex belongs to, in steps of 64:
+// woven cloth, skin, an eye or hair. What is left over places it there.
 export function portrait(s,m){
  s.uniforms.portraits={value:m.tex.faces};
+ s.uniforms.weave={value:m.tex.linenform};
  s.uniforms.lightingWave=lamps;
  s.uniforms.tentLights=m.tentLights;
- s.fragmentShader=spill+'uniform sampler2D portraits;uniform vec3 tentLights[4];\n'+s.fragmentShader
+ s.fragmentShader=spill+`uniform sampler2D portraits,weave;uniform vec3 tentLights[4];
+  float fleshy=0.,tressy=0.,strandLean=0.;vec3 strandAlong=vec3(0.,1.,0.);
+  // The directions in which the two texture coordinates grow across a surface.
+  mat3 surfaceFrame(vec3 at,vec3 n,vec2 uv){
+    vec3 q0=dFdx(at),q1=dFdy(at);vec2 s0=dFdx(uv),s1=dFdy(uv);
+    vec3 a=cross(q1,n),b=cross(n,q0);
+    vec3 t=a*s0.x+b*s1.x,u=a*s0.y+b*s1.y;
+    float size=max(dot(t,t),dot(u,u));
+    float k=size==0.?0.:inversesqrt(size);
+    return mat3(t*k,u*k,n);
+  }
+ `+s.fragmentShader
+  .replace('#include <lights_physical_pars_fragment>',lighting)
   .replace('#include <map_fragment>',`
-    bool exposed=vMapUv.x>63.5;
-    vec2 st=exposed?vMapUv-vec2(64.,0.):vMapUv;
-    vec3 fibre=texture2D(map,st*vec2(3.,2.)).rgb;
+    float part=max(0.,floor(vMapUv.x/64.+.008));
+    bool exposed=part==1.,ocular=part==2.,tress=part==3.;
+    vec2 st=vMapUv-vec2(64.*part,0.);
+    vec3 fibre=texture2D(map,st*5.).rgb;
     vec3 tint=texture2D(portraits,st).rgb;
     vec3 cloth=mix(vec3(.87),fibre*vec3(1.94,2.32,2.58),.72);
+    // Slope of the scanned threads in red and green, their height in blue.
+    vec3 thread=texture2D(weave,st*5.).rgb;
+    float seen=1.-smoothstep(.0006,.0035,length(fwidth(st)));
+    cloth*=1.+seen*(thread.b-.5)*.5;
     vec2 p=st*vec2(8192.,4096.);
     float pores=fract(52.982*fract(dot(floor(p),vec2(.06711,.00584))));
-    float knit=sin(st.x*810.)*sin(st.y*685.)*.11;
     float close=1.-smoothstep(.72,2.2,length(fwidth(p)));
     tint*=vec3(.94,.995,1.063)*(1.+close*(pores-.5)*.31);
-    cloth*=1.+knit*(1.-smoothstep(.003,.009,length(fwidth(st))));
-    diffuseColor.rgb*=exposed?tint*vec3(1.03,.99,1.02):cloth;
+    vec3 surface=exposed?tint*vec3(1.03,.99,1.02):cloth;
+    if(exposed){
+      fleshy=1.;
+      // Brows, hair by hair, along the ridge above each eye. They are placed
+      // on the skin's own map: across the face from its centre line, then down it.
+      vec2 q=vec2(fract(st.x*2.),st.y);
+      float t=(abs(q.y-.4831)-.0163)/.0387;
+      if(t>-.2&&t<1.15&&abs(q.x-.8225)<.012){
+        float f=clamp(t,0.,1.);
+        float ridge=.821-.0034*sin(3.1416*f)*(1.-f)+.0063*f*f*f;
+        float across=(q.x-ridge)/mix(.0041,.0015,smoothstep(.15,1.,f));
+        float hairs=fract(sin(floor((q.y*sign(q.y-.4831)*.8+q.x*1.9)*2300.)*37.13)*9631.7);
+        float brow=(1.-smoothstep(.45,1.,abs(across)))*smoothstep(-.14,.1,t)*(1.-smoothstep(.88,1.1,t));
+        vec3 dark=mix(vec3(.03,.022,.017),vec3(.21,.19,.17),step(.5,st.x));
+        surface=mix(surface,dark*(.7+.6*hairs),brow*(.5+.5*hairs));
+      }
+    }
+    if(ocular){
+      // The front of the eyeball, from -1 to 1 across it and in true proportion.
+      vec2 e=(st-.5)/.49*vec2(1.,.876);
+      float r=length(e),turn=atan(e.y,e.x);
+      float ray=.5+.5*sin(turn*41.+2.6*sin(turn*9.)+r*23.);
+      float fleck=fract(sin(floor(turn*31.83+6.)*12.9898)*43758.5453);
+      vec3 iris=mix(vec3(.105,.052,.022),vec3(.33,.19,.085),smoothstep(.12,.33,r)*(.3+.7*ray)*(.55+.45*fleck));
+      iris*=1.-.72*smoothstep(.26,.345,r);
+      iris=mix(vec3(.006),iris,smoothstep(.095,.118,r));
+      vec3 white=mix(vec3(.43,.4,.37),vec3(.2,.15,.13),smoothstep(.36,.9,r));
+      white*=1.-.1*(1.-smoothstep(.2,.8,abs(sin(turn*5.+r*9.))))*smoothstep(.45,.9,r);
+      surface=mix(iris,white,smoothstep(.335,.36,r));
+      // The upper lid and its lashes keep the top of the eye in shade.
+      surface*=mix(1.,.42,smoothstep(-.05,.62,e.y));
+    }
+    if(tress){
+      // One tone and one tilt for each lock, and a finer one for each strand.
+      float lock=fract(sin(floor(st.x*230.)*91.7)*43758.5453),fine=fract(sin(floor(st.x*900.)*17.31)*24634.63);
+      strandLean=(lock-.5)*.3+(fine-.5)*.22;
+      surface=vec3(.6+.75*lock*fine);
+      if(st.x<1.){
+        // Along the brow the strands begin at different heights.
+        float front=clamp(-1.7*sin(6.2832*(st.x-.01)/.98),0.,1.);
+        if(front>.02&&smoothstep(.5,.64,st.y)<mix(lock,fine,.6)*front)discard;
+      }
+    }
+    diffuseColor.rgb*=surface;
   `)
   .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
-    roughnessFactor=exposed?.54+.14*tint.g:.85;
+    roughnessFactor=exposed?.44+.16*tint.g:ocular?.26:tress?.92:.85;
   `)
   .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
     if(exposed){
@@ -48,13 +127,29 @@ export function portrait(s,m){
      float det=dot(dx,a);
      vec2 diff=vec2(dFdx(tint.g),dFdy(tint.g));
      normal=normalize(normal-.00059*sign(det)*(diff.x*a+diff.y*b)/max(abs(det),1.e-11));
+    }else if(tress){
+     mat3 lay=surfaceFrame(-vViewPosition,normal,vec2(fract(st.x),st.y));
+     strandAlong=lay[1];tressy=1.;
+     normal=normalize(normal+lay[0]*strandLean*.5);
+    }else if(!ocular){
+     // The scanned weave, until its threads fall below a pixel.
+     mat3 lay=surfaceFrame(-vViewPosition,normal,st);
+     normal=normalize(lay*vec3((thread.xy*2.-1.)*(1.35*seen),1.));
     }
   `)
   .replace('#include <opaque_fragment>',`
     vec3 worldP=cameraPosition-(vec4(vViewPosition,0.)*viewMatrix).xyz;
     vec3 worldN=(vec4(normal,0.)*viewMatrix).xyz;
     float rim=pow(1.-max(0.,dot(normal,normalize(vViewPosition))),2.);
-    if(exposed)outgoingLight+=diffuseColor.rgb*vec3(.14,.053,.026)*rim;
+    if(exposed)outgoingLight+=diffuseColor.rgb*vec3(.07,.026,.013)*rim;
+    // Loose fibres catch the light round the edge of a fold.
+    else if(part<1.)outgoingLight*=1.+.34*rim*rim;
+    #if NUM_HEMI_LIGHTS > 0
+    if(tress){
+      float c=dot(normalize(strandAlong+normal*strandLean),normalize(hemisphereLights[0].direction+normalize(vViewPosition)));
+      outgoingLight+=hemisphereLights[0].skyColor*(.016*pow(max(0.,1.-c*c),9.));
+    }
+    #endif
     // Project the nearest wick onto moving skin and folded linen. Normal
     // directions keep the unlit side in shadow as the porter turns.
     if(worldP.z>14.&&worldP.z<73.){
@@ -77,9 +172,23 @@ export function portrait(s,m){
 }
 export function actorMaterial(m){
  const mat=new T.MeshStandardMaterial({map:m.tex.linen,roughness:.77,vertexColors:true,side:T.DoubleSide});
+ // Skin is lit a little past the edge of the sun, so it asks for its shadow there as well.
+ mat.defines={...mat.defines,THIN_SHEET:1};
  mat.onBeforeCompile=s=>portrait(s,m);
  return mat
 }
+const balls={};
+// Tell the shader what the ball just added is: 2 an eye, 3 hair. `at` gives
+// the two numbers it needs at each vertex, from the unit ball's place and its
+// own coordinates round and down.
+function label(b,from,segs,code,at){
+ const {position:p,uv}=(balls[segs]??=new T.SphereGeometry(1,segs,Math.max(4,Math.floor(segs*.64)))).attributes;
+ for(let i=from;i<b.size;i++){
+   const j=i-from,[u,w]=at(p.getX(j),p.getY(j),uv.getX(j),uv.getY(j));
+   b.buf[i*11+9]=code*64+u;b.buf[i*11+10]=w
+ }
+}
+const tuft=(b,from,segs)=>label(b,from,segs,3,(x,y,u,w)=>[1.01+.98*u,w]);
 export function citizen(b,x,y,z,yaw,scale,cloth,skin,role=''){
  const elder=role==='keeper',load=role==='porter',pose=elder?2:load?1:0;
  const phase=x*75.13+z*26.21+yaw*6.006;
@@ -107,7 +216,7 @@ export function citizen(b,x,y,z,yaw,scale,cloth,skin,role=''){
      const norm=bodies[pose].attributes.normal;
      const dx=norm.getX(i),dz=norm.getZ(i);
      b.buf[k]+=bias*scale*(cos(yaw)*dx+sin(yaw)*dz);b.buf[k+2]+=bias*scale*(cos(yaw)*dz-sin(yaw)*dx);
-     b.buf[k+9]=(X+.47*Z)*1.32;b.buf[k+10]=Y;
+     b.buf[k+9]=X+.47*Z;b.buf[k+10]=Y;
      const light=(.91+.078*crease)*(.81+.19*smooth(.94,1.1,Y));
      b.buf[k+6]=pigment.r*light;b.buf[k+7]=pigment.g*light;b.buf[k+8]=pigment.b*light
    }
@@ -126,8 +235,16 @@ export function citizen(b,x,y,z,yaw,scale,cloth,skin,role=''){
    if(p.getY(i)<1.41||Math.abs(p.getX(i))>.138)b.beam(A,B,.0041,trim,.0041,5);
    tag('pair',i,j)
  }
+ // Lay the weave on in metres, by the width and the drop of each piece
+ // measured along its middle.
+ const along=(f,n)=>{
+   let d=0,a=f(0);
+   for(let i=1;i<=n;i++){const q=f(i/n);d+=Math.hypot(q[0]-a[0],q[1]-a[1],q[2]-a[2]);a=q}
+   return d
+ };
  function surface(nx,ny,at,c){
-   const g=grid(nx,ny,at);
+   const wide=along(u=>at(u,.5),nx),drop=along(t=>at(.5,t),Math.max(2,ny));
+   const g=grid(nx,ny,(u,t)=>{const q=at(u,t);return [q[0],q[1],q[2],undefined,u*wide,t*drop]});
    b.add(g,0,0,0,1,1,1,c,null,false);g.dispose()
  }
  // Wound lower garment. A second panel crosses the waistband and creates
@@ -175,18 +292,14 @@ export function citizen(b,x,y,z,yaw,scale,cloth,skin,role=''){
  for(const i of [.045,.87])surface(44,1,(u,t)=>drape(u,i+.059*t,.0025),trim);
  tag('torso');
  const hair=elder?0x443833:0x1d1512;
- // Eyes, corneas, brows and ear ornaments. The blink is skinned with the face.
+ // Eyes and ear ornaments. The shader draws the brows on the skin.
  const eyes=elder?1.595:1.601,depth=elder?-.09527:-.09928;
  for(const sign of [-1,1]){
    const cx=sign*.029;
-   b.egg(cx,eyes,depth,.0177,.0155,.01755,0x958171,null,16);
-   b.egg(cx+sign*.0012,eyes+.0004,depth-.0167,.006,.0064,.00185,0x382518,null,14);
-   b.egg(cx+sign*.0012,eyes+.0006,depth-.0181,.00351,.0035,.00089,0x130d0a,null,10);
-   b.egg(cx+sign*.0012-.0016,eyes+.00242,depth-.019,.0007,.00069,.00056,0xffe7c1,null,6);
-   for(let j=0;j<6;j++){
-     const arc=t=>v(sign*(.011+.042*t),eyes+.015+.004*sin(PI*t)-.005*t,depth-.024+.014*t*t);
-     b.beam(arc(j/6),arc((j+1)/6),.0029-j*.00028,hair,.0027-j*.00029,5)
-   }
+   // The shader draws the iris, the pupil and the wet shine on one ball.
+   const ball=b.size;
+   b.egg(cx,eyes,depth,.0177,.0155,.01755,0xffffff,null,16);
+   label(b,ball,16,2,(x,y)=>[.5+.49*x,.5+.49*y]);
    if(elder||sin(phase)>.3){
      const loop=new T.TorusGeometry(.013,.002,5,13);
      b.add(loop,.072*sign,1.543,-.011,1,1.22,1,0xd79a43,[0,.64*sign,0],false);
@@ -195,8 +308,11 @@ export function citizen(b,x,y,z,yaw,scale,cloth,skin,role=''){
  }
  const wrapped=elder||cos(phase*2.3)>-.16;
  const turban=elder?0xb83a12:cos(phase*4)>.15?cloth:0xddba87;
- b.egg(0,1.66,-.012,.079,.063,.104,hair,null,19);
- b.egg(0,1.609,.035,.076,.082,.051,hair,null,14);
+ // The cap of hair thins to single strands along the brow.
+ let lock=b.size;
+ b.egg(0,1.66,-.012,.079,.063,.104,hair,null,44);
+ label(b,lock,44,3,(x,y,u,w)=>[.01+.98*u,w]);
+ lock=b.size;b.egg(0,1.609,.035,.076,.082,.051,hair,null,14);tuft(b,lock,14);
  if(wrapped){
    b.egg(0,1.684,-.019,.097,.059,.116,turban,null,18);
    for(let i=0;i<5;i++){
@@ -207,8 +323,8 @@ export function citizen(b,x,y,z,yaw,scale,cloth,skin,role=''){
      },col(turban,.71+.092*i))
    }
  }else{
-   b.egg(0,1.637,.093,.057,.048,.05,hair,null,15);
-   for(let i=0;i<8;i++)b.egg(.07*sin(i*2.4),1.661+.007*sin(i),.085*cos(i*2.4)-.016,.017,.029,.022,hair,null,8)
+   // Oiled hair drawn back into a knot.
+   lock=b.size;b.egg(0,1.637,.093,.057,.048,.05,hair,null,24);tuft(b,lock,24);
  }
  if(elder){
    b.egg(0,1.626,-.123,.0048,.011,.002,0xd66d1b,null,10);
@@ -266,9 +382,9 @@ export function simplify(source){
  const pos=source.attributes.position.data.array;
  const remap=[],fused=[],sums=[],out=[],cells=new Map(),origin=[];
  for(let i=0;i<pos.length;i+=11){
-    const skin=pos[i+9]>63, q=skin?37:21;
+    const kind=Math.max(0,Math.floor(pos[i+9]/64)),q=kind?37:21;
     const x=Math.round(pos[i]*q),y=Math.round(pos[i+1]*q),z=Math.round(pos[i+2]*q);
-    const key=((x*128+y)*128+z)*2+(skin?1:0);
+    const key=((x*128+y)*128+z)*4+kind;
     let j=cells.get(key);
     if(j===undefined){j=fused.length/11;cells.set(key,j);fused.push(...pos.subarray(i,i+11));sums.push(1);origin.push(i/11)}
     else{

@@ -88,9 +88,9 @@ try{
      }
      if(view==='setdown')Object.assign(game.g,{x:9.5,z:71.5,yaw:-.2,phase:'foot',run:54.4,found:[true,true,true]});
      // Close views of the villagers: stand a few steps south of the nearest one.
-     const cast={people:['company',14,72,2.5],crowd:['company',16,70,5.5],walker:['walker',11,74,3.1],east:['walker',31,73,4.2],west:['walker',-12,75,4.2],porter:['walker-carrying',12,60,3.2],vendor:['company',17.5,66.4,2.2]}[view.replace(/\d+$/,'')];
+     const cast={people:['company',14,72,2.5],crowd:['company',16,70,5.5],walker:['walker',11,74,3.1],east:['walker',31,73,4.2],west:['walker',-12,75,4.2],porter:['walker-carrying',12,60,3.2],vendor:['company',17.5,66.4,2.2],face:['company',14,72,.6,-7,true],elder:['company',16,70,.6,-7,true],bust:['company',17.5,66.4,.95,-10,true],profile:['walker',11,74,.7,-9],sunlit:['walker',31,73,.75,-8,true],kin:['company-led',15,83,1.,-8,true]}[view.replace(/\d+$/,'')];
      if(cast){
-       const [kind,nearX,nearZ,back]=cast;
+       const [kind,nearX,nearZ,back,tilt,front]=cast;
        Object.assign(game.g,{x:nearX,z:nearZ+3,yaw:0,phase:'foot',run:32});
        p.prime();p.update(1016);
        let best=null;const kinds=new Set();
@@ -102,11 +102,13 @@ try{
          for(let i=0;i<o.count;i++){
            const x=a[16*i+12],y=a[16*i+13],z=a[16*i+14];
            const X=e[0]*x+e[4]*y+e[8]*z+e[12],Z=e[2]*x+e[6]*y+e[10]*z+e[14],d=Math.hypot(X-nearX,Z-nearZ);
-           if(!best||d<best.d)best={d,X,Z}
+           if(!best||d<best.d)best={d,X,Z,F:[-(e[0]*a[16*i+8]+e[8]*a[16*i+10]),-(e[2]*a[16*i+8]+e[10]*a[16*i+10])]}
          }
        });
        if(!best)throw Error('No villager of kind '+kind+' among '+[...kinds].join(' | '));
-       Object.assign(game.g,{x:best.X+.15,z:best.Z+back,yaw:0})
+       Object.assign(game.g,{x:best.X+.15,z:best.Z+back,yaw:0,gaze:tilt?tilt*Math.PI/180:undefined});
+       // Stand in front of the villager, whichever way they face.
+       if(front){const [fx,fz]=best.F,n=Math.hypot(fx,fz)||1;Object.assign(game.g,{x:best.X+fx/n*back,z:best.Z+fz/n*back,yaw:Math.atan2(-fx,fz)})}
      }
      p.prime();
      const count={},groups={};
@@ -219,6 +221,18 @@ try{
    if(flag('images')&&(quality==='high'||quality==='auto'||quality==='native')){
      const png=await page.evaluate(([v,q,n])=>{const p=window.probe;p.run(v,q,n);return p.renderer.domElement.toDataURL()},[view,quality,+(args.find(s=>s.startsWith('--still='))?.slice(8)||10)]);
      write(base+'/'+file+'.png',Buffer.from(png.split(',')[1],'base64'))
+   }
+   // One piece of the game's own buffer at its true size, in any mode:
+   // --crop=0.5,0.45,1920,1080 is centred half way across and 45% down.
+   const piece=args.find(s=>s.startsWith('--crop='))?.slice(7).split(',').map(Number);
+   if(piece){
+     const png=await page.evaluate(([v,q,n,[fx,fy,w,h]])=>{
+       const p=window.probe;p.run(v,q,n);
+       const source=p.renderer.domElement,canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
+       canvas.getContext('2d',{alpha:false}).drawImage(source,Math.round(source.width*fx-w/2),Math.round(source.height*fy-h/2),w,h,0,0,w,h);
+       return canvas.toDataURL()
+     },[view,quality,+(args.find(s=>s.startsWith('--still='))?.slice(8)||10),piece]);
+     write(base+'/'+file+'-'+quality+'-crop.png',Buffer.from(png.split(',')[1],'base64'))
    }
    if(flag('patches')){
      // Sixteen native-resolution patches on a regular grid. Copy straight
