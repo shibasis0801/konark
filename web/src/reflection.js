@@ -5,7 +5,11 @@ import * as T from 'three';
 // previous reflection. Keep the surface shading and eye vector current.
 export function reflections(water,state){
  const eye=new T.Vector3(),orientation=new T.Quaternion(),render=water.onBeforeRender;
- const u=water.material.uniforms,mirror=u.mirrorSampler.value.renderTarget;
+ const u=water.material.uniforms,image=u.mirrorSampler.value,mirror=image.renderTarget;
+ // Wet sand samples the mirror too. A surface may not read the image it is
+ // being drawn into: the browser drops that draw, and the whole beach went
+ // missing from the reflection. Lend it a plain damp tone for that pass.
+ const damp=new T.DataTexture(new Uint8Array([96,90,80,255]),1,1);damp.needsUpdate=true;
  let last=-1,fov=-1,aspect=-1,phase=-1;
  water.onBeforeRender=function(r,scene,c,...args){
    const now=u.time.value,s=state();
@@ -25,8 +29,9 @@ export function reflections(water,state){
    // that no frame pays for both.
    if(play&&last>=0&&now-last<.11&&(s.frame&1)){u.eye.value.copy(c.position);return}
    if(play)s.mirrorDetail?.(true);
+   u.mirrorSampler.value=damp;
    try{render.call(this,r,scene,c,...args)}
-   finally{if(play)s.mirrorDetail?.(false)}
+   finally{u.mirrorSampler.value=image;if(play)s.mirrorDetail?.(false)}
    eye.copy(c.position);orientation.copy(c.quaternion);
    fov=c.fov;aspect=c.aspect;phase=u.lightLevel.value;last=now
  };

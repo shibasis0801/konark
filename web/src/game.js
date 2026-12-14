@@ -530,7 +530,8 @@ export function gameplay(S,api){
    }else{
       const bob=reduced.matches?0:.024*sin(g.stride*8.2),height=mix(1.624,.786,lower)+bob;
       eye=v(g.x,height+ground(g.x,g.z),g.z);
-      look=eye.clone().add(v(sin(g.yaw)*cos(walkPitch),sin(walkPitch),-cos(g.yaw)*cos(walkPitch)).multiplyScalar(5.46));
+      const tilt=g.gaze??walkPitch;
+      look=eye.clone().add(v(sin(g.yaw)*cos(tilt),sin(tilt),-cos(g.yaw)*cos(tilt)).multiplyScalar(5.46));
       fov=(63+11*portrait)*zoom
    }
    if(focus>.001)fov=360/PI*Math.atan(Math.tan(fov*PI/360)/(1+focus));

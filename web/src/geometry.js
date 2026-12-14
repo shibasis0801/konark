@@ -156,7 +156,7 @@ export async function materials(renderer,assets){
       t.generateMipmaps=false;t.minFilter=t.magFilter=T.LinearFilter
     }
     if(name==='amber')t.wrapT=T.ClampToEdgeWrapping;
-    if(!['skylight','amber','spectrum','waternormals','relief','grooves','patina','zest'].includes(name))t.colorSpace=T.SRGBColorSpace;
+    if(!['skylight','amber','spectrum','waternormals','relief','grooves','patina','zest','floraform','canopyform','frondform','palmbarkform','thatchform'].includes(name))t.colorSpace=T.SRGBColorSpace;
     textures[name]=t;
  }));
  const phong=(params={})=>new T.MeshPhongMaterial({vertexColors:true,side:T.DoubleSide,shininess:7,specular:0x090707,...params});
@@ -165,6 +165,8 @@ export async function materials(renderer,assets){
    rock, blocks:phong({map:textures.blocks,color:new T.Color(1.5,1.21,1.02)}),
    plain:phong(),wood:new T.MeshStandardMaterial({side:T.DoubleSide,vertexColors:true,map:textures.timber,normalMap:textures.grooves,normalScale:new T.Vector2(.76,.76),roughness:.66,color:new T.Color(2.23,2.36,2.66)}),
    bark:phong({map:textures.bark,color:new T.Color(2.15,2.31,1.87)}),
+   palm:phong({map:textures.palmbark,normalMap:textures.palmbarkform,normalScale:new T.Vector2(1.1,1.1),color:new T.Color(1.18,1.1,.98),side:T.FrontSide}),
+   thatch:phong({map:textures.thatch,normalMap:textures.thatchform,normalScale:new T.Vector2(1.2,1.2),color:new T.Color(3.,2.5,1.65),specular:0x151209,shininess:11}),
    rail:new T.MeshStandardMaterial({side:T.DoubleSide,vertexColors:true,map:textures.timber,normalMap:textures.grooves,normalScale:new T.Vector2(.412,.412),roughness:.77,color:new T.Color(4.16,5.28,6.15)}),
    leaf:phong({specular:0x131509,shininess:5}),
    linen:phong({map:textures.linen,color:new T.Color(1.78,1.38,1.2)}),

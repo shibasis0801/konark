@@ -127,9 +127,12 @@ function shelter(x,z,w,d,wood,straw,fibre,r){
      wood.beam(v(x-w-.23,Y,z+s*d),v(x+w+.23,Y,z+s*d),.081,0xc89a5c,.071,8)
    }
    const point=(t,u,displace=0)=>v(x+t*(w+.586),y+3.979-u*1.895+.12*t*t-.17*sin(PI*u)+displace,z-.183+s*(d+.871+.183*s)*u);
+   // The scanned thatch runs unbroken under every course: one repeat of the
+   // photograph spans 1.7 m of roof.
+   const K=(w+.586)/1.7,V=Math.hypot(1.895,d+.871)/1.7,dry=f=>new T.Color(f,f*.95,f*.84);
    for(let j=0;j<39;j++){
      const t=j/19.5-1,b=(j+1)/19.5-1;
-     straw.face(point(t,0),point(b,0),point(b,1),point(t,1),0x80532f)
+     straw.face(point(t,0),point(b,0),point(b,1),point(t,1),dry(.62),[t*K,0,b*K,0,b*K,V,t*K,V])
    }
    for(let i=0;i<6;i++){
      const u=i/6;
@@ -137,8 +140,8 @@ function shelter(x,z,w,d,wood,straw,fibre,r){
        const t=j/84.5-1,wt=.013+r()*.023,down=.171+r()*.086,drop=r()*.08;
        const L=point(t,u,.066),R=point(t+wt,u,.066);
        const tip=point(t+.012,u+down,.092-drop),b=point(t+.012+wt*.7,u+down-.019,.111-drop);
-       const color=col(0xb28243,.58+.75*r());
-       straw.face(L,R,b,tip,color,null,[.49,.52,1.,1.23]);
+       const color=dry(.74+.5*r());
+       straw.face(L,R,b,tip,color,[t*K,u*V,(t+wt)*K,u*V,(t+.012+wt*.7)*K,(u+down)*V,(t+.012)*K,(u+down)*V],[.49,.52,1.,1.23]);
        if(j%3)continue;
        const out=tip.clone().add(v(r()*.052,-.117*r(),.13*s));
        straw.face(tip,b,out,out.clone().add(v(.018,0,0)),color)
@@ -183,7 +186,7 @@ export function strand(world,m,clock){
    return node
  });
  for(const h of huts)shelter(...h,wood,thatch,fibre,rand);
- thatch.put(world,m.bark,true,true);
+ thatch.put(world,m.thatch,true,true);
  wood.put(world,m.wood);fibre.put(world,m.rail,false,true);
  // A changing catenary follows each boat, with one stationary bank anchor.
  const count=10,lineGeom=new T.CylinderGeometry(1,1,1,5,1,true);

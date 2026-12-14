@@ -7,35 +7,8 @@ import {sand,scatter} from './sand.js';
 import {dunes} from './grove.js';
 import {shore,sun,lightLevel} from './sea.js';
 import {translucent} from './thin.js';
+import canopy from './canopy.json';
 const rand=dice(74638);
-function alphaMap(draw,w=512,h=256){
- const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
- draw(canvas.getContext('2d'));
- const t=new T.CanvasTexture(canvas);t.colorSpace=T.SRGBColorSpace;t.anisotropy=4;
- return t
-}
-function frond(c){
- c.lineWidth=5;c.strokeStyle='#bba368';c.beginPath();c.moveTo(0,128);c.lineTo(510,128);c.stroke();
- for(let s of [-1,1])for(let i=0;i<59;i++){
-  if(rand()<.075)continue;
-  let x=28+7.71*i+rand()*3,h=s*(.64+rand()*.4)*(31+97*sin(i*PI/59)**.71),dx=(.24+.65*rand())*Math.abs(h);
-  c.fillStyle='hsl('+(72+rand()*18)+',38%,'+(53+rand()*32)+'%)';
-  c.beginPath();c.moveTo(x,128);c.quadraticCurveTo(x+dx*.27,128+.72*h,x+dx,128+h);
-  c.quadraticCurveTo(x+dx*.27+10,128+.65*h,x+8.4,128);c.fill()
- }
-}
-function foliage(c){
- for(let k=0;k<133;k++){
-   let a=rand()*TAU,b=Math.sqrt(rand()),rx=250+b*cos(a)*(189+17*cos(4*a)),ry=243+b*sin(a)*(157+24*cos(4*a));
-   let l=30+.122*(240-ry)+rand()*27;
-   for(let j=0;j<81;j++){
-     let ang=rand()*TAU,r=Math.sqrt(rand())*38;
-     const x=rx+r*cos(ang),y=ry+r*sin(ang);
-     c.fillStyle='hsl('+(73+rand()*24)+',32%,'+(l+(ry-y)*.55+rand()*14)+'%)';
-     c.beginPath();c.ellipse(x,y,2.8+rand()*4.6,1.7+rand()*3.6,ang+.92,0,TAU);c.fill();
-   }
- }
-}
 export function height(x,z){
  const bank=shore(x)-z;
  let y=5*smooth(-3,30,bank)-.65*(1-smooth(1,20,bank));
@@ -45,7 +18,7 @@ export function height(x,z){
 }
 export function landscape(scene,m,clock){
  const group=at(scene), tree=new Batch(2),leaves=new Batch(),green=new Batch(),bush=new Batch(),wood=new Batch(),people=[];
- const plants=dunes(group,height,tree,clock);
+ const plants=dunes(group,height,tree,clock,m);
  const terrain=grid(365,100,(u,w)=>{
    const X=u*2-1,Z=w*2-1;
    let x=X*410+Math.pow(X,11)*2100,z=42-Z*114-Math.pow(Math.max(0,Z),4)*1060;
@@ -61,27 +34,27 @@ export function landscape(scene,m,clock){
  });
  // Resolve nearer opaque surfaces before the expensive wet sand.
  mesh(group,terrain,sand(m),false).renderOrder=4;scatter(group,height);
- // Unbroken distant tree line with irregular edges.
- function crown(x,y,z,w,h,c,b=bush){
+ // A distant tree is three crossed cards. Each shows a scanned tree as it
+ // looks square on to that card, with the surface normals that view saw, so
+ // the outline holds from every side and takes the sun of any hour.
+ const leafTone=(hex,f=1,k=.3)=>{const c=col(hex),l=c.r*.3+c.g*.55+c.b*.15+1e-4;return new T.Color(mix(1,c.r/l,k)*f,mix(1,c.g/l,k)*f,mix(1,c.b/l,k)*f)};
+ const spin=()=>{rand();rand();rand()};
+ function stand(kind,x,y,z,h,c){
+   const {views,wide,tall}=canopy[kind],turn=rand()*PI,w=.5*h*wide/tall*(.92+.16*rand()),lean=.05*(rand()-.5);
    for(let j=0;j<3;j++){
-     const a=PI*j/3+rand()*.26,t=v(w*cos(a),0,w*sin(a));
-     const lean=sin(x*3.27+z*8+j)*.19,skew=cos(x+z*8.63+j)*.26;
-     const base=v(x-w*lean,y-h*.5,z+w*skew),top=v(x+w*lean,y+h*.5,z-w*skew);
-     b.face(base.clone().sub(t),base.clone().add(t),top.clone().add(t),top.clone().sub(t),c,[0,0,1,0,1,1,0,1],[.38,.39,1.15,1.17]);
-     for(let k=0;k<4;k++){
-       const n=b.buf,j0=(b.size-4+k)*11+3;
-       n[j0]=cos(a)*((k===1||k===2)?.54:-.54);
-       n[j0+1]=k<2?.28:.81;
-       n[j0+2]=sin(a)*((k===1||k===2)?.54:-.54)
-     }
+     const a=turn+PI*j/3,t=v(w*cos(a),0,w*sin(a)),[u0,v0,u1,v1]=views[j];
+     const base=v(x,y,z),top=v(x+h*lean,y+h,z-h*lean);
+     bush.face(base.clone().sub(t),base.clone().add(t),top.clone().add(t),top.clone().sub(t),c,[u0,v0,u1,v0,u1,v1,u0,v1]);
+     // The upper corners carry a normal twice as long. Only the wind reads its length.
+     for(const k of [2,3])for(let q=3;q<6;q++)bush.buf[(bush.size-4+k)*11+q]*=2
    }
  }
  function grove(x,z,size){
-   let y=height(x,z),h=size;
-   tree.cyl(x,y+h*.32,z,.23*h/5,.107*h/5,h*.72,0x524631,5);
+   const y=height(x,z);
    for(let j=0;j<3;j++){
-     let a=j*2.22,x1=x+cos(a)*h*.24,z1=z+sin(a)*h*.24;
-     crown(x1,y+h*(.65+.24*rand()),z1,h*(.37+.23*rand()),h*.94,col(0x505f30,1+rand()*.55))
+     const lift=rand(),girth=rand(),tone=rand();
+     if(j)spin();
+     else stand(girth<.5?'tall':'spread',x,y-.2,z,size*(1.2+.3*lift),leafTone(0x505f30,.86+.3*tone))
    }
  }
  function palm(x,z,h){
@@ -89,35 +62,32 @@ export function landscape(scene,m,clock){
    let point=b=>v(x+ox*sin(b*1.65),y+b*h,z+oz*sin(b*1.72));
    const center=point(1);
    if(Math.abs(x)<207 && z>34){
-     const {timber,far}=plants.cluster(center);
+     const {timber}=plants.cluster(center);
+     plants.shade(x,z);
      const seed=dice(42827+Math.floor(Math.abs(x+z)*632));
-     for(let i=0;i<17;i++)plants.palm(center,Math.min(5.85,(.251+seed()*.169)*h+.63),i*2.399+seed()*.46,i/17);
+     for(let i=0;i<26;i++)plants.palm(center,Math.min(5.85,(.251+seed()*.169)*h+.63),i*2.399+seed()*.46,(i+.5)/26);
      for(let i=0;i<11;i++){
        const a=i*2.4;
        timber.egg(center.x+.32*cos(a),center.y-.19-.051*i,center.z+.32*sin(a),.139,.18,.13,0x8d8641,[0,a,.34],7)
      }
-     for(let j=0;j<22;j++){
-       const a=j/22,p=point(a),q=point((j+1)/22),r=(.26-.112*a)*Math.sqrt(h/11);
-       timber.beam(p,q,r,col(0xb69c79,.74+seed()*.38),r*.964,10);
-       timber.beam(p,p.clone().lerp(q,.083),r*1.03,0x68583f,r,10)
-     }
-     for(let j=0;j<7;j++){
-       const t=j/7,r=(.26-.112*t)*Math.sqrt(h/11);
-       far.beam(point(t),point((j+1)/7),r,0xa98e70,r*.94,6)
-     }
+     // Brown fibre wraps the crown where the stalks leave it.
+     timber.egg(center.x,center.y-.2,center.z,.3,.52,.3,0x6f5a3c,null,8);
+     plants.trunk(center,point,h,seed);
      return
    }
    for(let j=0;j<12;j++)tree.beam(point(j/12),point((j+1)/12),(.28-.105*j/12)*h/10,col(0xbb9d72,.81+.34*rand()),(.26-.10*j/12)*h/10,7);
    for(let j=0;j<16;j++){
      let a=2.39996*j+rand()*.39,L=(.26+rand()*.19)*h,T=j/15;
-     const light=col(T>.86&&rand()<.55?0x97804c:0x9ba858,.7+rand()*.71-.2*T);
+     const old=T>.86&&rand()<.55,light=leafTone(old?0x97804c:0x9ba858,.82+rand()*.4-.14*T,.18);
+     const [u0,v0,u1,v1]=[.0015,1-((old?2:j%2)+1)/4+.002,.9985,1-(old?2:j%2)/4-.002];
      function pt(t,s){
-       let r=t*L*(.6+.56*sin((.075+T*.81)*PI)),wd=s*.228*L*(.31+.78*sin(PI*t)**.52);
+       let r=t*L*(.6+.56*sin((.075+T*.81)*PI)),wd=s*.21*L;
        return center.clone().add(v(cos(a)*r-sin(a)*wd,L*(t*(1.48-T*1.31)-.781*t*t-.18*t*t*t)-Math.abs(wd)*.55,sin(a)*r+cos(a)*wd))
      }
      for(let k=0;k<6;k++){
        const a=k/6,b=(k+1)/6;
-       for(let s of [-1,1])leaves.face(pt(a,0),pt(b,0),pt(b,s),pt(a,s),light,[a,.5,b,.5,b,.5+.5*s,a,.5+.5*s],[.76,.86,1.14,1.1])
+       const U=t=>u0+(u1-u0)*t,V=s=>v0+(v1-v0)*(.5+.5*s);
+       for(let s of [-1,1])leaves.face(pt(a,0),pt(b,0),pt(b,s),pt(a,s),light,[U(a),V(0),U(b),V(0),U(b),V(s),U(a),V(s)],[.76,.86,1.14,1.1])
      }
    }
  }
@@ -129,8 +99,9 @@ export function landscape(scene,m,clock){
    if(nearHome(x,z,11))continue;
    const ht=height(x,z);
    for(let j=0;j<4;j++){
-     const a=1.87*j+x*2.3;
-     crown(x+h*.39*cos(a),ht+h*(.43+.53*rand()),z+h*.39*sin(a),h*(.29+.35*rand()),h*(.71+rand()*.57),col(j%2?0x636e37:0x49592d,.67+.74*rand()))
+     const a=1.87*j+x*2.3,lift=rand(),girth=rand(),rise=rand(),tone=rand();
+     if(j%2)spin();
+     else stand(j?'spread':i%3?'tall':'spread',x+(j?h*.55*cos(a):0),ht-.25,z+(j?h*.55*sin(a):0),h*(j?.7+.4*rise:1.2+.4*rise),leafTone(j?0x636e37:0x49592d,.74+.4*tone))
    }
  }
  for(let i=0;i<124;i++){
@@ -151,31 +122,42 @@ export function landscape(scene,m,clock){
    if(Math.abs(x-10)<13||Math.abs(x)<174&&rand()>.186)continue;
    if(inBoatyard(x,z,2.73)||nearHome(x,z,3.5))continue;
    const h=.4+rand()*1.62;
-   crown(x,height(x,z)+h*.37,z,h*1.47,h*.96,col(0x778038,.66+.59*rand()))
+   stand('bush',x,height(x,z)-.1*h,z,h*1.1,leafTone(0x778038,.8+.36*rand()))
  }
  for(let i=0;i<1680;i++){
    const x=rand()*1180-590,z=-94-rand()*414;
    let h=(10+rand()*10)*(1+.34*sin(x*.016+z*.038)+.16*sin(z*.11-x*.01));
-   crown(x,height(x,z)+h*.54,z,h*.84,h*1.47,col(0x465629,.55+rand()*.79))
+   stand(i%5<3?'tall':'spread',x,height(x,z)-.3,z,h*(i%5<3?1.32:1.05),leafTone(0x465629,.66+.5*rand()))
  }
  for(let i=0;i<420;i++){
    const x=(rand()-.5)*612,z=shore(x)-13-rand()*16;
    if(Math.abs(x-10)<13||Math.abs(x)<174&&rand()>.186)continue;
    if(inBoatyard(x,z,2.73)||nearHome(x,z,3.5))continue;
    const h=.36+1.51*rand();
-   crown(x,height(x,z)+h*.35,z,h*(.68+rand()*.86),h*1.08,col(i%3?0x879347:0x9d9741,.67+.39*rand()))
+   const girth=rand();
+   stand('bush',x,height(x,z)-.1*h,z,h*(.85+.5*girth),leafTone(i%3?0x879347:0x9d9741,.82+.3*rand()))
  }
- const leafMat=new T.MeshLambertMaterial({map:alphaMap(frond),side:T.DoubleSide,alphaTest:.36,vertexColors:true});
- const bushMat=new T.MeshLambertMaterial({map:alphaMap(foliage,512,512),alphaTest:.41,side:T.DoubleSide,vertexColors:true});
+ const leafMat=new T.MeshLambertMaterial({map:m.tex.frond,normalMap:m.tex.frondform,side:T.DoubleSide,alphaTest:.36,vertexColors:true});
+ leafMat.onBeforeCompile=s=>{
+   s.fragmentShader=s.fragmentShader.replace('#include <alphatest_fragment>',`
+     diffuseColor.a*=1.+.006*length(vViewPosition);
+     #include <alphatest_fragment>`)
+ };
+ leafMat.customProgramCacheKey=()=>'far-frond';
+ const bushMat=new T.MeshLambertMaterial({map:m.tex.canopy,normalMap:m.tex.canopyform,alphaTest:.34,side:T.DoubleSide,vertexColors:true});
  bushMat.onBeforeCompile=s=>{s.uniforms.breeze=clock;
    s.vertexShader='uniform float breeze;\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+     float lift=length(normal)-1.;
      float gust=sin(breeze*.831+position.x*.119+position.z*.093);
-     transformed.x+=uv.y*gust*(.09+.063*cos(breeze*1.36+position.z*.72));
-     transformed.y+=uv.y*.039*sin(position.x*.713+breeze*1.32);
-   `);s.uniforms.star={value:sun};s.uniforms.lightLevel=lightLevel;s.fragmentShader='uniform float lightLevel;uniform vec3 star;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
-    float sun=(.5+.5*dot(normal,normalize(mat3(viewMatrix)*star)));
-    outgoingLight=mix(outgoingLight,diffuseColor.rgb*vec3(1.49,1.51,1.43)*(.49+sun*.75)*(1.-.32*lightLevel),.51);
-    #include <opaque_fragment>`);};
+     transformed.x+=lift*gust*(.09+.063*cos(breeze*1.36+position.z*.72));
+     transformed.y+=lift*.039*sin(position.x*.713+breeze*1.32);
+   `);
+   // Small mip levels average the outline away. Keep distant crowns whole.
+   s.fragmentShader=s.fragmentShader.replace('#include <alphatest_fragment>',`
+     diffuseColor.a*=1.+.005*length(vViewPosition);
+     #include <alphatest_fragment>`)
+ };
+ bushMat.customProgramCacheKey=()=>'tree-line';
  translucent(leafMat,{pass:.8,tint:[1.3,1.2,.44],sheen:.26,gloss:20,rim:.05});
  translucent(bushMat,{pass:.5,tint:[1.28,1.2,.5]});
  plants.finish(m.bark);tree.put(group,m.bark);leaves.put(group,leafMat);bush.put(group,bushMat,false,true);

@@ -109,6 +109,9 @@ The source includes the following computed geometry.
 
 - `scan/cast.py` fits three poses to a common mesh, then `scan/atlas.mjs` packs only the skin islands visible outside the garments. `scan/palm.py` fits the player's hand around the bowl. The base mesh, shape targets, joint data and skin maps come from [MakeHuman Community’s CC0 core assets](https://static.makehumancommunity.org/mpfb/faq/can_i_sell_models.html) and [system pack](https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html). The figures and garments are imagined.
 - `scan/rig.mjs` fits a 19-bone skeleton to the villager mesh. The mesh has no rig, only sculpted poses that share one topology. Each arm joint is recovered as the fixed point of the rigid motion between the standing and the carrying pose. `scan/motion.mjs` retargets six recordings from the [CMU Graphics Lab Motion Capture Database](http://mocap.cs.cmu.edu/) to that skeleton, closes each into a loop and writes thirty poses a second. Walkers, porters and standing crowds read the poses from a texture, each person with a different phase and clip. Hands have no finger joints, and garments follow the skeleton without their own simulation.
+- `scan/flora.py` and `scan/flora.mjs` bring five plants scanned for Poly Haven to the coast: a fern, an anthurium, a calathea, a low weed and a sorrel creeper. The first packs the scans' own leaf photographs into one atlas with cut-out leaves of the island trees, four drawn blades and four fern fronds. The second reduces each of the 26 plants to three levels of detail with meshoptimizer and stores them in 16 bits. `src/flora.js` merges the plants of each 18 m patch of ground into one mesh, and lends the photographed leaves to every older leaf card of the coast. The ferns also stand at the heart of each dune clump, as instances.
+- `scan/canopy.mjs` photographs two scanned island trees square on from three sides in a headless browser: colour, surface normals and depth. `scan/canopy.py` shades the inside of each crown from the depth and packs the views. Each tree of the distant tree line is three crossed cards, one for each view, so its outline holds from any side and takes the sun of any hour.
+- `scan/frond.py` draws four coconut fronds, young to dead, with about ninety-five leaflets a side and the tent-like fold of each leaflet as a normal map. `src/grove.js` bends one sheet along each midrib, lets the leaflets rise and then hang with the age of the frond, and wraps each trunk in one unbroken skin of scanned palm bark. `scan/surfaces.py` sizes the bark and the scanned thatch that covers the boat sheds and the village roofs.
 
 In `src/navigation.js` the helm runs in short integration steps. The companion ships take independent courses. In play, every ship leaves a widening wake in world space. About eleven seconds of past stern positions drive the foam and wave slope around the player. Sail camber responds to wind and heading. Walking on the central approach leaves impressions in a local sand height field. These are transient game effects. The game and camera gallery share the same scene. `src/boita.js` animates 202 little boats and their light on the waves. `src/life.js` controls the routes and gait of the porters. `src/harbour.js` places the lamps, market, pier and cargo. Sound cues are synthesised locally with Web Audio.
 
@@ -148,6 +151,7 @@ Photographs were variously cropped, resized, colour adjusted and mapped into rel
 - Bishan Swarup, *Konarka, The Black Pagoda of Orissa* (1910), [plates I–III](https://ignca.gov.in/Asi_data/8428.pdf#page=114) and [plate XIII](https://ignca.gov.in/Asi_data/8428.pdf#page=138), via IGNCA.
 - Oliver Harries, [Food Lime 01](https://polyhaven.com/a/food_lime_01), Poly Haven, CC0. The porters’ baskets use a reduced mesh with the 1K base colour and normal maps.
 - [Poly Haven](https://polyhaven.com/license), CC0. [Sky](https://polyhaven.com/a/kloppenheim_06_puresky), [rock](https://polyhaven.com/a/rock_01), [stone](https://polyhaven.com/a/old_sandstone_02), [blocks](https://polyhaven.com/a/large_sandstone_blocks), [sand](https://polyhaven.com/a/coast_sand_03), [timber](https://polyhaven.com/a/weathered_brown_planks), [linen](https://polyhaven.com/a/rough_linen) and [palm bark](https://polyhaven.com/a/palm_bark).
+- Rob Tuytel, Rico Cilliers and Dimitrios Savva for [Poly Haven](https://polyhaven.com/license), CC0. Plants [Fern 02](https://polyhaven.com/a/fern_02), [Anthurium Botany 01](https://polyhaven.com/a/anthurium_botany_01), [Calathea Orbifolia 01](https://polyhaven.com/a/calathea_orbifolia_01), [Weed Plant 02](https://polyhaven.com/a/weed_plant_02) and [Shrub Sorrel 01](https://polyhaven.com/a/shrub_sorrel_01), reduced and repacked. [Island Tree 01](https://polyhaven.com/a/island_tree_01) and [Island Tree 02](https://polyhaven.com/a/island_tree_02), as rendered views. [Palm Tree Bark](https://polyhaven.com/a/palm_tree_bark) and [Thatch Roof Angled](https://polyhaven.com/a/thatch_roof_angled), resized.
 - [CMU Graphics Lab Motion Capture Database](http://mocap.cs.cmu.edu/). Recordings 07_01, 07_04, 113_21, 18_08, 19_08 and 13_14 were retargeted to the villagers’ skeleton, cut and closed into loops. The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
 - [Three.js](https://github.com/mrdoob/three.js/tree/r180), MIT, including OrbitControls, Water and the water normal map. The MIT notice is embedded in the scene and included in the source archive. The browser synthesises ambient sound.
 - [fflate](https://github.com/101arrowz/fflate/tree/v0.8.2) by Arjun Barrett, MIT, supplied with Three.js. Its licence is embedded in the scene and included in the source archive.
@@ -188,7 +192,7 @@ Run `node controls.mjs` with desktop Chrome in the foreground. It opens a tempor
 
 ### Performance tests
 
-For repeatable performance measurements, run `node benchmark.mjs profile --auto --images` after the build. It records the median time per frame across three batches of 15 frames at sea, at the gate and in the courtyard. A synchronous pixel read at each batch boundary includes queued GPU work. Each scene uses the same camera, full textures and a 1,920 × 1,080 drawing buffer. The benchmark bypasses display pacing and resolution changes. Results and screenshots go into `review/profile/`. Run `node benchmark.mjs fixed --quick` to test High and 8K. The latter uses seven frames per batch. To measure live display updates including adaptive resolution, use `node play.mjs --live --check --pace`. To exercise the automatic resolution increases on a 2× desktop viewport, use `node play.mjs --retina` after the build.
+For repeatable performance measurements, run `node benchmark.mjs profile --auto --images` after the build. It records the median time per frame across three batches of 15 frames at sea, at the gate and in the courtyard. A synchronous pixel read at each batch boundary includes queued GPU work. Each scene uses the same camera, full textures and a 1,920 × 1,080 drawing buffer. The benchmark bypasses display pacing and resolution changes. Results and screenshots go into `review/profile/`. A view named `at_x_z_heading_tilt`, such as `--only=at_40_74_20_22`, stands the walker at that place with that heading and tilt in degrees. Run `node benchmark.mjs fixed --quick` to test High and 8K. The latter uses seven frames per batch. To measure live display updates including adaptive resolution, use `node play.mjs --live --check --pace`. To exercise the automatic resolution increases on a 2× desktop viewport, use `node play.mjs --retina` after the build.
 
 `node live.mjs --wide --seconds=9` plays the built game on the browser’s own frame clock and prints the frame rate, the slowest frame, the sample size and any page error once a second. Add `--quality=auto` or `--quality=fluid` for the other modes and `--place=village` to start ashore. `node profile.mjs` times every frame of a view behind a GPU fence, then repeats the view with one stage removed to show what that stage costs. Close other tabs that draw with the GPU first. A second copy of the game in another window halves these numbers.
 
@@ -227,6 +231,23 @@ node scan/skylight.mjs
 ```
 
 Run `node scan/skylight.mjs` again after moving static architecture. It uses a headless WebGL 2 browser and writes `assets/skylight.jpg`.
+
+### Optional vegetation regeneration
+
+The plant meshes, the leaf, tree and frond atlases and the bark and thatch maps are included. To make them again, fetch the scans (about 300 MB) and run the tools. The Python tools need Pillow and NumPy.
+
+```sh
+python3 scan/polyhaven.py review/flora model:fern_02 model:anthurium_botany_01 model:calathea_orbifolia_01 model:weed_plant_02 model:shrub_sorrel_01 model:island_tree_01 model:island_tree_02 texture:palm_tree_bark texture:thatch_roof_angled
+python3 scan/polyhaven.py review/flora alpha:fern_02 alpha:anthurium_botany_01 alpha:calathea_orbifolia_01 alpha:weed_plant_02 alpha:shrub_sorrel_01 alpha:island_tree_01 alpha:island_tree_02
+python3 scan/flora.py review/flora
+node scan/flora.mjs review/flora
+node scan/canopy.mjs review/flora
+python3 scan/canopy.py review/flora
+python3 scan/frond.py
+python3 scan/surfaces.py review/flora
+```
+
+`scan/flora.py` writes `assets/flora.webp`, `assets/floraform.jpg` and the atlas layout that `scan/flora.mjs` reads. An image in `assets/` that ends in `.webp` ships as it is, with its transparency. Texture names are lower-case letters and digits only.
 
 ### Optional character regeneration
 

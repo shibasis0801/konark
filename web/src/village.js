@@ -68,9 +68,11 @@ function net(b,x,z,w){
  }
  for(let j=0;j<10;j++)b.egg(...p(j/9,0).toArray(),.062,.053,.058,red,null,7)
 }
-function roofCourse(b,y,lower,upper,h,c){
+// Dried palm leaf, bleached by a season of sun.
+const straw=f=>new T.Color(f,f*.93,f*.8);
+function roofCourse(b,y,lower,upper,h,c,along=1.8){
  const g=new T.CylinderGeometry(upper,lower,h,28,1,true);
- b.add(g,0,y,0,1,1,1,c,null,false,9.5,1.8);g.dispose()
+ b.add(g,0,y,0,1,1,1,c,null,false,9.5,along);g.dispose()
 }
 function furniture(parent,m,clock,fire,x,z,R,kind,serial){
  const room=at(parent,x,5.168,z);
@@ -195,20 +197,20 @@ export function village(parent,m,clock,fire){
      woodwork.beam(v(0,5.366,0),v(0,2.341,R*1.227),.056,cane,.081,8);
      woodwork.beam(v(-side,2.764,R-.134),v(side,2.764,R-.134),.068,wood,.063,7)
    }
-   roofCourse(roof,3.957,R*1.235,.131,3.114,0xb18a54);
+   roofCourse(roof,3.957,R*1.235,.131,3.114,straw(.7),2.6);
    for(let j=0;j<6;j++){
       const h=j/6;
-      roofCourse(roof,2.552+j*.508,R*1.247*(1-h)+.084,R*1.247*(1-h-.166667)+.055,.558,col(0xeabb74,.79+r()*.37))
+      roofCourse(roof,2.552+j*.508,R*1.247*(1-h)+.084,R*1.247*(1-h-.166667)+.055,.558,straw(.8+r()*.37),.5)
    }
-   roof.cyl(0,5.601,0,.33,.131,.373,0xd09c57,14);
+   roof.cyl(0,5.601,0,.33,.131,.373,straw(.95),14);
    for(let k=0;k<134;k++){
       const a=k*TAU/134,d=R*1.25,b=a+.059;
       roof.face(v(cos(a)*d,2.328,sin(a)*d),v(cos(b)*d,2.328,sin(b)*d),
-        v(cos(b)*(d+.132),2.072+r()*.131,sin(b)*(d+.132)),v(cos(a)*(d+.156),2.031+r()*.159,sin(a)*(d+.156)),col(0xefbd6a,.67+r()*.55))
+        v(cos(b)*(d+.132),2.072+r()*.131,sin(b)*(d+.132)),v(cos(a)*(d+.156),2.031+r()*.159,sin(a)*(d+.156)),straw(.7+r()*.5))
    }
    furniture(parent,m,clock,fire,x,z,R,kind,i)
  }
- walls.put(parent,m.rock);woodwork.put(parent,m.rail);roof.put(parent,m.bark);
+ walls.put(parent,m.rock);woodwork.put(parent,m.rail);roof.put(parent,m.thatch);
  for(const [x,z,w,d] of huts){
     const node=at(parent,x,height(x,z)+.047,z),b=new Batch(1.26),cargo=new Batch(.72);
     node.selectInstances=c=>node.visible=(c.position.x-x)**2+(c.position.z-z)**2<55**2;

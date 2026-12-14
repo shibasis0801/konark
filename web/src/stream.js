@@ -7,7 +7,7 @@ export function stream(textures,onChange){
  // Queue in travel order. Auto only requests the regions reached so far.
  // The temporal 8K path spreads uploads of the full set across frames.
  const sea=['amber','spectrum','timber','grooves','linen','faces','sky'];
- const beach=['beach','bark','blocks','patina','grain','door','gallery'];
+ const beach=['beach','bark','palmbark','thatch','blocks','patina','grain','door','gallery','palmbarkform','thatchform'];
  const temple=['stone','relief','carved','wall','elephants','procession','shrine','surya','court'];
  const order=[...sea,...beach,...temple];
  const rank=name=>order.includes(name)?order.indexOf(name):100;
@@ -32,6 +32,9 @@ export function stream(textures,onChange){
             const img=new Image();img.decoding='async';
             if(stage<3)img.fetchPriority='low';
             img.src=url;await img.decode();
+            // The preview's storage on the GPU has the preview's size and can
+            // never grow. Release it, so the original gets storage of its own.
+            textures[name].dispose();
             textures[name].image=img;textures[name].needsUpdate=true;
          }catch(e){failed++}
          remaining--;report();onChange();

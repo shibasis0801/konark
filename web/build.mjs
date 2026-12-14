@@ -22,6 +22,8 @@ const quick=process.argv.includes('--quick')&&fs.existsSync('maps.json');
 const {lite,full}=quick?JSON.parse(read('maps.json')):{lite:{},full:{}};
 let total=quick?Object.values(lite).reduce((n,url)=>n+fs.statSync(output+url).size,0):0;
 if(!quick)for(const f of fs.readdirSync('assets')){
+ // An atlas that carries an outline in its alpha channel ships as it is.
+ if(/\.webp$/.test(f)){const n=path.parse(f).name,source=fs.readFileSync('assets/'+f);lite[n]=embed(n,source,'webp');total+=source.length;continue}
  if(!/\.jpg$/.test(f))continue;
  const n=path.parse(f).name,file='assets/'+f,source=fs.readFileSync(file);
  const hiRes=n==='boss'||n==='rim';

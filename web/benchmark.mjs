@@ -73,6 +73,9 @@ try{
      if(view==='surf')Object.assign(game.g,{x:25,z:88.6,yaw:2.15,phase:'foot',run:32});
      if(view==='seaward')Object.assign(game.g,{x:12,z:109,yaw:2.6,phase:'foot',run:32});
      if(view==='unload')Object.assign(game.g,{x:12,z:97,phase:'foot',run:35.2,found:[true,true,true]});
+     // A free standing view: at_x_z_heading_tilt (degrees; heading 0 faces north, inland).
+     game.g.gaze=undefined;
+     if(view.startsWith('at_')){const [x,z,h=0,t=0]=view.slice(3).split('_').map(Number);Object.assign(game.g,{x,z,yaw:h*Math.PI/180,gaze:t*Math.PI/180,phase:'foot',run:32})}
      if(view==='setdown')Object.assign(game.g,{x:9.5,z:71.5,yaw:-.2,phase:'foot',run:54.4,found:[true,true,true]});
      // Close views of the villagers: stand a few steps south of the nearest one.
      const cast={people:['company',14,72,2.5],crowd:['company',16,70,5.5],walker:['walker',11,74,3.1],east:['walker',31,73,4.2],west:['walker',-12,75,4.2],porter:['walker-carrying',12,60,3.2],vendor:['company',17.5,66.4,2.2]}[view.replace(/\d+$/,'')];
@@ -199,11 +202,12 @@ try{
  for(const view of views)for(const quality of flag('paired')?['7680','8k']:flag('output')?['8k']:flag('native')?['native']:flag('auto')?['auto']:phone||flag('high')?['high']:flag('ultra')?['7680']:flag('quick')?['high','7680']:['high','3840','7680']){
    const run=(frames,stats=false)=>page.evaluate(args=>window.probe.run(...args),[view,quality,frames,stats]);
    const stats=await run(5,true);
-   write(base+'/'+view+'-'+quality+'.json',JSON.stringify(stats,null,1));
+   const file=view;
+   write(base+'/'+file+'-'+quality+'.json',JSON.stringify(stats,null,1));
    if(flag('stats'))console.log(view,stats.groups,stats.meshes.slice(0,15).map(([k,v])=>k+' '+Math.round(v.tris/1000)+'k').join(', '));
    if(flag('images')&&(quality==='high'||quality==='auto'||quality==='native')){
      const png=await page.evaluate(([v,q,n])=>{const p=window.probe;p.run(v,q,n);return p.renderer.domElement.toDataURL()},[view,quality,+(args.find(s=>s.startsWith('--still='))?.slice(8)||10)]);
-     write(base+'/'+view+'.png',Buffer.from(png.split(',')[1],'base64'))
+     write(base+'/'+file+'.png',Buffer.from(png.split(',')[1],'base64'))
    }
    if(flag('patches')){
      // Sixteen native-resolution patches on a regular grid. Copy straight
