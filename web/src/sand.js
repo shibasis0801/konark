@@ -53,10 +53,11 @@ export function sand(m){
  mat.onBeforeCompile=s=>{
    s.uniforms.trailHeight={value:m.traces.map};s.uniforms.footShade={value:contacts};
    s.uniforms.grit={value:m.tex.grain};
+   s.uniforms.mirrorSampler=m.mirror.map;s.uniforms.mirrorMatrix=m.mirror.matrix;
    s.vertexShader='varying vec3 dune;\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
       dune=position;vNormalMapUv=dune.xz*.791;
    `);
-   s.fragmentShader='varying vec3 dune;uniform sampler2D grit, trailHeight, footShade;\n'+s.fragmentShader
+   s.fragmentShader='varying vec3 dune;uniform sampler2D grit, trailHeight, footShade, mirrorSampler;uniform mat4 mirrorMatrix;\n'+s.fragmentShader
      .replace('#include <map_fragment>',`
        vec2 p=dune.xz;
        float grains=texture2D(grit,p*vec2(1.28,.99)).g;
@@ -74,8 +75,8 @@ export function sand(m){
        vec3 fine=vec3(1.22,.939,.657)*(.257+grains*1.58+salt*.052);
        vec3 base=mix(pebble*1.863,shell*2.4,.32);
        base=mix(base,fine,.39+packed*.361);
-       base*=mix(vec3(.914,1.,.941),vec3(1.17,1.09,.97),packed);
-       base*=(.781+1.61*drift+ridge*.031)*mix(1.,.64,wet);
+       base*=mix(vec3(1.07,1.,.885),vec3(1.2,1.09,.93),packed);
+       base*=(.781+1.61*drift+ridge*.031)*mix(vec3(1.),vec3(.63,.57,.5),wet);
        // Well-worn tread between the market and the temple gate.
        float track=(1.-smoothstep(.15,.38,abs(abs(p.x-sandLine)-.864)))*
                     packed*smoothstep(58.,75.,p.y);
@@ -94,7 +95,7 @@ export function sand(m){
        base*=.13+.87*darkening;
        // Windblown shell grit piles up outside the traffic lane.
        float ruts=texture2D(grit,bank*.143+vec2(.28,.19)).g;
-       base*=vec3(1.09,.969,.862)*(.75+.95*ruts+.16*salt);
+       base*=vec3(1.16,.975,.79)*(.75+.95*ruts+.16*salt);
        diffuseColor.rgb*=base;
      `).replace('#include <roughnessmap_fragment>',`
        #include <roughnessmap_fragment>
@@ -104,6 +105,20 @@ export function sand(m){
        vec2 d=texture2D(normalMap,uv*6.1).rg-.5;
        vec3 detail=mat3(viewMatrix)*vec3(d.x+.039*ridge+press.x*.736,0.,d.y+press.y*.736);
        normal=normalize(normal+detail*.746);
+     `).replace('#include <opaque_fragment>',`
+       // Sand the last wave has just left holds a film of water. It
+       // mirrors the sky, the hulls and the palms until it drains.
+       float film=(1.-smoothstep(.1,.62,dune.y+.9*(drift-.139)))*smoothstep(-.4,.02,dune.y);
+       if(film>.003){
+         vec3 seen=normalize(vViewPosition);
+         float graze=1.-clamp(dot(seen,normal),0.,1.);
+         float mirrorPart=film*(.045+.955*pow(graze,4.3))*.93;
+         vec2 ripplePush=(texture2D(normalMap,p*.37).rg-.5)*.012+press*.02;
+         vec4 mc=mirrorMatrix*vec4(dune.x,0.,dune.z,1.);
+         vec3 image=texture2D(mirrorSampler,clamp(mc.xy/mc.w+ripplePush,vec2(.004),vec2(.996))).rgb;
+         outgoingLight=mix(outgoingLight,image,mirrorPart);
+       }
+       #include <opaque_fragment>
      `)
  };
  return mat

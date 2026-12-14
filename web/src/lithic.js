@@ -3,11 +3,17 @@ import * as T from 'three';
 // A shared geological field across joints and differently oriented carvings.
 // Image detail is used as a modulation of reflectance, with direct illumination
 // and the scale of the mineral grain independent of the source photograph.
-export function lithic(mat,m,profile='sculpture'){
+// Each carved surface comes from a different photograph, exposed for a
+// different hour. Measured mean tone of each source (luminance to the power
+// 0.7); dividing by it sets every panel to the one reflectance of the wall.
+const exposure={carved:.351,spoke04:.292,spoke05:.259,boss:.23,rim:.222,procession:.298,elephants:.298,surya:.298,
+ sun:.532,door:.345,court:.349,faces:.222,gallery:.274,shrine:.341,wall:.276,axle:.401};
+export function lithic(mat,m,profile='sculpture',source=''){
  const carving=profile==='sculpture';
+ const level=(.2/(exposure[source]||.3)).toFixed(4);
  const core=profile==='core';
  const key=mat.customProgramCacheKey.bind(mat)();
- mat.customProgramCacheKey=()=>key+'-lithic-'+profile;
+ mat.customProgramCacheKey=()=>key+'-lithic-'+profile+level;
  const previous=mat.onBeforeCompile;
  mat.onBeforeCompile=function(s,r){
    previous.call(this,s,r);
@@ -52,8 +58,8 @@ export function lithic(mat,m,profile='sculpture'){
      ${carving?`
        // Recover the softer colour of the host rock, retaining the shadows in
        // fine perforations where the depth grid is too coarse to resolve them.
-       float k=pow(max(.00001,lum),.70)*.73;
-       diffuseColor.rgb=mix(k*vec3(1.32,1.04,.799),raw,.28);
+       float k=pow(max(.00001,lum),.70)*${level};
+       diffuseColor.rgb=mix(k*vec3(1.32,1.04,.799),raw*(${level}/.73),.2);
      `:core?`
        diffuseColor.rgb=mix(lum*vec3(1.29,1.035,.799),raw,.21)*1.08;
      `:`
@@ -83,6 +89,6 @@ export function lithic(mat,m,profile='sculpture'){
 export function sculpt(m,key,strength=.0028){
  const map=m.tex[key];
  return lithic(new T.MeshStandardMaterial({map,vertexColors:true,side:T.DoubleSide,
-   roughness:.82,metalness:0,bumpMap:map,bumpScale:strength}),m)
+   roughness:.82,metalness:0,bumpMap:map,bumpScale:strength}),m,'sculpture',key)
 }
 

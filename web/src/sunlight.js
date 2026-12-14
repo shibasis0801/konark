@@ -6,10 +6,26 @@ export function sunlight(scene,renderer,sun,phone){
  const entry=T.ShaderChunk.lights_fragment_begin;
  const shadowLine=entry.match(/directLight.color \*= .*getShadow\( directionalShadowMap.*;/)?.[0];
  if(!shadowLine)throw Error('Three.js shadow interface has changed');
- T.ShaderChunk.lights_fragment_begin=entry.replace(shadowLine,`
+ // The second light exists only to carry the near shadow atlas and has no
+ // brightness of its own. Shade the surface once, for the sun. A face turned
+ // away from the sun receives none of it, so only a thin sheet, which the
+ // sun shines through from behind, needs the shadow lookup there.
+ const loop=entry.indexOf('#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )');
+ const shade='RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );';
+ const at=entry.indexOf(shade,loop);
+ if(loop<0||at<0||at>entry.indexOf('#pragma unroll_loop_end',loop))throw Error('Three.js light loop has changed');
+ const once=entry.slice(0,at)+`#if !( NUM_DIR_LIGHT_SHADOWS == 2 && UNROLLED_LOOP_INDEX == 1 )
+		${shade}
+		#endif`+entry.slice(at+shade.length);
+ T.ShaderChunk.lights_fragment_begin='float sunShade=1.;\n'+once.replace(shadowLine,`
   #if NUM_DIR_LIGHT_SHADOWS == 2
     #if UNROLLED_LOOP_INDEX == 0
-     if (directLight.visible && receiveShadow) {
+     #ifdef THIN_SHEET
+       const bool sunward=true;
+     #else
+       bool sunward=dot(geometryNormal,directLight.direction)>-.03;
+     #endif
+     if (directLight.visible && receiveShadow && sunward) {
        vec4 farCoord=vDirectionalShadowCoord[0], detailCoord=vDirectionalShadowCoord[1];
        vec3 q=abs(detailCoord.xyz/detailCoord.w-.5);
        float nearWeight=1.-smoothstep(.425,.494,max(q.x,max(q.y,q.z)));
@@ -20,7 +36,8 @@ export function sunlight(scene,renderer,sun,phone){
           farVis=getShadow(directionalShadowMap[0],a0.shadowMapSize,a0.shadowIntensity,a0.shadowBias,a0.shadowRadius,farCoord);
        if(nearWeight>.001)
           nearVis=getShadow(directionalShadowMap[1],a1.shadowMapSize,a1.shadowIntensity,a1.shadowBias,a1.shadowRadius,detailCoord);
-       directLight.color*=mix(farVis,nearVis,nearWeight);
+       sunShade=mix(farVis,nearVis,nearWeight);
+       directLight.color*=sunShade;
      }
     #endif
   #else
@@ -56,7 +73,10 @@ export function sunlight(scene,renderer,sun,phone){
     }
     r=Math.ceil(r*8)/8;
     const moved=lastEye.distanceTo(focus)>(travel?.045:wide?.64:r*.115);
-    if(moved||r!==oldRadius||oldView!==S.view||((travel||wide||S.view==='foot'||S.view==='court')&&clock-shipClock>(travel?.045:wide?.235:phone?.08:.046))){
+    // A ship's own shadows follow it on every frame. On foot the near
+    // shadows are redrawn on odd frames, the water's mirror on even ones.
+    const turn=travel||!S.game||(S.frame&1)===1||clock-shipClock>.11;
+    if(moved||r!==oldRadius||oldView!==S.view||(turn&&(travel||wide||S.view==='foot'||S.view==='court')&&clock-shipClock>(travel?.045:wide?.235:phone?.08:.046))){
        const shadow=detail.shadow,map=shadow.camera;
        detail.target.position.copy(focus);detail.position.copy(focus).addScaledVector(sun,155);
        Object.assign(map,{left:-r,right:r,top:r,bottom:-r});

@@ -6,6 +6,7 @@ import {company,contacts} from './cast.js';
 import {sand,scatter} from './sand.js';
 import {dunes} from './grove.js';
 import {shore,sun,lightLevel} from './sea.js';
+import {translucent} from './thin.js';
 const rand=dice(74638);
 function alphaMap(draw,w=512,h=256){
  const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
@@ -175,6 +176,8 @@ export function landscape(scene,m,clock){
     float sun=(.5+.5*dot(normal,normalize(mat3(viewMatrix)*star)));
     outgoingLight=mix(outgoingLight,diffuseColor.rgb*vec3(1.49,1.51,1.43)*(.49+sun*.75)*(1.-.32*lightLevel),.51);
     #include <opaque_fragment>`);};
+ translucent(leafMat,{pass:.8,tint:[1.3,1.2,.44],sheen:.26,gloss:20,rim:.05});
+ translucent(bushMat,{pass:.5,tint:[1.28,1.2,.5]});
  plants.finish(m.bark);tree.put(group,m.bark);leaves.put(group,leafMat);bush.put(group,bushMat,false,true);
  for(let i=0;i<55;i++){
    let x,z;

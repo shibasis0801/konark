@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import {courses,companion} from './src/courses.js';
-import {navigation,hearth,shrine} from './src/navigation.js';
+import {navigation,hearth,shrine,gustAt,dock} from './src/navigation.js';
 
-import {pacing,cadence} from './src/pacing.js';
+import {governor,cadence} from './src/pacing.js';
 import {output8k} from './src/output.js';
 
 assert.deepEqual(output8k(1920,1080),{x:7680,y:4320,w:3840,h:2160});
@@ -13,60 +13,76 @@ for(const dims of [[0,0],[1,24000],[0,1600],[8000,2]]){
    const {x,y,w,h}=output8k(...dims,.2);
    assert.ok(w>0&&h>0&&w<=x&&h<=y&&x<=7680&&y<=7680)
 }
+// The governor is told how long each frame took and, when the browser can
+// say, by which mark of the frame period the GPU had finished it.
+const period=1000/60,marks=[.7,.85,1,1.15,1.3,1.6];
+const drive=(rate,clock,seconds,gap=period,mark=0)=>{
+ for(let end=clock.t+seconds*1000;clock.t<end;)rate.sample(clock.t+=gap,period,marks,mark<0?null:[mark]);
+};
 {
- const rate=pacing(true);rate.limit(2);
- let time=0;
- const run=(dt,n)=>{
-   for(let i=0;i<n;i++){
-     rate.sample(time+=dt);
-     const {x,y,w,h}=output8k(1920,1080,rate.ratio);
-     assert.ok(x===7680&&y===4320&&w>=3072&&h>=1728&&w<=x&&h<=y)
-   }
+ // The 8K raster follows the governor inside the fixed output grid.
+ const rate=governor({min:.6,max:1.34,start:.86}),clock={t:0},seen=new Set();
+ const check=()=>{
+   const {x,y,w,h}=output8k(1920,1080,rate.ratio,.3);
+   assert.ok(x===7680&&y===4320&&w>=2304&&h>=1296&&w<=x&&h<=y&&w%2===0&&h%2===0);seen.add(w)
  };
- run(1000/22,110);assert.equal(rate.ratio,.8);
- run(1000/60,2600);assert.equal(rate.ratio,2);
- run(1100,1);assert.equal(rate.ratio,2)
+ for(let i=0;i<40;i++){drive(rate,clock,1,1000/22);check()}
+ assert.equal(rate.ratio,.6);assert.ok(rate.stuck>0);
+ for(let i=0;i<90;i++){drive(rate,clock,1);check()}
+ assert.ok(rate.ratio>1.3&&rate.ratio<=1.341);assert.equal(rate.stuck,0);
+ assert.ok(seen.size>8,'The raster should move in small steps');
+ // One very long frame is a stall, not a reason to give up detail.
+ const before=rate.ratio;rate.sample(clock.t+=1100,period,marks,[0]);drive(rate,clock,1);
+ assert.equal(rate.ratio,before)
 }
-
-
 for(const refresh of [60,75,90,100,120,144,165,240]){
- const due=cadence(),rate=pacing();
+ const due=cadence(),rate=governor({min:.587,max:2,start:1}),clock={t:0};
  let frames=0;
  for(let i=0;i<refresh*10;i++){
    const t=1000*i/refresh;
-   if(due(t,60)){rate.sample(t);frames++}
+   // Frames that finish late in their period leave no room to shade more.
+   if(due(t,60)){rate.sample(t,period,marks,[3],1000/refresh);frames++}
  }
  assert.ok(Math.abs(frames-600)<=1,'Frame cap missed at '+refresh+' Hz');
- assert.equal(rate.ratio,1,'Unnecessary scaling at '+refresh+' Hz');
+ assert.equal(rate.ratio,governor({min:.587,max:2,start:1}).ratio,'Unnecessary scaling at '+refresh+' Hz');
 }
 {
- const rate=pacing();
- let time=0;
- const advance=(n,dt)=>{for(let i=0;i<n;i++)rate.sample(time+=dt)};
- advance(120,1000/60);advance(1,120);advance(1,1280);advance(70,1000/60);
- assert.equal(rate.ratio,1);
- advance(175,1000/30);
- assert.ok(rate.ratio<.65);
- const reduced=rate.ratio;
- advance(130,1000/60);
- assert.equal(rate.ratio,reduced);
- advance(1800,1000/60);
- assert.equal(rate.ratio,1)
+ // A display slower than the frame cap is not mistaken for a slow GPU.
+ const rate=governor({min:.587,max:2,start:1}),clock={t:0},start=rate.ratio;
+ for(let i=0;i<50*20;i++)rate.sample(clock.t+=20,period,marks,[0],20);
+ assert.ok(rate.ratio>=start,'Scaled down on a 50 Hz display')
 }
 {
- const auto=pacing();auto.limit(2);
- let t=0;
- const tick=(hz,n)=>{for(let i=0;i<n;i++)if(auto.sample(t+=1000/hz))auto.clear()};
- tick(60,130);assert.equal(auto.ratio,1);
- tick(60,105);assert.equal(auto.ratio,1.115);
- tick(60,1760);assert.equal(auto.ratio,2);
- tick(25,83);assert.ok(auto.ratio<1.61);
- tick(60,3600);assert.equal(auto.ratio,2);
- auto.limit(1.49);assert.equal(auto.ratio,1.49);
- auto.limit(1);assert.equal(auto.ratio,1);
- tick(60,650);assert.equal(auto.ratio,1)
+ // Sustained load brings the size down a step at a time; a rise that fails
+ // is not tried again for a minute.
+ const rate=governor({min:.587,max:2,start:1}),clock={t:0},start=rate.ratio;
+ // One hitch and one long stall change nothing.
+ drive(rate,clock,4);rate.sample(clock.t+=120,period,marks,[0]);rate.sample(clock.t+=1280,period,marks,[0]);drive(rate,clock,2);
+ assert.ok(rate.ratio>=start);
+ const high=rate.ratio;
+ drive(rate,clock,6,1000/30);
+ assert.ok(rate.ratio<high*.8,'Slow frames should shrink the frame');
+ const low=rate.ratio;
+ drive(rate,clock,40);
+ assert.ok(rate.ratio>low,'Early frames should grow it again');
+ assert.ok(rate.ratio<high,'A failed rise was retried too soon');
+ drive(rate,clock,60);
+ assert.ok(rate.ratio>high,'The size never recovered');
 }
-console.log('Frame pacing passed at eight refresh rates, through stalls, sustained load and high DPI scaling.');
+{
+ // Without completion times a rise needs a long clean spell, and the
+ // limit of the display always wins.
+ const rate=governor({min:.587,max:2,start:1}),clock={t:0};
+ drive(rate,clock,8,period,-1);
+ assert.ok(rate.ratio<1.09);
+ drive(rate,clock,120,period,-1);
+ assert.ok(rate.ratio>1.5);
+ rate.limit(1.49);assert.ok(rate.ratio<=1.49*1.03);
+ rate.limit(1);assert.ok(rate.ratio<=1.03);
+ drive(rate,clock,30);assert.ok(rate.ratio<=1.03);
+ rate.set(.8);assert.ok(Math.abs(rate.ratio-.8)<.04)
+}
+console.log('Frame pacing passed at eight refresh rates, through stalls, sustained load, failed rises and the 8K raster.');
 
 // The same physics and map used in the browser. Test the optional detours at
 // three frame rates and through a long frame. Only helm inputs advance the run.
@@ -75,8 +91,10 @@ for(const tick of [1/60,1/24,.13,.185]){
  const log=[],nav=navigation(kind=>log.push(kind)),{g}=nav;
  nav.reset(ship);nav.action();
  const others=Array.from({length:6},()=>({}));
- for(let t=0;t<125&&nav.distance(nav.target())>15;t+=tick){
-   const [x,z]=parcels[g.cargo]||nav.target();
+ // The helmsman steers for the nearest parcel still adrift, wherever a hard
+ // knock may have put it, and only then for the jetty.
+ for(let t=0;t<125&&(g.cargo<3||nav.distance(nav.target())>15);t+=tick){
+   const [x,z]=g.parcels.find((p,i)=>!g.found[i])||nav.target();
    const angle=Math.atan2(g.x-x,g.z-z)-g.yaw;
    const turn=Math.max(-1,Math.min(1,Math.atan2(Math.sin(angle),Math.cos(angle))*2.65));
    others.forEach((o,i)=>companion(o,i+1,g.run,2+g.run));
@@ -99,7 +117,8 @@ for(const tick of [1/60,1/24,.13,.185]){
  for(let k=0;k<30;k++)nav.step(Math.PI/(30*1.82),{turn:1});
  walkTo(nav.target(),4.75);nav.action();
  assert.equal(g.time,scoreTime);assert.ok(g.release>g.time);
- assert.equal(log.filter(k=>k==='salvage').length,3);
+ assert.equal(log.filter(k=>k==='salvage').length,3+g.spills);
+ assert.equal(log.filter(k=>k==='spill').length,g.spills);assert.ok(g.spills<2);
  assert.deepEqual(log.slice(-5),['moor','guide','take','light','wish']);
  }
  console.log('All seven ships, 3 parcels each, mooring, gate, stairs, fire, festival passed at',tick.toFixed(4),'s per frame')
@@ -110,4 +129,91 @@ route.step(.1,{forward:1},[{x:route.g.x,z:route.g.z-9,yaw:0}]);
 assert.ok(route.g.speed<before);
 route.reset();assert.equal(route.g.phase,'ready');
 console.log('Close quarters and restart passed');
+
+// Gusts stay within the range the sail model expects and really do vary.
+{
+ let low=1,high=0,sum=0,n=0;
+ for(let x=-250;x<=290;x+=9)for(let z=130;z<=560;z+=9)for(const run of [0,31,77]){
+   const k=gustAt(x,z,run,.162);low=Math.min(low,k);high=Math.max(high,k);sum+=k;n++
+ }
+ assert.ok(low===0&&high===1&&sum/n>.12&&sum/n<.4,'Gust cover '+sum/n);
+ // A patch travels downwind: the same water is reached later further on.
+ assert.ok(Math.abs(gustAt(40,300,10,0)-gustAt(40,300-6.2*5,15,0))<1e-9)
+}
+// Steer one ship by hand through the new chances of a passage.
+const helm=(nav,point,seconds,until=()=>false,power={})=>{
+ const {g}=nav;
+ for(let t=0;t<seconds&&!until();t+=1/60){
+   const angle=Math.atan2(g.x-point[0],g.z-point[1])-g.yaw;
+   nav.step(1/60,{turn:Math.max(-1,Math.min(1,Math.atan2(Math.sin(angle),Math.cos(angle))*2.65)),...power})
+ }
+};
+for(const [ship,course] of courses.entries()){
+ // Take the fisher's skiff in tow, and bring it home with a clean landing.
+ const log=[],nav=navigation(kind=>log.push(kind)),{g}=nav;
+ nav.reset(ship);nav.action();
+ assert.equal(nav.canTow(),false);
+ helm(nav,[g.skiff.x,g.skiff.z],90,()=>nav.canTow());
+ assert.ok(nav.canTow(),'Ship '+ship+' never reached the skiff');
+ nav.action();assert.equal(g.skiff.state,'tow');assert.equal(log.at(-1),'tow');
+ helm(nav,dock,150,()=>nav.distance(dock)<21.5);
+ assert.ok(nav.distance(dock)<21.5,'Ship '+ship+' did not come home with the tow');
+ assert.ok(Math.hypot(g.x-g.skiff.x,g.z-g.skiff.z)<25,'The skiff fell behind');
+ for(let k=0;k<400&&g.speed>=1.45;k++)nav.step(1/60,{brake:true});
+ assert.ok(nav.canDock(),'Ship '+ship+' at '+nav.distance(dock).toFixed(1)+' m, '+g.speed.toFixed(2)+' m/s');
+ nav.action();
+ assert.equal(g.phase,'foot');assert.equal(g.rescued,true);assert.equal(g.skiff.state,'home');assert.equal(g.landing,2);
+ // The checkpoint taken ashore restores the same voyage after a restart.
+ const kept=JSON.parse(JSON.stringify(nav.snapshot())),other=navigation(()=>{});
+ assert.equal(other.restore(kept),true);
+ for(const k of ['phase','ship','x','z','cargo','rescued','landing','run'])assert.deepEqual(other.g[k],g[k],k);
+ assert.deepEqual(other.g.found,g.found);assert.equal(other.g.skiff.state,'home');
+ for(const bad of [null,{},{...kept,ship:9},{...kept,ship:'0'},{...kept,phase:'lit'},{...kept,x:'12'},{...kept,landing:5},{...kept,found:[1]},{...kept,skiff:{x:1}},{...kept,parcels:[[1,2]]}])assert.equal(navigation(()=>{}).restore(bad),false);
+ // A stored position outside the map is brought back to where play can go on.
+ const lost=navigation(()=>{});
+ assert.equal(lost.restore({...kept,x:4e5,z:-3e4}),true);assert.ok(lost.open(lost.g.x,lost.g.z));
+ assert.equal(lost.restore({...kept,phase:'sail',x:-9e4,z:20}),true);assert.ok(lost.g.x>=-259&&lost.g.z>100&&lost.g.z<=568)
+}
+{
+ // The same wind and helm, with and without a skiff on the line.
+ const light=navigation(()=>{}),laden=navigation(()=>{});
+ for(const nav of [light,laden]){nav.reset(4);nav.action()}
+ laden.g.skiff.state='tow';
+ for(let k=0;k<1500;k++)for(const nav of [light,laden])nav.step(1/60,{turn:.2*Math.sin(k/200)});
+ assert.ok(laden.g.speed<light.g.speed*.88&&laden.g.speed>light.g.speed*.7,'Tow drag '+laden.g.speed/light.g.speed)
+}
+console.log('Tow, clean landing, rescue and checkpoint restore passed for all seven ships');
+{
+ // Ram the jetty at speed with cargo aboard: one parcel goes over the side
+ // astern, stays in deep water, and can be picked up again.
+ const log=[],nav=navigation(kind=>log.push(kind)),{g}=nav;
+ nav.reset(0);nav.action();
+ for(const parcel of g.parcels)helm(nav,parcel,80,()=>g.found[g.parcels.indexOf(parcel)]);
+ assert.equal(g.cargo,3);
+ helm(nav,[12,150],80,()=>Math.hypot(g.x-12,g.z-150)<10);
+ helm(nav,[12,100],30,()=>log.includes('spill'));
+ assert.ok(log.includes('spill'),'A hard arrival spilt nothing: '+log.slice(-4));
+ assert.equal(g.cargo,2);assert.equal(g.spills,1);assert.deepEqual(g.found,[true,true,false]);
+ const [px,pz]=g.parcels[2];
+ assert.ok(pz>=140&&Math.hypot(px-g.x,pz-g.z)>15,'Spilt parcel at '+px+' '+pz);
+ assert.ok(g.speed<1);
+ helm(nav,[px,pz],60,()=>g.found[2]);
+ assert.equal(g.cargo,3,'The spilt parcel could not be recovered');
+ // A gentle touch on the same jetty costs nothing.
+ helm(nav,[12,146],60,()=>Math.hypot(g.x-12,g.z-146)<8,{brake:true});
+ const count=log.filter(k=>k==='spill').length;
+ for(let k=0;k<600;k++){nav.step(1/60,{forward:g.speed<2.4?1:-1,turn:Math.max(-1,Math.min(1,-g.yaw*2))})}
+ assert.equal(log.filter(k=>k==='spill').length,count);assert.equal(g.cargo,3);
+ // A hard knock under tow parts the line and leaves the skiff adrift there.
+ nav.reset(2);nav.action();
+ helm(nav,[g.skiff.x,g.skiff.z],90,()=>nav.canTow());nav.action();
+ assert.equal(g.skiff.state,'tow');
+ helm(nav,[12,150],150,()=>Math.hypot(g.x-12,g.z-150)<10);
+ helm(nav,[12,100],30,()=>g.skiff.state!=='tow');
+ assert.equal(g.skiff.state,'adrift');assert.ok(log.includes('part'));assert.equal(g.rescued,false);
+ helm(nav,[g.skiff.x,g.skiff.z],60,()=>nav.canTow());
+ assert.ok(nav.canTow(),'The skiff could not be picked up again');
+ nav.action();assert.equal(g.skiff.state,'tow')
+}
+console.log('Hard arrival, spill, recovery and parted tow passed');
 

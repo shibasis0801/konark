@@ -4,6 +4,7 @@ import {nearHome} from './plan.js';
 import * as T from 'three';
 import {v,col,PI,TAU,sin,cos,mix,smooth,clamp,grid,dice,Batch} from './geometry.js';
 import {shore} from './sea.js';
+import {translucent,sway} from './thin.js';
 // Branched foliage for the coast. Instance small plants across the sand, but
 // vary their height, lean and colouring with the shape of the dune.
 export function dunes(group,height,tree,clock){
@@ -97,17 +98,20 @@ export function dunes(group,height,tree,clock){
  const leaf=new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true});
  leaf.onBeforeCompile=s=>{
    s.uniforms.breeze=clock;
-   s.vertexShader='uniform float breeze;\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+   s.vertexShader='uniform float breeze;\n'+sway+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
     #ifdef USE_INSTANCING
     vec2 origin=instanceMatrix[3].xz;
     float gust=sin(breeze*.72+origin.x*.31+origin.y*.217);
     transformed.x+=position.y*(gust*.056+.019*cos(breeze*1.8+origin.y+position.x*3.21));
+    #else
+    transformed+=palmSway(position,breeze)+leafFlutter(position,breeze);
     #endif
    `);
    s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>',`
-     outgoingLight+=diffuseColor.rgb*vec3(.174,.19,.102);
+     outgoingLight+=diffuseColor.rgb*vec3(.094,.105,.058);
      #include <opaque_fragment>`)
  };
+ translucent(leaf,{pass:.82,tint:[1.32,1.22,.42],sheen:.3,gloss:22,rim:.05});
  // Keep the original blade centres and wind phases in distant clusters.
  // A wider blade represents a few neighbouring leaves below pixel size.
  function canopy(g,kind,step){
@@ -190,8 +194,14 @@ export function dunes(group,height,tree,clock){
    }
  }
  function finish(bark){
+   const leaning=bark.clone();
+   leaning.onBeforeCompile=s=>{
+     s.uniforms.breeze=clock;
+     s.vertexShader='uniform float breeze;\n'+sway+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+       transformed+=palmSway(position,breeze);`)
+   };
    for(const {timber,far,matter} of palms.values()){
-     const trunk=timber.put(group,bark),fronds=matter.put(group,leaf);
+     const trunk=timber.put(group,leaning),fronds=matter.put(group,leaf);
      trunk.geometry.computeBoundingBox();fronds.geometry.computeBoundingBox();
      levels(trunk,trunk.geometry.boundingBox,[[73,far.build()]]);
      levels(fronds,fronds.geometry.boundingBox,[[93,canopy(fronds.geometry,0,3)]])

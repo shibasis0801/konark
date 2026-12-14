@@ -56,6 +56,10 @@ export function voices(){
     if(what==='salvage'){bell(411,0,.111);bell(618,.169,.082)}
     if(what==='moor'||what==='bump'){tone(129,.47,.56,0,33,'triangle');tone(108,.19,.87,.172,57)}
     if(what==='take'){bell(317);bell(472,.19,.133)}
+    // A line taken aboard, a line parting, and cargo going over the side.
+    if(what==='tow'){bell(330,0,.09);bell(440,.21,.07);tone(96,.2,.34,.05,61,'triangle',.02)}
+    if(what==='part'){tone(1480,.13,.085,0,310,'triangle',.002);tone(118,.4,.5,.03,41,'triangle')}
+    if(what==='spill'){tone(840,.07,.46,.1,170,'triangle',.02);tone(520,.05,.6,.22,120,'triangle',.05);tone(92,.33,.7,.08,38,'triangle')}
     if(what==='light'||what==='wish'){
        for(const [f,t] of [[154,0],[231,.5],[308,.865],[387,1.62],[462,1.92],[615,2.11],[308,3.16],[154,4.82]])bell(f,t);
        horn(1.17,.8);horn(4.55,1.05)
@@ -64,7 +68,7 @@ export function voices(){
  function step(g){
    if(!c)return;
    const enclosed=Math.abs(g.z)<9.5&&g.x>-23&&g.x<21.5;
-   surf.gain.setTargetAtTime((enclosed?.14:1)*(g.phase==='sail'?(.083+.025*g.speed):.021+.154*clamp((g.z-48)/49))*(1+.32*sin(g.run*1.36)),c.currentTime,.25);
+   surf.gain.setTargetAtTime((enclosed?.14:1)*(g.phase==='sail'?(.083+.025*g.speed)*(1+.5*(g.gust||0)):.021+.154*clamp((g.z-48)/49))*(1+.32*sin(g.run*1.36)),c.currentTime,.25);
    if(g.stride-lastFoot>.778){
       lastFoot=g.stride;const pitch=(g.z>83.8?143:g.z>56?69:112)+Math.random()*18;
       tone(pitch,.212,.182,0,pitch*.39,'triangle',.006);

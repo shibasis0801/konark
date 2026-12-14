@@ -72,7 +72,15 @@ export function panels(batch,root,material,cast=true){
 export function detailControl(scene,camera){
  const parts=[],animated=[],point=new T.Vector3();
  scene.traverse(o=>{if(o.screenDetail)parts.push(o);if(o.selectInstances)animated.push(o)});
- return (game,height)=>{
+ // The water's mirror is rippled and blurred, and is drawn again several
+ // times a second. It takes the coarsest tier of every surface that has one.
+ const coarse=on=>{
+   for(const o of parts){
+     const d=o.screenDetail;
+     o.geometry=on?d.ranges[d.ranges.length-1][1]:d.level<0?d.original:d.ranges[d.level][1]
+   }
+ };
+ return Object.assign((game,height)=>{
    const focal=height/(2*Math.tan(camera.fov*Math.PI/360));
    const bias=Math.max(.79,Math.min(2.5,focal/1030));
    for(const o of animated)o.selectInstances(camera,game,bias);
@@ -93,5 +101,5 @@ export function detailControl(scene,camera){
       d.level=level;
       o.geometry=level<0?d.original:d.ranges[level][1]
    }
- }
+ },{coarse})
 }

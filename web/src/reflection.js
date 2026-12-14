@@ -9,10 +9,11 @@ export function reflections(water,state){
  let last=-1,fov=-1,aspect=-1,phase=-1;
  water.onBeforeRender=function(r,scene,c,...args){
    const now=u.time.value,s=state();
-   const fast=s.game&&!s.busy&&(s.quality==='auto'||s.quality==='smooth');
+   const fast=s.game&&!s.busy&&(s.quality==='auto'||s.quality==='smooth'||s.quality==='fluid');
    // Broad, rippled highlights need less resolution than the eye buffer.
    // Stills and fixed High/4K/8K reuse the full-resolution reflection.
-   const width=fast?(r.domElement.width*r.domElement.height<1150000?960:1280):s.game&&!s.busy&&s.quality==='8k'?1664:2048;
+   const play=s.game&&!s.busy&&s.playing;
+   const width=fast?(r.domElement.width*r.domElement.height<1150000?960:1280):play&&s.quality==='8k'?1408:2048;
    if(width!==mirror.width){mirror.setSize(width,width*9/16);last=-1}
    if(s.game&&!s.busy&&s.playing&&now>=last&&now-last<.0501&&Math.abs(fov-c.fov)<.21&&aspect===c.aspect&&
       Math.abs(phase-u.lightLevel.value)<.018&&Math.abs(orientation.dot(c.quaternion))>.99996&&
@@ -20,7 +21,12 @@ export function reflections(water,state){
       u.eye.value.copy(c.position);
       return
    }
-   render.call(this,r,scene,c,...args);
+   // The near shadows are redrawn on odd frames. Keep to even ones, so
+   // that no frame pays for both.
+   if(play&&last>=0&&now-last<.11&&(s.frame&1)){u.eye.value.copy(c.position);return}
+   if(play)s.mirrorDetail?.(true);
+   try{render.call(this,r,scene,c,...args)}
+   finally{if(play)s.mirrorDetail?.(false)}
    eye.copy(c.position);orientation.copy(c.quaternion);
    fov=c.fov;aspect=c.aspect;phase=u.lightLevel.value;last=now
  };

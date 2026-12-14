@@ -10,43 +10,150 @@ export function cadence(){
  }
 }
 
-// Use completed game frames, not the time JavaScript took to queue GL work.
-// Ignore single spikes, e.g. a shader compile, a hidden tab or a save. The
-// slow recovery and hold-off prevent a busy view cycling resolution.
-export function pacing(steadyOutput=false){
- const scale=steadyOutput?[1,.92,.852,.80]:[1,.886,.776,.674,.587],up=[1,1.115,1.245,1.39,1.55,1.74,2];
- let ceiling=1,top=0;
- let level=0,last=-1,ms=0,count=0,miss=0,steady=0,allowRise=0,lastRise=-Infinity;
- function clear(){last=-1;ms=count=miss=steady=0}
- // Auto starts at the established budget, then earns additional pixels.
- // Do not sample above the physical display resolution or carry an old
- // resolution tier into a smaller window.
- function limit(value){
-   ceiling=Math.min(2,Math.max(1,value));
-   top=0;
-   while(-top<up.length-1&&ceiling>up[-top]*1.055)top--;
-   if(level<top)level=top
+// The refresh rate of the display, from the spacing of animation frames.
+// The shortest common spacing is one refresh, even when frames are skipped.
+export function refreshRate(){
+ const gaps=[];let last=-1,hz=60;
+ return {
+   see(now){
+     const dt=now-last;last=now;
+     if(dt<2.5||dt>70)return;
+     gaps.push(dt);
+     if(gaps.length<48)return;
+     gaps.sort((a,b)=>a-b);
+     const raw=1000/gaps[9];
+     gaps.length=0;
+     hz=[240,165,144,120,100,90,75,60,50].find(rate=>Math.abs(raw-rate)<rate*.06)??Math.round(raw)
+   },
+   get hz(){return hz}
  }
- function sample(now){
+}
+
+// When did the GPU finish a frame? A fence placed after the last command of
+// the frame is read at a few marks either side of the time allowed. The
+// answer arrives a frame or two later, without ever waiting on the GPU.
+export function completion(gl){
+ // Fractions of one frame period, counted from the moment the frame's
+ // last command was issued. Past one period and a third, a queue is forming.
+ const marks=[.7,.85,1,1.15,1.3,1.6],open=[],ready=[];
+ const signalled=sync=>{
+   const state=gl.clientWaitSync(sync,0,0);
+   return state===gl.ALREADY_SIGNALED||state===gl.CONDITION_SATISFIED
+ };
+ function close(row,mark){
+   if(row.closed)return;
+   row.closed=true;
+   for(const timer of row.timers)clearTimeout(timer);
+   gl.deleteSync(row.sync);
+   open.splice(open.indexOf(row),1);
+   if(mark>=0)ready.push(mark)
+ }
+ return {
+   marks,
+   submit(period){
+     while(open.length>3)close(open[0],marks.length);
+     const sync=gl.fenceSync?.(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
+     if(!sync)return;
+     gl.flush();
+     const start=performance.now();
+     const row={sync,timers:[],closed:false};
+     open.push(row);
+     marks.forEach((mark,k)=>row.timers.push(setTimeout(()=>{
+       if(row.closed)return;
+       if(signalled(row.sync))close(row,k);
+       else if(k===marks.length-1)close(row,marks.length)
+     },mark*period)))
+   },
+   collect(){const seen=ready.slice();ready.length=0;return seen},
+   clear(){while(open.length)close(open[0],-1);ready.length=0}
+ }
+}
+
+// Hold the frame rate by changing how many pixels are shaded.
+//
+// Dropped frames are the proof that the budget is exceeded: two in one
+// second lower the sample count at once. The time at which the GPU finishes
+// each frame (see completion above) gives warning before that. Frames that
+// leave the GPU well inside one period leave room to shade more. Frames
+// that take a period and a third are queueing, and the count comes down
+// before any is dropped. A rise that fails is not tried again for a minute,
+// then two, then four.
+export function governor({min,max,start=1,step=1.075}){
+ const ladder=[];
+ for(let r=min;r<max*1.001;r*=step)ladder.push(r);
+ const nearest=value=>ladder.reduce((best,r,i)=>Math.abs(r-value)<Math.abs(ladder[best]-value)?i:best,0);
+ let level=nearest(start),top=ladder.length-1;
+ let last=-1,ms=0,count=0,miss=0,seen=0,ignore=0,calm=0,queued=0,quiet=-1;
+ let holdRise=0,lastRise=-Infinity,stuck=0,finish=0,roof=Infinity,roofUntil=0,backoff=0;
+ const tally=new Array(7).fill(0);
+ function clear(){last=-1;ms=count=miss=seen=0;tally.fill(0)}
+ // Do not shade beyond the physical display or carry a tier from a larger window.
+ function limit(value){
+   top=ladder.length-1;
+   while(top>0&&ladder[top]>value*1.03)top--;
+   if(level>top)level=top
+ }
+ // refresh: ms between refreshes of the display. A frame rate that does not
+ // divide the refresh rate is presented in uneven steps, each a whole number
+ // of refreshes, and only a step longer than the longest of those is a miss.
+ function sample(now,period,marks,readings,refresh=period){
+   period=Math.max(period,refresh);
+   const late=(Math.ceil(period/refresh-.02)+.45)*refresh;
+   if(quiet<0)quiet=now+2600;
    const dt=now-last;
-   if(last<0||dt>240||dt<=0){clear();last=now;return false}
-   last=now;ms+=Math.min(dt,68);count++;
-   if(dt>23)miss++;
-   if(ms<1080)return false;
-   const fraction=miss/count,average=ms/count;
-   count=miss=ms=0;
-   if((fraction>.148&&average>17.6)||average>18.32){
-     steady=0;
-     if(level===scale.length-1)return false;
-     level=Math.min(level+(average>39?2:1),scale.length-1);
-     allowRise=now+(steadyOutput?(now-lastRise<3500?11400:2350):now-lastRise<4000?26000:6500);
-   }else{
-     steady=(average<16.97||fraction<.031&&average<17.45)?steady+1:0;
-     if(level===top||steady<(steadyOutput?2:level<=0?3:5)||now<allowRise)return false;
-     steady=0;lastRise=now;level--;allowRise=now+(steadyOutput?2300:level<0?3300:6200)
+   if(last<0||dt>15*period||dt<=0||now<quiet){clear();last=now;if(readings)readings.length=0;return false}
+   last=now;
+   if(ignore>0){ignore--;return false}
+   if(readings)for(const mark of readings){tally[mark]++;seen++}
+   ms+=Math.min(dt,4*period);count++;
+   if(dt>late)miss++;
+   if(ms<1000)return false;
+   const average=ms/count,dropped=miss,share=miss/count;
+   // The mark by which four frames in five had finished.
+   let done=-1;
+   if(seen>=count*.5)for(let k=0,sum=0;k<tally.length;k++){
+     sum+=tally[k];
+     if(sum>=.8*seen){done=k;break}
    }
-   last=-1;
+   ms=count=miss=seen=0;tally.fill(0);
+   finish=done<0?0:done<marks.length?marks[done]*period:-marks[marks.length-1]*period;
+   const before=level,ceiling=Math.min(top,now<roofUntil?roof:Infinity);
+   const short=dropped>=2||average>1.06*period;
+   // Still dropping frames with nothing left to give up.
+   stuck=short&&level===0?stuck+1:0;
+   queued=done>=5?queued+1:0;
+   if(short||queued>=2){
+     if(now-lastRise<8000&&level>0){
+       // The last rise was a step too far for this view. Count it once,
+       // however long the frames stay slow afterwards.
+       backoff=Math.min(300000,backoff?backoff*2:60000);
+       roof=level-1;roofUntil=now+backoff;lastRise=-Infinity
+     }
+     level=Math.max(0,level-(share>.35?2:1));
+     calm=queued=0;holdRise=now+5000
+   }else if(dropped){
+     calm=0
+   }else if(done>=4){
+     calm=0
+   }else{
+     // One step adds about a tenth to the frame. Frames leaving the GPU
+     // early are evidence enough after two seconds. Otherwise a browser
+     // may only report completion once a frame, so wait for a long clean
+     // spell and try a single step.
+     calm+=done>=0&&done<=1?5:1;
+     if(calm>=10&&now>holdRise&&level<ceiling){
+       // A roof that lapsed a minute ago without trouble is forgotten.
+       if(now>roofUntil+60000)backoff=0;
+       level++;calm=0;lastRise=now;holdRise=now+2500
+     }
+   }
+   if(level===before)return false;
+   // Let a queue drain before judging the new size.
+   ignore=4;last=-1;quiet=now+1200;
    return true
  }
- return {sample,clear,limit,get ratio(){return level<0?Math.min(ceiling,up[-level]):scale[level]}}
+ // finish: ms by which four frames in five were complete (negative: later than that; 0: unknown).
+ return {sample,clear,limit,get ratio(){return ladder[level]},get stuck(){return stuck},get finish(){return finish},
+   rest(){quiet=-1;clear()},
+   set(value){level=Math.min(top,nearest(value));stuck=0;quiet=-1;clear()}}
 }

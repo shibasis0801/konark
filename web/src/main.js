@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {output8k} from './output.js';
-import {pacing,cadence} from './pacing.js';
+import {governor,cadence,completion,refreshRate} from './pacing.js';
 import {movingFilter} from './filter.js';
 import {detailControl} from './detail.js';
 import {reflections} from './reflection.js';
@@ -49,16 +49,18 @@ async function start(){
  const echo=interiors(world,m,clock,fire);
  skylight(world,m,clock,sun);
  const wakes=water.material.uniforms.motion.value;
- const draw=finish(renderer,scene,camera,light.key);
+ const draw=finish(renderer,scene,camera,light);
  const selectDetail=detailControl(scene,camera),playShadows=movingFilter(scene);
  const seaVisible=reflections(water,()=>S);
  const controls=new OrbitControls(camera,canvas);
  controls.enableDamping=true;controls.dampingFactor=.087;controls.enablePan=false;controls.rotateSpeed=.47;controls.zoomSpeed=.72;
  controls.minPolarAngle=.12;controls.maxPolarAngle=PI*.538;
  controls.enableZoom=true;
- const rate=pacing(),eightRate=pacing(true);
- eightRate.limit(2);
- const S={quality:'auto',view:'landfall',index:0,progress:.695,playing:!matchMedia('(prefers-reduced-motion: reduce)').matches,hidden:false,ultra:innerWidth>760,busy:false,refine:false};
+ // Shaded pixels per frame, relative to each mode's opening size. 8K
+ // reconstruction shades between 30% and 67% of the output grid per axis.
+ const rate=governor({min:.587,max:2,start:1}),eightRate=governor({min:.6,max:1.34,start:.86}),fluidRate=governor({min:.66,max:2,start:1});
+ const screenRate=refreshRate();
+ const S={quality:'auto',view:'landfall',index:0,progress:.695,playing:!matchMedia('(prefers-reduced-motion: reduce)').matches,hidden:false,ultra:innerWidth>760,busy:false,refine:false,frame:0};
  let last=0,previous,anim=null,drag=false,rendered=false,manual=false,dirty=true;
  const due=cadence();
  const originals=stream(m.tex,()=>{dirty=true});
@@ -84,14 +86,15 @@ async function start(){
  const eight=()=>S.game?S.quality==='8k':S.photo8k&&S.ultra;
  let temporalAA=false;
  const size=(resample=false)=>{
+   if(S.quality!=='fluid')S.fluid60=false;
    if(refining){interrupted=true;return}
    resetPhoto();
    camera.aspect=Math.max(1,innerWidth)/Math.max(1,innerHeight);camera.updateProjectionMatrix();
    const area=Math.max(1,innerWidth*innerHeight);
    if(eight()){
      temporalAA=true;
-     if(!resample)eightRate.clear();
-     const {x,y,w,h}=output8k(innerWidth,innerHeight,S.game?eightRate.ratio:1);
+     if(!resample)eightRate.rest();
+     const {x,y,w,h}=output8k(innerWidth,innerHeight,S.game?eightRate.ratio:1,S.game?.3:.4);
      inputSize.set(w,h);
      if(canvas.width!==x||canvas.height!==y||renderer.getPixelRatio()!==1)renderer.setDrawingBufferSize(x,y,1);
      const note=document.getElementById('renderSize');
@@ -100,11 +103,11 @@ async function start(){
      dirty=true;
      return
    }
-   const gameWidth=Number(S.quality)||0,auto=S.quality==='auto',native=S.quality==='native';
+   const gameWidth=Number(S.quality)||0,auto=S.quality==='auto',native=S.quality==='native',fluid=S.quality==='fluid';
    const panel=Math.min(devicePixelRatio||1,Math.sqrt(20480000/area),maxSurface/Math.max(innerWidth,innerHeight));
    const wide=innerWidth>700&&!navigator.connection?.saveData;
-   temporalAA=S.game&&(auto||native)&&innerWidth>700&&capable;
-   rate.clear();
+   temporalAA=S.game&&(auto||native||fluid)&&innerWidth>700&&capable;
+   if(!resample){rate.rest();fluidRate.rest()}
    let gameRatio=Math.min(devicePixelRatio||1.2,1.5,Math.sqrt((S.quality==='smooth'?990000:2180000)/area));
    if(S.game&&auto){
      // Base the first frame on the window's pixel count. A wide desktop
@@ -114,6 +117,15 @@ async function start(){
      const floor=Math.min(gameRatio,Math.sqrt((wide?1650000:534000)/area));
      gameRatio=Math.max(floor,gameRatio*rate.ratio);
    }
+   // Twice the frames from the same GPU: a smaller picture, rebuilt from
+   // fewer fresh samples, on the display's own refresh.
+   let fluidOutput=0;
+   if(S.game&&fluid){
+     fluidOutput=Math.min(panel,Math.sqrt(7400000/area));
+     gameRatio=Math.min(fluidOutput,Math.sqrt(2500000/area));
+     fluidRate.limit(fluidOutput/gameRatio);
+     gameRatio=Math.max(Math.min(gameRatio,Math.sqrt(1150000/area)),gameRatio*fluidRate.ratio)
+   }
    if(S.game&&native){originals.load();gameRatio=panel}
    if(S.game&&gameWidth){
       originals.load();
@@ -121,12 +133,13 @@ async function start(){
       gameRatio=Math.min(Math.min(gameWidth,maxSurface)/max,(gameWidth*9/16)/min);
    }
    inputSize.set(Math.floor(innerWidth*gameRatio),Math.floor(innerHeight*gameRatio));
-   const present=temporalAA&&auto&&wide?Math.min(panel,gameRatio*1.24):gameRatio;
+   const present=fluidOutput||(temporalAA&&auto&&wide?Math.min(panel,gameRatio*1.24):gameRatio);
    const pixelRatio=S.game?present:S.ultra?Math.min(2.6,Math.sqrt(8294400/area),renderer.capabilities.maxTextureSize/Math.max(innerWidth,innerHeight)):Math.min(devicePixelRatio,1.42,Math.sqrt(1900000/area));
    renderer.setDrawingBufferSize(innerWidth,innerHeight,pixelRatio);
    if(S.game){
      const note=document.getElementById('renderSize');
-     note.hidden=!gameWidth&&!auto&&!native;
+     note.hidden=!gameWidth&&!auto&&!native&&!fluid;
+     if(fluid)note.textContent=canvas.width.toLocaleString('en-US')+' × '+canvas.height.toLocaleString('en-US')+' output · '+inputSize.x+' × '+inputSize.y+' samples · '+(S.fluid60?'This view cannot hold '+screenRate.hz+' fps here. Holding 60.':'Aims for '+Math.max(60,screenRate.hz)+' fps.');
      if(native)note.textContent=canvas.width.toLocaleString('en-US')+' × '+canvas.height.toLocaleString('en-US')+' · Fixed display resolution.';
      if(auto)note.textContent=canvas.width.toLocaleString('en-US')+' × '+canvas.height.toLocaleString('en-US')+(inputSize.x!==canvas.width?' output · '+inputSize.x+' × '+inputSize.y+' samples':'')+' · Aims for 60 fps.';
      if(gameWidth)note.textContent=canvas.width.toLocaleString('en-US')+' × '+canvas.height.toLocaleString('en-US')+' in motion · '+(gameWidth>3840?'8K needs a powerful GPU. Choose Auto for smoother play.':'Choose Auto if the frame rate drops.')
@@ -233,6 +246,7 @@ async function start(){
  window.addEventListener('resize',()=>{if(S.busy)return;size();if(!manual)position(template())});
  function update(now,once=false){
    const dt=last?clamp((now-last)/1000,0,.085):0;last=now;
+   S.frame=(S.frame+1)%1024;S.mirrorDetail=selectDetail.coarse;
    if(S.game){
      const elapsed=lastGame?clamp((now-lastGame)/1000,0,.185):dt;
      if(S.playing){
@@ -260,7 +274,7 @@ async function start(){
 
    light.setTime(S.game?game.light():S.sky??(['landfall','deck','escort'].includes(S.view)?1:0));
    fishing(clock.value);birdsFly(clock.value,S.game?game.g:null);clockCam();echo(game?.g);life.update(game?.g,clock.value,S.game,S.view);
-   scene.fog.density=mix(.000365,.000762,smooth(.1,.6,S.progress))*(1-.49*smooth(55,205,camera.position.y));water.position.x=camera.position.x;water.position.z=camera.position.z;
+   water.material.uniforms.ownHaze.value=draw.post?0:1;scene.fog.density=draw.post?1e-7:mix(.000365,.000762,smooth(.1,.6,S.progress))*(1-.49*smooth(55,205,camera.position.y));water.position.x=camera.position.x;water.position.z=camera.position.z;
    // Don't render the reflected world through the floor of the precinct.
    water.visible=seaVisible(camera,controls.target);
    playShadows.value=S.game;
@@ -302,20 +316,41 @@ async function start(){
    }
  }
  let settle=0,lastGame=0;
+ const finished=completion(gl),meter=document.getElementById('frameRate');
+ let shown=0,pace=16.7,slowest=0,stamp=-1,readout=0;
  function tick(now){
    requestAnimationFrame(tick);
+   screenRate.see(now);
    if(document.hidden||S.busy||refining)return;
-   if(!due(now,S.game?60:45))return;
+   // Play runs at 60 frames a second. The fluid mode follows a faster
+   // display for as long as the GPU keeps up with it.
+   const hz=!S.game?45:S.quality==='fluid'&&!S.fluid60?Math.max(60,screenRate.hz):60;
+   if(!due(now,hz))return;
    if(S.game&&S.playing&&!dirty&&game.reduced()){lastGame=now;return}
    if(!anim&&walker.update(now))dirty=true;
    if(dirty||S.playing||anim||drag)settle=(!S.game&&eight()&&!S.refine)?16:manual?12:1;
    if(settle>0){
      if(refined&&S.playing)resetPhoto();
-     if(S.game&&S.playing){
-       if(S.quality==='auto'&&rate.sample(now))size();
-       if(S.quality==='8k'&&now>streamAfter+900&&eightRate.sample(now))size(true);
+     const governed=S.game&&S.playing?(S.quality==='auto'?rate:S.quality==='8k'?eightRate:S.quality==='fluid'?fluidRate:null):null;
+     if(governed){
+       const refresh=1000/screenRate.hz,period=Math.max(1000/hz,refresh),seen=finished.collect();
+       if(!(S.quality==='8k'&&now<=streamAfter+900)&&governed.sample(now,period,finished.marks,seen,refresh))size(true);
+       if(S.quality==='fluid'&&!S.fluid60&&hz>60&&fluidRate.stuck>=3){S.fluid60=true;fluidRate.set(1);size(true)}
+     }else finished.clear();
+     settle--;update(now);finishAfter=now+515;
+     if(governed)finished.submit(1000/hz);
+     if(S.showRate&&S.game&&S.playing){
+       // Shown twice a second: the average rate and the slowest frame.
+       const dt=stamp<0?pace:Math.min(250,now-stamp);
+       pace+=(dt-pace)*.06;slowest=Math.max(slowest,dt);
+       if(now>readout){
+         readout=now+500;
+         const end=governed?.finish||0;
+         meter.textContent=Math.round(1000/pace)+' fps  ·  slowest '+slowest.toFixed(1)+' ms  ·  '+(end?'GPU done '+(end<0?'after '+(-end).toFixed(1):'by '+end.toFixed(1))+' ms  ·  ':'')+inputSize.x+' × '+inputSize.y+' → '+canvas.width+' × '+canvas.height;
+         slowest=0
+       }
      }
-     settle--;update(now);finishAfter=now+515
+     stamp=S.game&&S.playing?now:-1
    }else{
      last=now;
      if(S.refine&&!refined&&!S.playing&&now>finishAfter){
@@ -387,7 +422,7 @@ async function start(){
      if(key==='paving')walker.kneel()
    }else if(study.visit(key==='surya'?'sun':key)&&!navigator.connection?.saveData)originals.load();
  }
- game=gameplay(S,{ships,camera,canvas,size,save,maxSurface,capable,paint(){dirty=true},sound:interfaceAPI.gameSound,
+ game=gameplay(S,{ships,camera,canvas,size,save,maxSurface,capable,refresh:()=>screenRate.hz,paint(){dirty=true},sound:interfaceAPI.gameSound,
    enter(){
       if(S.inspecting)study.toggle(false);
       S.refine=false;S.game=true;S.index=game.g.ship;S.progress=.695;

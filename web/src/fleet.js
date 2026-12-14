@@ -1,7 +1,10 @@
+import {translucent} from './thin.js';
 import {panels} from './detail.js';
 import * as T from 'three';
 import {companion} from './courses.js';
 import {floatShip} from './swell.js';
+import {gustWind} from './sea.js';
+import {gustPace} from './navigation.js';
 import {at,v,PI,TAU,sin,cos,dice,col,mix,clamp,Batch,grid,mesh} from './geometry.js';
 
 // Each row defines one imagined homeward voyage, not the manifest of a particular year.
@@ -273,6 +276,7 @@ function ship(parent,m,i,time,call){
        outgoingLight*=1.-.17*exp(-abs(uv.x-.49-.135*sin(uv.y*3.141593))*48.);
        #include <opaque_fragment>`);
    };
+   translucent(mat,{pass:.66,tint:[1.14,.93,.66]});
    const panel=mesh(sailGroup,sail,mat,true,true);
    const depth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,side:T.DoubleSide});
    depth.onBeforeCompile=shapeSail;panel.customDepthMaterial=depth;
@@ -310,7 +314,7 @@ export function fleet(scene,m,time){
  const call={value:40},ships=ports.map((_,i)=>ship(scene,m,i,time,call));
  const uniforms=ships.map(()=>new T.Vector4());
  function move(p,t){
-   call.value=40;
+   call.value=40;gustWind.value.set(sin(.25)*gustPace,cos(.25)*gustPace,t,.55);
    for(const b of ships){
       b.userData.hoist.value=1;
       b.userData.wind.value.set(1+.056*sin(.98*t+b.position.z*.063),sin(t*.41+b.position.x*.097)*.34,b.userData.wind.value.z);
@@ -330,6 +334,8 @@ export function fleet(scene,m,time){
  const peers=ships.slice(1).map(()=>({}));
  function helm(g,t,wakes){
    call.value=g.run-g.lastCall;
+   // The water shows the gusts where the helm will find them.
+   gustWind.value.set(sin(g.course.wind)*gustPace,cos(g.course.wind)*gustPace,g.run,1);
    const sea=g.phase==='sail'||g.phase==='ready';
    ships.forEach((b,i)=>{
      const s=ports[i][5];
@@ -346,7 +352,7 @@ export function fleet(scene,m,time){
        wakes[i]=peer.fade*(g.phase==='ready'?.15:1)
      }
      const relative=(sea&&i===g.ship&&g.phase!=='ready'?g.wind:.25+.22*sin(t*.317+i))-turn;
-     const pressure=(.69+.28*cos(relative))*(1+.085*sin(.91*t+z*.026)+.036*cos(1.71*t+i));
+     const pressure=(.69+.28*cos(relative))*(1+.085*sin(.91*t+z*.026)+.036*cos(1.71*t+i))*(i===g.ship&&g.phase==='sail'?1+.13*g.gust:1);
      b.userData.wind.value.set(pressure,sin(relative),i*1.87+z*.041);
      for(const [spar,span,sheet] of b.userData.reefs){
        const lift=span*(1-b.userData.hoist.value);
@@ -354,7 +360,9 @@ export function fleet(scene,m,time){
        else spar.position.y=lift
      }
      b.position.set(x,0,z);floatShip(b,turn,t,s);
-     if(i===g.ship)b.rotation.z+=g.rudder*.041*clamp(g.speed/6);
+     // The helm rolls her a little, and the wind on the beam lays her over
+     // to leeward, further in a gust.
+     if(i===g.ship)b.rotation.z+=g.rudder*.041*clamp(g.speed/6)+(g.phase==='sail'?sin(g.wind-turn)*(.03+.036*g.gust)*g.power:0);
      uniforms[i].set(x,z,turn,s)
    });
  }

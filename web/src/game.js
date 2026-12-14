@@ -12,14 +12,45 @@ const reduced=matchMedia('(prefers-reduced-motion: reduce)'),touch=matchMedia('(
 const elapsed=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
 const wrap=a=>Math.atan2(sin(a),cos(a));
 const copy=(node,txt)=>{if(node.textContent!==txt)node.textContent=txt};
-const storeKey='konark.v3.best';
+const storeKey='konark.v3.best',checkKey='konark.v3.checkpoint',bindKey='konark.v3.keys';
+// Actions that can be moved to another key. The arrows, Enter, Space, Esc and P stay where they are.
+const actions=[['left','Steer or step left','a'],['right','Steer or step right','d'],['up','Raise sail or walk on','w'],['down','Lower sail or step back','s'],
+ ['act','Interact','e'],['run','Run','shift'],['view','Bow view','v'],['crouch','Crouch','c'],['center','Recentre the view','r'],['mute','Sound','m']];
+const defaults=Object.fromEntries(actions.map(([name,,key])=>[name,key]));
+const assignable=k=>/^[a-z0-9]$/.test(k)||['shift','capslock','backspace',',','.','/',';','[',']','-','='].includes(k);
+const keyName=k=>k.length===1?k.toUpperCase():k==='capslock'?'Caps':k[0].toUpperCase()+k.slice(1);
 export function gameplay(S,api){
  const {ships,camera,canvas}=api,menu=id('pauseMenu'),root=id('voyage'),keys=new Set(),voice=voices();
  const nav=navigation(event),{g,sailing,target,distance}=nav;
  let phase='',useTimer=-1,bow=false,aim=0,pitch=0,focus=0,stick=null,stickX=0,stickY=0;
  let activeSound=true,initiated=false,lastAudio=false,twilight=null,zoom=1,braking=false,fast=false;
  let launching=false,blend=0,walkPitch=0,knelt=false,lower=0,best=null,reveal=false,tipStamp=0;
+ let gustTip=false,skiffTip=false,greeted=false;
+ let joypad=null,padUsed=false,padTurn=0,padMove=0,padSail=0,padSlow=false,padRun=false,padLoop=0,padStamp=0;
+ const queue=[],padHeld=[];
  const active=()=>S.game&&S.playing&&!menu.open&&!S.busy&&g.phase!=='ready'&&!reveal;
+ // Keys. What is stored is checked before use, since it may be older than this build.
+ let bound={...defaults},inverse={},rebinding=null;
+ try{
+   const kept=JSON.parse(localStorage.getItem(bindKey));
+   for(const [name] of actions)if(typeof kept?.[name]==='string'&&assignable(kept[name]))bound[name]=kept[name];
+   if(new Set(Object.values(bound)).size!==actions.length)bound={...defaults}
+ }catch{}
+ const remap=()=>{inverse=Object.fromEntries(actions.map(([name,,key])=>[bound[name],key]))};
+ remap();
+ // The rest of the game reads the original letters, whatever key now sends them.
+ const letters=Object.values(defaults);
+ const canon=k=>Object.hasOwn(inverse,k)?inverse[k]:letters.includes(k)?null:k;
+ const K=name=>keyName(bound[name]);
+ // Checkpoints: the voyage as it stood at the last parcel, tow or landing.
+ const kept=()=>{try{return JSON.parse(localStorage.getItem(checkKey))}catch{return null}};
+ const offer=()=>{id('resumeVoyage').hidden=!kept()};
+ function save(){
+   if(g.exploring||!['sail','foot','flame'].includes(g.phase))return;
+   try{localStorage.setItem(checkKey,JSON.stringify(nav.snapshot()))}catch{}
+   offer()
+ }
+ function forget(){try{localStorage.removeItem(checkKey)}catch{}offer()}
  const mouse=mouseLook(canvas,{active,turn:lookAround,interact:act,center,pause});
  const keyFor=i=>i?storeKey+'.'+i:storeKey;
  const results=ports.map((_,i)=>{try{return JSON.parse(localStorage.getItem(keyFor(i)))||null}catch{return null}});
@@ -47,7 +78,7 @@ export function gameplay(S,api){
    if(!reduced.matches)id('changeover').animate([{opacity:.42},{opacity:0}],{duration:430})
  }
  id('nextShip').onclick=()=>changeShip(1);id('prevShip').onclick=()=>changeShip(-1);
- const pins=Array.from({length:4},(_,i)=>{
+ const pins=Array.from({length:5},(_,i)=>{
     const div=document.createElement('div');div.className='pin'+(i?' optional':'');
     const title=document.createElement('b'),label=document.createElement('span');
     div.append(title,label);id('targets').appendChild(div);
@@ -74,39 +105,46 @@ export function gameplay(S,api){
    switch(type){
      case 'hoist':
        blend=reduced.matches?1:0;
-       document.activeElement?.blur();mouse.request();
+       document.activeElement?.blur();mouse.request();save();
        notice('Home from '+from(g.ship),touch.matches?'Steer with the stick. Pass close to drifting cargo to recover it.':'A and D steer. Move the mouse to look. Sail close to cargo to collect it.',6.2);break;
      case 'conch':notice('The fleet answers','The lookouts are marking lost cargo.',2.76);break;
      case 'reef':notice('Sail lowered','Drift within 18 m of the pier and tie up.');break;
-     case 'bump':notice(txt,'',2.21);break;
-     case 'salvage':notice(txt+' recovered',g.cargo===3?'Every parcel is aboard. Make for the jetty.':g.cargo+' of 3 parcels aboard',3.4);break;
+     case 'bump':notice(txt,'',2.21);rumble(clamp(.25+g.impact/9),.3,clamp(g.impact/8)*260+90);break;
+     case 'salvage':notice(txt+' recovered',g.cargo===3?'Every parcel is aboard. Make for the jetty.':g.cargo+' of 3 parcels aboard',3.4);rumble(0,.45,90);save();break;
+     case 'spill':notice(txt+' went over the side','It is afloat astern. Come about to recover it.',5.2);rumble(1,.7,420);break;
+     case 'tow':notice('Line aboard','The skiff is in tow. She will slow you, so bring her in to the jetty.',5);rumble(.3,.5,160);save();break;
+     case 'part':notice('The tow line has parted','The skiff is adrift astern. Come about and pass another line.',5.2);rumble(1,.7,420);break;
      case 'moor':
        S.view='foot';bow=false;aim=0;pitch=0;zoom=1;walkPitch=.107;knelt=false;lower=0;
-       clear();shade();
-       notice(g.cargo?'Your cargo is bound for the market':'Back on shore',touch.matches?'Walk with the stick. Drag to look around.':'WASD to walk · Mouse to look · Shift to run',4.7);break;
-     case 'take':notice('“Welcome home from '+from(g.ship)+'.”','The lamp keeper hands you the flame. Take it up the steps.',4.35);break;
+       clear();shade();rumble(.5,.3,220);
+       notice(['Made fast','A steady landing','A clean landing · the crew cheer'][g.landing],touch.matches?'Walk with the stick. Drag to look around.':(padUsed?'Left stick to walk · Right stick to look · RT to run':K('up')+K('left')+K('down')+K('right')+' to walk · Mouse to look · '+K('run')+' to run'),4.7);
+       queue.push({at:g.run+5.2,top:g.rescued?'The fisher is home':g.cargo?'Your cargo is bound for the market':'Back on shore',
+         line:g.rescued?'His family is waiting where the jetty meets the sand.':g.cargo?'The porters will carry it up from the ship.':'',time:4.6});
+       save();break;
+     case 'take':notice('“Welcome home from '+from(g.ship)+'.”','The lamp keeper hands you the flame. Take it up the steps.',4.35);save();break;
      case 'guide':notice(g.phase==='foot'?'Find the keeper at the gate':'Climb the central stair','Follow the gold diamond',2.25);break;
      case 'light':{
-       const score=Math.round(400+g.cargo*150+Math.max(0,140-g.run)*3.5);
+       const score=Math.round(400+g.cargo*150+Math.max(0,140-g.run)*3.5+[0,50,110][g.landing]+(g.rescued?220:0));
        const record=!best||score>best.score;
+       forget();
        if(record){
-         best=results[g.ship]={score,cargo:g.cargo,time:g.time};
+         best=results[g.ship]={score,cargo:g.cargo,time:g.time,rescued:g.rescued};
          try{localStorage.setItem(keyFor(g.ship),JSON.stringify(best))}catch{}
        }
        copy(id('again'),'Sail from '+from(next()));
        copy(id('victory').querySelector('b'),tally()===7?'All seven home':'Home at last');
        copy(id('winTop'),record?'New best  ·  '+score+' points':'Voyage complete  ·  '+score+' points');
-       copy(id('victory').querySelector('p'),elapsed(g.time)+'  ·  '+g.cargo+' of 3 parcels saved  ·  '+tally()+' of 7 ships home');
+       copy(id('victory').querySelector('p'),elapsed(g.time)+'  ·  '+g.cargo+' of 3 parcels saved'+(g.rescued?'  ·  a fisher brought home':'')+(g.landing===2?'  ·  a clean landing':'')+'  ·  '+tally()+' of 7 ships home');
        notice('The lamps catch, one by one','',2);reveal=true;clear();mouse.release();shade();break
      }
      case 'wish':
        launching=true;g.yaw=PI;walkPitch=-.284;clear();shade();
-       notice('Boita Bandana','A light for every voyage',5);break;
+       notice('Boita Bandana',g.rescued?'A light for every voyage, and one from the fisher’s family':'A light for every voyage',5);break;
      case 'home':notice('Home from '+from(g.ship),g.release===null?'Return through the south gate to float a little boat.':'Come back to the jetty to sail again.');break
    }
  }
  function clear(){
-   keys.clear();braking=fast=false;mouse.clear();focus=0;stick=null;stickX=stickY=0;
+   keys.clear();braking=fast=false;mouse.clear();focus=0;stick=null;stickX=stickY=0;padTurn=padMove=padSail=0;padSlow=padRun=false;
    id('stick').firstElementChild.style.transform='none'
  }
  function enter(){
@@ -137,9 +175,24 @@ export function gameplay(S,api){
  function reset(start=false,ship=g.ship){
    if(g.exploring)history.replaceState(null,'','#play');
    if(menu.open)menu.close();clear();if(!start)mouse.release();nav.reset(ship);select();blend=0;useTimer=-1;phase='';tipStamp=0;
+   gustTip=skiffTip=greeted=false;queue.length=0;forget();
    aim=0;pitch=0;zoom=1;reveal=false;launching=false;bow=false;walkPitch=0;knelt=false;lower=0;
    S.view='sail';S.playing=true;id('victory').hidden=true;root.classList.remove('finished');
    if(start)act();api.paint()
+ }
+ // Put the voyage back as it stood at the last parcel, tow or landing.
+ function recall(){
+   const data=kept();
+   if(!data||S.busy||!S.game)return;
+   if(menu.open)menu.close();
+   clear();
+   if(!nav.restore(data)){forget();return}
+   select();blend=1;useTimer=-1;phase='';tipStamp=1;gustTip=skiffTip=true;greeted=false;queue.length=0;
+   aim=pitch=0;zoom=1;reveal=launching=bow=knelt=false;lower=0;walkPitch=g.phase==='sail'?0:.107;
+   S.view=g.phase==='sail'?'sail':'foot';S.playing=true;id('victory').hidden=true;root.classList.remove('finished');
+   setSound(true);shade();
+   notice('Back at the last checkpoint',g.phase==='sail'?g.cargo+' of 3 parcels aboard'+(g.skiff.state==='tow'?' · skiff in tow':''):g.phase==='foot'?'Find the keeper at the gate.':'Carry the flame up the south steps.',4.4);
+   document.activeElement?.blur();mouse.request();api.paint()
  }
  function resume(){
    if(menu.open)menu.close();S.playing=true;clear();setSound(true);api.paint();
@@ -149,9 +202,16 @@ export function gameplay(S,api){
    if(!S.game||menu.open||S.busy)return;
    S.playing=false;clear();mouse.release();setSound();
    id('walkTo').hidden=!g.exploring;
-   copy(id('missionBrief'),g.exploring?'The western passage leads to the sanctum. The dance pavilion stands beyond the east steps. Cross the outer gates to visit the village.':'Bring the ship from '+from(g.ship)+' to the jetty. Recover the lost cargo for extra points. Ashore, carry the keeper’s flame up the south steps. A swift passage earns a time bonus.');
-   copy(id('commands'),touch.matches?'Steer with the stick and drag to look. Hold Slow to drop sail, then push forward to hoist it. Tap the action when close.':'Move the mouse to look · Left click or E to interact\nHold right click to focus · Scroll to zoom · R resets the view\nA / D to steer · W / S to raise or lower sail · V for bow view\nWASD to walk · Shift to run · C to crouch · M for sound');
+   id('checkpoint').hidden=g.exploring||g.phase==='ready'||!kept();
+   rebinding=null;id('keyMap').hidden=true;id('controls').setAttribute('aria-expanded','false');
+   copy(id('missionBrief'),g.exploring?'The western passage leads to the sanctum. The dance pavilion stands beyond the east steps. Cross the outer gates to visit the village.':'Bring the ship from '+from(g.ship)+' to the jetty. Recover the lost cargo, and throw a line to the fisher adrift if you can spare the time. Dark, ruffled water marks a gust. Come alongside slowly: a hard knock sends cargo over the side. Ashore, carry the keeper’s flame up the south steps.');
+   commandText();
    copy(id('record'),best?origin()+'  ·  '+best.score+' points  /  '+elapsed(best.time)+'  /  '+best.cargo+' parcels':'');
+   if(fluid?.isConnected){
+     const hz=api.refresh();
+     fluid.hidden=fluid.disabled=hz<=60&&S.quality!=='fluid';
+     copy(fluid,'Graphics · '+Math.max(60,hz)+' fps')
+   }
    menu.showModal()
  }
  function free(){
@@ -188,6 +248,7 @@ export function gameplay(S,api){
  id('openGallery').onclick=id('gallery').onclick=gallery;
  id('dismissGame').onclick=id('resume').onclick=resume;id('pauseGame').onclick=pause;
  id('reset').onclick=()=>{reset(false);resume()};
+ id('resumeVoyage').onclick=id('checkpoint').onclick=recall;offer();
  id('again').onclick=()=>reset(true,next());id('wander').onclick=free;
  id('switchEye').onclick=eye;id('expand').hidden=!document.fullscreenEnabled;
  id('expand').onclick=async()=>{try{await(document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen());copy(id('expand'),document.fullscreenElement?'Windowed':'Fullscreen')}catch{}};
@@ -201,20 +262,81 @@ export function gameplay(S,api){
  }
  graphics.value=S.quality;
  graphics.onchange=()=>{S.quality=graphics.value;api.size()};
+ // The fast mode is offered once a display quicker than 60 Hz is measured.
+ const fluid=Array.from(graphics.options).find(opt=>opt.value==='fluid');
+ if(fluid&&(!api.capable||touch.matches))fluid.remove();
+ try{S.showRate=localStorage.getItem('konark.rate')==='1'}catch{}
+ const rate=id('showRate');
+ const rateLabel=()=>{copy(rate,'Frame rate · '+(S.showRate?'Shown':'Hidden'));rate.setAttribute('aria-pressed',S.showRate);id('frameRate').hidden=!S.showRate};
+ rate.onclick=()=>{S.showRate=!S.showRate;try{localStorage.setItem('konark.rate',S.showRate?'1':'0')}catch{}rateLabel()};
+ rateLabel();
  async function frame(w){
    if(S.busy)return;
    menu.close();await api.save(w);
    if(S.game&&!menu.open)menu.showModal()
  }
  id('gameCapture').onclick=()=>frame(7680);id('game4').onclick=()=>frame(3840);
- menu.addEventListener('cancel',e=>{e.preventDefault();resume()});
+ menu.addEventListener('cancel',e=>{
+   e.preventDefault();
+   if(rebinding){rebinding=null;keyRows();return}
+   resume()
+ });
+ // Controls: one row for each action. Choose a row, then press the new key.
+ const keyMap=id('keyMap');
+ function commandText(){
+   copy(id('commands'),touch.matches?'Steer with the stick and drag to look. Hold Slow to drop sail, then push forward to hoist it. Tap the action when close.':'Move the mouse to look · Left click or '+K('act')+' to interact\nHold right click to focus · Scroll to zoom · '+K('center')+' resets the view\n'+K('left')+' / '+K('right')+' to steer · '+K('up')+' / '+K('down')+' to raise or lower sail · '+K('view')+' for bow view\n'+K('up')+K('left')+K('down')+K('right')+' to walk · '+K('run')+' to run · '+K('crouch')+' to crouch · '+K('mute')+' for sound\nController: left stick to steer and walk · right stick to look · RT and LT for the sail · A to interact');
+ }
+ function labels(){
+   commandText();
+   copy(id('use').querySelector('kbd'),padUsed?'A':K('act'));
+   id('lockHelp').innerHTML='<span>Sound <kbd>'+K('mute')+'</kbd></span><span>Pause <kbd>Esc</kbd></span>';
+   phase=''
+ }
+ function keyRows(focus=''){
+   keyMap.replaceChildren(...actions.map(([name,label])=>{
+     const row=document.createElement('button'),what=document.createElement('span'),key=document.createElement('kbd');
+     row.type='button';row.dataset.action=name;
+     copy(what,label);copy(key,rebinding===name?'Press a key':K(name));row.append(what,key);
+     row.setAttribute('aria-label',label+': '+K(name)+'. Activate to change.');
+     row.onclick=()=>{rebinding=rebinding===name?null:name;keyRows(name)};
+     return row
+   }));
+   const restore=document.createElement('button');
+   restore.type='button';restore.id='keyDefaults';copy(restore,'Restore the original keys');
+   restore.onclick=()=>{bound={...defaults};rebinding=null;remap();try{localStorage.removeItem(bindKey)}catch{}labels();keyRows()};
+   keyMap.append(restore);
+   if(focus)keyMap.querySelector('[data-action='+focus+']')?.focus()
+ }
+ id('controls').onclick=()=>{
+   keyMap.hidden=!keyMap.hidden;rebinding=null;
+   id('controls').setAttribute('aria-expanded',String(!keyMap.hidden));
+   if(!keyMap.hidden)keyRows()
+ };
+ document.addEventListener('keydown',e=>{
+   if(!rebinding)return;
+   e.preventDefault();e.stopPropagation();
+   const k=/^Key[A-Z]$/.test(e.code)?e.code.slice(3).toLowerCase():e.key.toLowerCase(),name=rebinding;
+   rebinding=null;
+   if(assignable(k)){
+     // A key already in use changes places with the one it replaces.
+     const other=actions.find(([n])=>n!==name&&bound[n]===k);
+     if(other)bound[other[0]]=bound[name];
+     bound[name]=k;remap();clear();
+     try{localStorage.setItem(bindKey,JSON.stringify(bound))}catch{}
+     labels()
+   }
+   keyRows(name)
+ },true);
+ labels();
  document.addEventListener('visibilitychange',()=>{if(document.hidden&&S.game&&g.phase!=='ready')pause();setSound()});
  window.addEventListener('blur',()=>{if(active())pause();else clear()});
  // Use the same physical movement cluster on different keyboard layouts.
  const binding=e=>/^Key[A-Z]$/.test(e.code)?e.code.slice(3).toLowerCase():e.key.toLowerCase();
  const kd=e=>{
    if(!S.game||S.busy||e.altKey||e.ctrlKey||e.metaKey||menu.open)return;
-   const k=binding(e);
+   const k=canon(binding(e));
+   if(k===null)return;
+   if(padUsed){padUsed=false;labels()}
    if((k==='enter'||k===' ')&&e.target.tagName==='BUTTON'&&e.target.matches(':focus-visible'))return;
    if(!['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','shift','e','c','v','r','m','escape',' ','enter','p'].includes(k))return;
    e.preventDefault();
@@ -229,7 +351,76 @@ export function gameplay(S,api){
    keys.add(k)
  };
  document.addEventListener('keydown',kd);
- document.addEventListener('keyup',e=>keys.delete(binding(e)));
+ document.addEventListener('keyup',e=>keys.delete(canon(binding(e))));
+ // Controller, in the standard layout: left stick to steer and walk, right
+ // stick to look, triggers for the sail, A to act, X for the view, Y to
+ // recentre, Start to pause. It is read once a frame while one is connected.
+ const dead=n=>Math.abs(n)<.17?0:(n-Math.sign(n)*.17)/.83;
+ function rumble(strong,weak,ms){
+   if(!padUsed||reduced.matches)return;
+   try{joypad?.vibrationActuator?.playEffect?.('dual-rumble',{startDelay:0,duration:ms,strongMagnitude:strong,weakMagnitude:weak})?.catch?.(()=>{})}catch{}
+ }
+ function focusStep(n){
+   const scope=menu.open?menu:!id('victory').hidden?id('victory'):g.phase==='ready'?id('intro'):null;
+   if(!scope)return;
+   const list=Array.from(scope.querySelectorAll('button,select,input')).filter(el=>!el.disabled&&el.offsetParent!==null);
+   if(!list.length)return;
+   const i=list.indexOf(document.activeElement);
+   list[i<0?(n>0?0:list.length-1):(i+n+list.length)%list.length].focus()
+ }
+ function padPoll(now){
+   padLoop=requestAnimationFrame(padPoll);
+   joypad=Array.from(navigator.getGamepads?.()||[]).find(p=>p&&p.connected&&p.mapping==='standard')||null;
+   if(!joypad){padTurn=padMove=padSail=0;padSlow=padRun=false;return}
+   const dt=Math.min(.05,Math.max(0,(now-padStamp)/1000));padStamp=now;
+   const down=i=>!!joypad.buttons[i]?.pressed,value=i=>joypad.buttons[i]?.value||0,tap={};
+   for(const i of [0,1,2,3,8,9,12,13,14,15]){const on=down(i);tap[i]=on&&!padHeld[i];padHeld[i]=on}
+   const lx=dead(joypad.axes[0]||0),ly=dead(joypad.axes[1]||0),rx=dead(joypad.axes[2]||0),ry=dead(joypad.axes[3]||0);
+   if(!padUsed&&(lx||ly||rx||ry||value(6)>.2||value(7)>.2||Object.values(tap).some(Boolean))){padUsed=true;labels()}
+   padTurn=padMove=padSail=0;padSlow=padRun=false;
+   if(!S.game||S.busy||!padUsed)return;
+   if(menu.open){
+     const el=document.activeElement;
+     if(tap[9]||tap[1])resume();
+     else if(tap[12]||tap[13])focusStep(tap[12]?-1:1);
+     else if((tap[14]||tap[15])&&el?.tagName==='SELECT'){
+       el.selectedIndex=(el.selectedIndex+(tap[15]?1:el.options.length-1))%el.options.length;
+       el.dispatchEvent(new Event('change',{bubbles:true}))
+     }else if((tap[14]||tap[15])&&el?.type==='range'){
+       if(tap[15])el.stepUp();else el.stepDown();
+       el.dispatchEvent(new Event('input',{bubbles:true}))
+     }else if(tap[0]&&menu.contains(el))el.click();
+     return
+   }
+   if(tap[9]){if(g.phase==='ready')act();else pause();return}
+   if(!id('victory').hidden){
+     if(tap[12]||tap[13])focusStep(tap[12]?-1:1);
+     else if(tap[0])(id('victory').contains(document.activeElement)?document.activeElement:id('again')).click();
+     else if(tap[1])id('wander').click();
+     return
+   }
+   if(g.phase==='ready'){
+     if(tap[14])changeShip(-1);
+     if(tap[15])changeShip(1);
+     if(tap[12]||tap[13])focusStep(tap[12]?-1:1);
+     if(tap[0]){const el=document.activeElement;if(id('intro').contains(el)&&el!==id('begin'))el.click();else act()}
+     return
+   }
+   if(tap[0])act();
+   if(tap[2]&&active()&&!launching)eye();
+   if(tap[3]&&active())center();
+   if(tap[8])mute();
+   padTurn=lx;padMove=-ly;padSail=value(7)-value(6);padSlow=value(6)>.3||down(1);padRun=value(7)>.3||down(10)||down(1);
+   if(active()&&(rx||ry))lookAround(rx*2.6*dt,ry*1.9*dt)
+ }
+ const padsOn=()=>Array.from(navigator.getGamepads?.()||[]).some(p=>p&&p.connected);
+ addEventListener('gamepadconnected',()=>{if(!padLoop)padLoop=requestAnimationFrame(padPoll)});
+ addEventListener('gamepaddisconnected',()=>{
+   if(padsOn())return;
+   cancelAnimationFrame(padLoop);padLoop=0;joypad=null;padTurn=padMove=padSail=0;padSlow=padRun=false;
+   if(padUsed){padUsed=false;labels()}
+ });
+ if(padsOn())padLoop=requestAnimationFrame(padPoll);
  function center(){
    aim=pitch=0;zoom=1;walkPitch=0;api.paint()
  }
@@ -269,16 +460,31 @@ export function gameplay(S,api){
    lower=reduced.matches?Number(knelt):mix(lower,Number(knelt),1-Math.exp(-dt*18));
    const close=mouse.focusing()&&!launching?1:0;
    focus=reduced.matches?close:mix(focus,close,1-Math.exp(-dt*24));
-   if(launching&&(keys.size||stick))act();
+   if(launching&&(keys.size||stick||padMove||padTurn))act();
    if(g.phase==='sail')blend=clamp(blend+dt/1.48);
    const ship=sailing();
-   const sides=down('d')-down('a')+stickX,arrows=down('arrowright')-down('arrowleft');
+   const sides=down('d')-down('a')+stickX+padTurn,arrows=down('arrowright')-down('arrowleft');
    nav.step(dt,{
-       brake:braking,fast:fast||down('shift')>0,
-       forward:reveal?0:clamp(stickY+down('w')+down('arrowup')-down('s')-down('arrowdown'),-1,1),
+       brake:braking||(ship&&padSlow),fast:fast||down('shift')>0||(!ship&&padRun),
+       forward:reveal?0:clamp(stickY+down('w')+down('arrowup')-down('s')-down('arrowdown')+(ship?padSail:padMove),-1,1),
        turn:reveal?0:clamp(ship?-(arrows+sides):arrows,-1,1),
        strafe:reveal||ship?0:clamp(sides,-1,1)
    },peers);
+   if(queue.length&&g.run>=queue[0].at){const next=queue.shift();notice(next.top,next.line,next.time)}
+   if(g.phase==='sail'&&g.run>useTimer+.6){
+     // Each of these is said once a voyage, and never over another message.
+     const s=g.skiff,off=Math.hypot(s.x-g.x,s.z-g.z);
+     if(!skiffTip&&s.state==='adrift'&&off<175&&g.run>7){
+       skiffTip=true;
+       notice('A fisher is adrift to '+(wrap(Math.atan2(s.x-g.x,g.z-s.z)+g.yaw)<0?'port':'starboard'),'A red cloth on an oar. Pass close to throw a line, or sail on for the tide.',5.6)
+     }else if(!gustTip&&g.gust>.6&&g.run>12){
+       gustTip=true;notice('A gust fills the sail','Dark, ruffled water marks stronger wind. Steer through it for speed.',4.6)
+     }
+   }
+   if(g.phase==='foot'&&g.rescued&&!greeted&&Math.hypot(g.x-16,g.z-82.8)<6.6){
+     greeted=true;if(activeSound)voice.cue('salvage');
+     notice('“You brought him home.”','The fisher’s family will float a lamp for your ship tonight.',5.4)
+   }
    if(reveal&&g.celebrate>2.98){root.classList.add('finished');id('victory').hidden=false}
    if(g.phase==='sail'&&distance(target())<55&&!tipStamp){tipStamp=1;notice('Ease into the landing',touch.matches?'Hold Slow to reef the sail. Tie up beside the pier.':'Hold S to slow down. Press E to tie up by the pier.',4.3)}
    if(activeSound&&initiated)voice.step(g)
@@ -328,6 +534,12 @@ export function gameplay(S,api){
       fov=(63+11*portrait)*zoom
    }
    if(focus>.001)fov=360/PI*Math.atan(Math.tan(fov*PI/360)/(1+focus));
+   // A collision jolts the view for half a second, in proportion to its force.
+   const since=g.run-g.lastImpact;
+   if(sailing()&&since<.55&&g.impact>1.2&&!reduced.matches){
+     const k=(1-since/.55)**2*Math.min(1,g.impact/8)*(bow?.16:.8);
+     eye.x+=k*sin(since*61);eye.y+=.6*k*sin(since*83+1);look.y+=1.4*k*sin(since*47)
+   }
    return {eye,target:look,fov,min:.12,max:1400}
  }
  function pin(i,coords,y,name,active){
@@ -347,8 +559,10 @@ export function gameplay(S,api){
       copy(id('chapter'),sea?'I   ·   The homecoming':phase==='foot'?'II   ·   The south gate':!finish?'III   ·   The offering':'Konark   ·   Free roam');
       copy(id('goal'),sea?'Reach the jetty':phase==='foot'?'Meet the lamp keeper':!finish?'Light the temple lamps':wish?'Launch a little boat':'Explore the precinct');
       id('navGear').hidden=!sea;id('heading').hidden=finish&&!wish;
-      id('keys').innerHTML=sea?'<span>Steer <kbd>A</kbd><kbd>D</kbd></span><span>Raise / lower sail <kbd>W</kbd><kbd>S</kbd></span><span>View <kbd>V</kbd> &nbsp; Recenter <kbd>R</kbd></span>':'<span>Move <kbd>WASD</kbd></span><span>Run <kbd>Shift</kbd> &nbsp; Crouch <kbd>C</kbd></span>';
-      copy(id('brake'),sea?'Slow':'Run');id('switchEye').title=sea?'Change view (V)':'Crouch (C)';
+      // Key names come from a fixed list of plain keys, so they are safe to place in markup.
+      id('keys').innerHTML=padUsed?(sea?'<span>Steer <kbd>L</kbd></span><span>Raise / lower sail <kbd>RT</kbd><kbd>LT</kbd></span><span>Look <kbd>R</kbd> &nbsp; View <kbd>X</kbd></span>':'<span>Move <kbd>L</kbd> &nbsp; Look <kbd>R</kbd></span><span>Run <kbd>RT</kbd> &nbsp; Crouch <kbd>X</kbd></span>')
+        :(sea?'<span>Steer <kbd>'+K('left')+'</kbd><kbd>'+K('right')+'</kbd></span><span>Raise / lower sail <kbd>'+K('up')+'</kbd><kbd>'+K('down')+'</kbd></span><span>View <kbd>'+K('view')+'</kbd> &nbsp; Recenter <kbd>'+K('center')+'</kbd></span>':'<span>Move <kbd>'+K('up')+K('left')+K('down')+K('right')+'</kbd></span><span>Run <kbd>'+K('run')+'</kbd> &nbsp; Crouch <kbd>'+K('crouch')+'</kbd></span>');
+      copy(id('brake'),sea?'Slow':'Run');id('switchEye').title=sea?'Change view ('+K('view')+')':'Crouch ('+K('crouch')+')';
       id('updates').style.opacity=useTimer>g.run?'1':'0';
    }
    if(g.phase==='ready')return;
@@ -364,7 +578,7 @@ export function gameplay(S,api){
      return
    }
    if(g.run>useTimer)id('updates').style.opacity='0';
-   copy(id('progressText'),(finish&&!wish?'':Math.round(d)+' m  ·  ')+g.cargo+' / 3 parcels');
+   copy(id('progressText'),(finish&&!wish?'':Math.round(d)+' m  ·  ')+g.cargo+' / 3 parcels'+(g.skiff.state==='tow'?'  ·  skiff in tow':g.rescued?'  ·  fisher home':''));
    copy(id('timeScore'),elapsed(finish?g.time:g.run));
    // Steering compass stays relative to the bow. Off-screen prompts follow
    // the camera, even looking straight back toward the rest of the fleet.
@@ -385,12 +599,15 @@ export function gameplay(S,api){
    }
    const parcels=g.parcels;
    for(let i=0;i<parcels.length;i++)pin(i+1,parcels[i],3.73,(g.run-g.lastCall<6?['Silk','Spices','Cotton'][i]:''),sea&&!g.found[i]&&(g.run-g.lastCall<6||distance(parcels[i])<136));
+   const adrift=[g.skiff.x,g.skiff.z];
+   pin(4,adrift,4.4,g.run-g.lastCall<6||distance(adrift)<90?'Fisher adrift':'',sea&&g.phase==='sail'&&g.skiff.state==='adrift'&&(g.run-g.lastCall<6||distance(adrift)<175));
    let action,urgent=false;
    if(sea){
      copy(id('knots'),(g.speed*1.94384).toFixed(1));
-     copy(id('sailText'),(g.brake?'Reefing':g.throttle===0?'Sail down':'Sail '+Math.round(g.power*100)+'%'));
+     copy(id('sailText'),(g.brake?'Reefing':g.throttle===0?'Sail down':(g.gust>.55?'Gust · sail ':'Sail ')+Math.round(g.power*100)+'%'));
      id('windNeedle').setAttribute('transform','rotate('+((g.yaw-g.wind)*180/PI)+')');
-     if(nav.canDock()){action='Tie up & go ashore';urgent=true}
+     if(nav.canTow()){action='Throw a line';urgent=true}
+     else if(nav.canDock()){action='Tie up & go ashore';urgent=true}
      else if(d<27)action='Lower sail';
      else action=g.run-g.lastCall<7?'Conch · '+Math.ceil(7-g.run+g.lastCall):'Sound conch'
    }else if(!finish){

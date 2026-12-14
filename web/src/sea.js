@@ -6,6 +6,8 @@ import {swellShader,slopeShader,spray} from './swell.js';
 import {Water} from 'three/examples/jsm/objects/Water.js';
 import {v,PI,TAU,cos,clamp,sin,grid,mesh,mix,smooth} from './geometry.js';
 export const sun=v(.88,.51,.445).normalize();
+// xy: how far the gust patches drift downwind each second, z: seconds, w: strength.
+export const gustWind={value:new T.Vector4(0,0,0,0)};
 import {lightLevel} from './firelight.js';
 export {lightLevel};
 const moon='normalize(vec3(-.681,.154,.82))';
@@ -86,13 +88,38 @@ export function atmosphere(scene,m,renderer,clock){
  sky.renderOrder=5;sky.frustumCulled=false;
  sky.onBeforeRender=(_r,_s,cam)=>{sky.matrixWorld.setPosition(cam.position)};
  scene.add(sky);
+ // A coarse capture of the sky alone colours the haze in each direction.
+ // Distant land and water then fade into the sky that lies behind them.
+ // shape: sea mist at the ground, high haze, and the inverse of the height
+ // over which each thins. beam: sunlight scattered toward the viewer.
+ const air={shape:{value:new T.Vector4(.0009,.00016,1/18,1/520)},beam:{value:new T.Vector3()},probe:{value:null},dust:{value:.004}};
+ const dome=new T.WebGLCubeRenderTarget(32,{type:T.HalfFloatType,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter});
+ const probeScene=new T.Scene(),probe=new T.CubeCamera(1,5000,dome);
+ const twin=new T.Mesh(sky.geometry,sky.material);twin.frustumCulled=false;probeScene.add(twin);
+ air.probe.value=dome.texture;
+ // Open shade is never evenly lit. The ground sees the whole sky; a wall
+ // sees half of it and the dimmer ground. Around a low sun the sky is far
+ // brighter and warmer than the sky opposite. Shape the sky fill to match.
+ const fill=T.ShaderChunk.lights_pars_begin;
+ const fillLine='vec3 irradiance = mix( hemiLight.groundColor, hemiLight.skyColor, hemiDiffuseWeight );';
+ if(!fill.includes(fillLine))throw Error('Three.js hemisphere interface has changed');
+ if(!fill.includes('skyFillSide'))T.ShaderChunk.lights_pars_begin=fill.replace(fillLine,fillLine+`
+   #if NUM_DIR_LIGHTS > 0
+     vec3 toSun=directionalLights[0].direction;
+     float climb=dot(toSun,hemiLight.direction);
+     vec3 level=toSun-hemiLight.direction*climb;
+     float skyFillSide=dot(normal,level*inversesqrt(max(dot(level,level),.0001)));
+     float low=1.-smoothstep(.1,.62,climb);
+     irradiance*=mix(vec3(1.),mix(vec3(.76,.94,1.19),vec3(1.28,1.02,.74),.5+.5*skyFillSide)*(1.+.4*skyFillSide),low);
+   #endif`);
  const hemi=new T.HemisphereLight(0xcce4ff,0xe8ccb0,1.135);scene.add(hemi);
  const phone=matchMedia('(max-width: 700px)').matches;
+ const generator=phone?null:new T.PMREMGenerator(renderer);
+ let surround=null;
  if(!phone){
-   const generator=new T.PMREMGenerator(renderer);
    const env=generator.fromEquirectangular(m.tex.sky);
    scene.environment=env.texture;scene.environmentIntensity=.42;
-   scene.environmentRotation.y=-.62;generator.dispose();
+   scene.environmentRotation.y=-.62;
  }
  const sunlit=sunlight(scene,renderer,sun,phone);
  scene.fog=new T.FogExp2(0xebdfcc,.00184);
@@ -108,14 +135,20 @@ export function atmosphere(scene,m,renderer,clock){
    key.position.copy(sun).multiplyScalar(245);
    key.color.setHex(k?0xffb66d:0xffe7c7);
    key.intensity=k?5.02*(1-smooth(.045,.938,late)):4.26;
-   hemi.color.setHex(k?0xb5d6ff:0xcce4ff).lerp(new T.Color(0x96c2f7),late);
-   hemi.groundColor.setHex(k?0xf6ca9f:0xe8ccb0).lerp(new T.Color(0xdab492),late);
-   hemi.intensity=k?mix(1.189,.446,late):1.13;
+   hemi.color.setHex(k?0xd3daee:0xcce4ff).lerp(new T.Color(0x96c2f7),late);
+   hemi.groundColor.setHex(k?0xf6ca9f:0xe8ccb0).lerp(new T.Color(0xdab492),late).multiplyScalar(.52);
+   hemi.intensity=(k?mix(1.189,.446,late):1.13)*1.27;
    scene.environmentIntensity=k?mix(.395,.078,late):.413;
    scene.fog.color.setHex(k?0xe8c4a5:0xc7ced4).lerp(new T.Color(0x645573),late);
+   if(!phone){
+     air.beam.value.set(key.color.r,key.color.g,key.color.b).multiplyScalar(key.intensity*(k?.3:.2));
+     air.shape.value.set(k?mix(.00088,.0013,late):.00038,k?mix(.00015,.00019,late):.00011,1/(k?mix(17,24,late):26),1/520);
+     air.dust.value=k?.0021:.0009;
+     probe.update(renderer,probeScene)
+   }
    sunlit.invalidate()
  }
- return {sky,...sunlit,setTime}
+ return {sky,...sunlit,setTime,air}
 }
 export function ocean(scene,m,boats,clock){
  // A dense patch follows the viewer. The outer strips stretch to the true horizon.
@@ -133,16 +166,25 @@ export function ocean(scene,m,boats,clock){
  shader.uniforms.motion={value:new Float32Array(7).fill(1)};
  shader.uniforms.inshore=m.inshore;
  shader.uniforms.landShift={value:0};shader.uniforms.speed={value:1};
+ shader.uniforms.ownHaze={value:1};
+ shader.uniforms.gust=gustWind;
+ // Wet sand above the waterline mirrors the same reflected world.
+ m.mirror={map:shader.uniforms.mirrorSampler,matrix:shader.uniforms.textureMatrix};
  const waves=`
  ${swellShader}
  ${sternField}
  float coast(float x){return 92.+4.1*sin(.031*x)+2.1*cos(.073*x)+1.26*sin(.14*x);}
+ float surge(vec2 p){return .1*sin(time*.81+.047*p.x+1.4*sin(p.x*.019))+.045*sin(time*1.37-.11*p.x);}
  `;
  shader.vertexShader=shader.vertexShader.replace('void main() {',waves+`
     void main() {`).replace('worldPosition = mirrorCoord.xyzw;',`
       vec2 xz=mirrorCoord.xz;
-      float a=(swell(xz)+disturbed(xz))*(.35+.65*smoothstep(-2.,17.,xz.y-coast(xz.x)));
+      float off=xz.y-coast(xz.x);
+      float a=(swell(xz)+disturbed(xz))*(.35+.65*smoothstep(-2.,17.,off));
       a*=1.-smoothstep(250.,670.,length(xz-cameraPosition.xz));
+      // Each set of waves pushes a thin sheet of water up the beach and
+      // draws it back. The waterline wanders by more than a metre.
+      a+=surge(xz)*(1.-smoothstep(1.,17.,off));
       mirrorCoord.y+=a;
       worldPosition=mirrorCoord;
     `).replace('modelViewMatrix * vec4( position, 1.0 )','viewMatrix * worldPosition');
@@ -163,7 +205,13 @@ export function ocean(scene,m,boats,clock){
    uniform vec4 boats[7];
    uniform float landShift;
    uniform vec4 inshore[6];
-   uniform float speed,lightLevel,waterBias;
+   uniform float speed,lightLevel,waterBias,ownHaze;
+   // Patches of stronger wind, the same ones that drive the ship (navigation.js).
+   uniform vec4 gust;
+   float gustField(vec2 p){
+     vec2 q=p+gust.xy*gust.z;
+     return gust.w*smoothstep(.2,.78,sin(.0171*q.x+1.9*sin(.0093*q.y+.7))*sin(.0127*q.y-.0061*q.x+2.4)+.3*sin(.031*q.x+.027*q.y));
+   }
    uniform float motion[7];uniform sampler2D spectrum;
    void main() {`);
  shader.fragmentShader=shader.fragmentShader.slice(0,shader.fragmentShader.indexOf('vec4 noise = getNoise'))+`
@@ -193,7 +241,9 @@ export function ocean(scene,m,boats,clock){
    }
    height+=waveLift;
    float chop=1.-.47*smoothstep(94.,740.,dist);
-   vec2 grad=(ripple.xy*.48+mat2(.825,.565,-.565,.825)*detail.xy*.34+fine.xy*.16+g1.xz*.1-deriv*.82)*chop;
+   // A gust ruffles the surface: steeper ripples, and darker water under them.
+   float ruffle=gustField(p);
+   vec2 grad=((ripple.xy*.48+mat2(.825,.565,-.565,.825)*detail.xy*.34+fine.xy*.16)*(1.+1.3*ruffle)+g1.xz*.1-deriv*.82)*chop;
    vec3 norm=normalize(vec3(grad.x,1.,grad.y));
    float f=clamp(dot(norm,look),0.,1.);
    vec2 uv=mirrorCoord.xy/mirrorCoord.w;
@@ -207,10 +257,29 @@ export function ocean(scene,m,boats,clock){
    vec3 shallow=vec3(.029,.117,.103);
    vec2 spread=texture2D(normalSampler,warped*.00275+time*.0007).xy-.5;
    vec3 water=mix(shallow,deep,smoothstep(-2.,63.,shore+spread.x*14.+g3.x*7.));
-   water*=.8+.22*dot(sunDirection,norm)+.09*g3.z+.28*height+.23*ripple.z;
+   water*=(.8+.22*dot(sunDirection,norm)+.09*g3.z+.28*height+.23*ripple.z)*(1.-.3*ruffle);
    water+=vec3(.007,.043,.038)*smoothstep(.07,.47,height+.45*ripple.z);
    water*=mix(1.,.24,late);
    float fr=.033+.84*pow(1.-f,4.15);
+   // The beach continues under the water with the profile of the land.
+   // A hand's depth of water is clear; a metre of it is turquoise.
+   float bank=-shore;
+   float bed=5.*smoothstep(-3.,30.,bank)-.65*(1.-smoothstep(1.,20.,bank));
+   float depth=worldPosition.y-bed+landShift*.2;
+   float clearWater=exp(-max(depth,0.)*2.15)*(1.-smoothstep(5.,11.,shore));
+   if(clearWater>.004){
+     vec2 q=p+.22*norm.xz;
+     float mottle=cloud(q*2.7)*.55+cloud(q*.37)*.5+cloud(q*11.)*.22;
+     vec3 skyFill=getHemisphereLightIrradiance(hemisphereLights[0],hemisphereLights[0].direction);
+     float dry=late>=.68?1.:mix(getShadowMask(),1.,smoothstep(.19,.68,late));
+     // Refraction gathers sunlight into a moving net on the bottom.
+     float net=texture2D(spectrum,q/3.1+vec2(.031,.047)*time).b+texture2D(spectrum,q.yx/2.3-vec2(.043,.021)*time).b;
+     float caustic=smoothstep(1.02,1.31,net)*smoothstep(.03,.3,depth);
+     vec3 sunFill=directionalLights[0].color*max(0.,sunDirection.y)*dry*(1.+2.6*caustic);
+     vec3 floorLight=vec3(.335,.262,.176)*(.62+.62*mottle)*(skyFill+sunFill)*.318;
+     floorLight*=exp(-max(depth,0.)*vec3(1.9,.62,.5));
+     water=mix(water,floorLight,clearWater);
+   }
    vec3 lit=mix(water,reflected*mix(vec3(.88,.941,1.),vec3(.92,.873,.828),amber),fr);
    float cloudShadow=cloud(p*.013+vec2(.004,.0026)*time);
    lit*=.91+.143*smoothstep(.29,.67,cloudShadow);
@@ -233,9 +302,13 @@ export function ocean(scene,m,boats,clock){
       // Breakers collapse in two bands. Scallop the shallow edge with
       // backwash instead of whitening the full width of the beach.
       float tidal=shore+.98*surf+.61*turbulence+1.42*ripple.z;
-      froth=(smoothstep(.62,1.14,surf+g1.x*1.17)*.66+.027)*(1.-smoothstep(.4,13.,tidal));
-      froth+=.51*(1.-smoothstep(-1.1,1.68,tidal));
-      froth+=.38*(1.-smoothstep(.04,.71,abs(tidal-1.)))*(.63+.49*g3.z);
+      froth=(smoothstep(.62,1.14,surf+g1.x*1.17)*.52+.027)*(1.-smoothstep(.4,13.,tidal));
+      // The leading edge of each sheet carries a line of bubbles. Behind
+      // it the foam breaks into lace and is gone within a few metres.
+      float lead=1.-smoothstep(.0,.075,depth+.018*turbulence);
+      float sheet=(1.-smoothstep(.04,.46,depth))*smoothstep(.33,.78,cloud(p*1.9+vec2(.31*time,.07*time))+.27*turbulence+.6*ripple.z);
+      froth+=.86*lead+.3*sheet;
+      froth+=.3*(1.-smoothstep(.04,.71,abs(tidal-1.)))*(.63+.49*g3.z)*smoothstep(.2,.5,depth);
       float pierX=abs(p.x-12.);
       float shadowPosts=length(vec2(abs(pierX-1.985),p.y-84.-clamp(floor((p.y-84.)/2.665+.5),0.,10.)*2.665));
       pierShade=(1.-smoothstep(1.61,3.7,pierX))*(1.-smoothstep(110.,112.8,p.y));
@@ -284,6 +357,9 @@ export function ocean(scene,m,boats,clock){
       float wisps=cloud(q*vec2(1.2,.64))+cloud(q*3.84)*.58+cloud(q*12.8)*.29+cloud(q*27.6)*.185;
       float lace=.085+.86*smoothstep(.691,1.36,wisps+.55*turbulence+.42*rip+1.59*detail.z);
       float foamDensity=clamp(foam*(.08+.47*wisps)+smoothstep(.09,.68,foam)*lace,0.,.97);
+      // Foam is a raft of bubbles. It thins and tears as it spreads.
+      float bubbles=cloud(q*37.)*.56+cloud(q*88.)*.44;
+      foamDensity*=.5+.62*smoothstep(.2,.66,bubbles+.72*foam-.3*detail.z);
       c=mix(c,mix(vec3(.701,.822,.89),vec3(.479,.457,.391),amber)*(.74+.31*wisps)*(1.-.73*late)*(.74+.26*shadow),foamDensity);
    }
    if(shore<31.&&landShift<3.){
@@ -305,7 +381,7 @@ export function ocean(scene,m,boats,clock){
    }
    // A salt haze softens the distant sea where it meets the sky.
    float horizonMist=smoothstep(441.,2550.,dist)*(1.-smoothstep(.03,.28,abs(look.y)));
-   c=mix(c,mix(vec3(.59,.66,.72),vec3(.512,.408,.308),amber)*(1.-.85*late),.47*horizonMist);
+   c=mix(c,mix(vec3(.59,.66,.72),vec3(.512,.408,.308),amber)*(1.-.85*late),.47*horizonMist*ownHaze);
    if(lightLevel<.5)c*=1.-.211*sunCover(highSky,worldPosition.xyz,sunDirection,time);
    c+=smoothstep(.24,.84,late)*lamplight*vec3(.286,.086,.011)*(.74+2.37*ripple.z+1.41*detail.z);
    gl_FragColor=vec4(c,1.);

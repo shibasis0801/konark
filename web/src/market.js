@@ -3,6 +3,7 @@ import {Batch,grid,v,mesh,at,dice,col,sin,cos,PI,TAU,smooth,clamp} from './geome
 import {panels} from './detail.js';
 import {clayLamp} from './metal.js';
 import {market as stalls} from './plan.js';
+import {translucent} from './thin.js';
 export {stalls};
 
 // The seam and the printed border follow the woven coordinates through
@@ -41,7 +42,7 @@ export function dyedCotton(m,time){
      outgoingLight+=diffuseColor.rgb*vec3(.074,.045,.028);
      #include <opaque_fragment>`)
  };
- return cotton
+ return translucent(cotton,{pass:.62,tint:[1.12,1.,.8]})
 }
 
 export function marketStall(stage,m,cotton,earthen,brass,seed,x,y,z,pots){

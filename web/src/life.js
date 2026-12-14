@@ -1,11 +1,13 @@
+import {translucent} from './thin.js';
 import {basket} from './citrus.js';
 import * as T from 'three';
 import {Batch,grid,at,mesh,v,dice,col,TAU,PI,mix,clamp,smooth,sin,cos} from './geometry.js';
-import {citizen as sailor,actorMaterial,portrait,contacts,simplify} from './cast.js';
+import {citizen as sailor,actorMaterial,portrait,contacts,simplify,rigged} from './cast.js';
+import {pose,shadow,clips,slotAt,jointAt,carried,restJoint,bone} from './rig.js';
 import {height} from './coast.js';
 
-// Each porter has an independent route. The walking cycle is parameterized by
-// ground distance. Feet plant during the support part of the stride.
+// Each walker has an independent route. The stride is a recorded one, read by
+// the distance covered, so a planted foot stays where it was put down.
 export function travellers(world,m,time){
  const routes=[
    [10.66,82,10.66,32],[12.82,38,12.82,77],[11.94,32,11.94,64],[11.32,27,11.32,47],
@@ -23,22 +25,21 @@ export function travellers(world,m,time){
  const rand=dice(5417),profiles=[],locator=new T.Object3D();
  const fabrics=[0xbc4c25,0xe1ac4e,0x3c8187,0xf4d59c,0x97343a,0x57765c];
  for(let k=0;k<4;k++){
-   const body=new Batch(),variant=k*.352;
-   sailor(body,0,0,0,variant,1,fabrics[k],k%2?0xa45e3b:0x94532f,k===1||k===2?'porter':'');
-   const geometry=body.build();
-   geometry.rotateY(-variant);
+   const body=new Batch(),variant=k*.352,carrying=k===1||k===2;
+   sailor(body,0,0,0,variant,1,fabrics[k],k%2?0xa45e3b:0x94532f,carrying?'porter':'');
+   const geometry=rigged(body,variant);
    const count=routes.length/4;
-   const material=walkingMaterial(m);
+   const material=walkingMaterial(m,false,carrying);
    const pools=[geometry,simplify(geometry)].map(g=>{
      const gait=new T.InstancedBufferAttribute(new Float32Array(count*3),3);
      g.setAttribute('gait',gait);
      const mesh=new T.InstancedMesh(g,material,count);
-     mesh.castShadow=mesh.receiveShadow=true;
+     mesh.castShadow=mesh.receiveShadow=true;mesh.customDepthMaterial=material.rigShadow;
      mesh.boundingSphere=new T.Sphere();
      mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);world.add(mesh);
      return {mesh,gait,box:new T.Box3()}
    });
-   const positions=new Float32Array(16*count),poses=new Float32Array(3*count);
+   const positions=new Float32Array(16*count),poses=new Float32Array(3*count),carry=new Float32Array(16*count);
    const pots=(k===1||k===2?basket(m,k===1):[]).map(([g,mat],i)=>{
      const obj=new T.InstancedMesh(g,mat,count);
      obj.castShadow=i!==1;obj.receiveShadow=true;
@@ -60,9 +61,9 @@ export function travellers(world,m,time){
           const small=playing&&distance>((basketTier[i]?11:13)*bias)**2;
           basketTier[i]=Number(small);
           for(let k=small?2:0;k<(small?3:2);k++){
-             const item=pots[k],offset=16*item.count++;
-             item.instanceMatrix.array.set(positions.subarray(i*16,i*16+16),offset);
-             item.instanceMatrix.array[offset+13]+=poses[i*3+1]*Math.hypot(positions[i*16],positions[i*16+1],positions[i*16+2])
+             const item=pots[k];
+             // The basket rides on the raised arms, which move with the chest.
+             item.instanceMatrix.array.set(carry.subarray(i*16,i*16+16),16*item.count++)
           }
        }
        const {mesh,gait,box}=pools[choice[i]],j=mesh.count++;
@@ -81,34 +82,39 @@ export function travellers(world,m,time){
        gait.needsUpdate=true;mesh.instanceMatrix.needsUpdate=true
      }
    };
-   profiles.push({positions,poses})
+   profiles.push({positions,poses,carry})
  }
  const actors=routes.map(([x,z,a,b],j)=>{
-   const l=Math.hypot(a-x,b-z);
-   return {id:j,x,z,a,b,l,yaw:Math.atan2(x-a,z-b),speed:.79+rand()*.51,offset:rand()*l*2,
-     scale:.879+.173*rand(),j:Math.floor(j/4),base:profiles[j%4]}
+   const l=Math.hypot(a-x,b-z),pace=rand(),offset=rand()*l*2,scale=.879+.173*rand();
+   // Most people stroll. A few without a load walk briskly.
+   const clip=j%4!==1&&j%4!==2&&pace>.62?clips.walk:clips.stroll;
+   return {id:j,x,z,a,b,l,yaw:Math.atan2(x-a,z-b),speed:clip.stride/clip.seconds*scale*(.9+.16*pace),offset,
+     scale,clip,j:Math.floor(j/4),base:profiles[j%4]}
  });
+ const chest=new T.Matrix4(),ankle=new T.Vector3(),planted=restJoint(bone.footR).y;
  function move(t,mark){
-   for(const {id,x,z,a,b,l,yaw,speed,offset,scale,j,base} of actors){
+   for(const {id,x,z,a,b,l,yaw,speed,offset,scale,clip,j,base} of actors){
      const u=(t*speed+offset)%(2*l);
      const r=(l-Math.abs(l-u))/l,angle=yaw+PI*(smooth(l-.49,l+.49,u)+smooth(2*l-.49,2*l,u)*.5-(1-smooth(0,.49,u))*.5);
      let X=mix(x,a,r),Z=mix(z,b,r);
      if(id===1)X-=.37*(1.-smooth(1.2,3.4,Math.abs(Z-60)));
      if(id===2)X-=.39*(1.-smooth(1.2,3.4,Math.abs(Z-60)));
-     const phase=(t*speed+offset)*TAU/1.291,up=.022-.022*cos(phase*2);
+     const turns=(t*speed+offset)/(clip.stride*scale),slot=slotAt(clip,turns),phase=turns*TAU;
      const y=routes[id][4]??(Z>56?height(X,Z)+.014:5.059);
      for(const s of [-1,1]){
-       const rx=s*.102*scale,rz=-s*.247*sin(phase)*scale-.035;
+       jointAt(slot,s>0?bone.footR:bone.footL,ankle);
+       const rx=ankle.x*scale,rz=(ankle.z-.05)*scale;
        const u=X+rx*cos(angle)+rz*sin(angle),w=Z+rz*cos(angle)-rx*sin(angle);
        if(mark&&Z>60&&Z<84&&s*cos(phase)<-.714)
          m.traces.stamp(id*2+(s===1?1:0),u,w,-angle,s,Math.floor(phase/TAU+(s===1?0:.5)));
-       const foot=clamp(.98-.53*s*cos(phase),.48,1);
+       const foot=clamp(1-(ankle.y-planted)*scale/.1,.48,1);
        feet(2*id+(s>0?1:0),u,Z>56?height(u,w)+.011:y,w,angle,.468*foot,.74*foot,(height(u,w-.22)-height(u,w+.22))/.44)
      }
-     locator.rotation.set(.018*sin(phase*2),angle,.027*sin(phase),'YXZ');
+     locator.rotation.set(0,angle,0,'YXZ');
      locator.position.set(X,y,Z);locator.scale.setScalar(scale);locator.updateMatrix();
      locator.matrix.toArray(base.positions,16*j);
-     base.poses[3*j]=phase;base.poses[3*j+1]=up;base.poses[3*j+2]=j*3.52;
+     chest.multiplyMatrices(locator.matrix,carried(slot,bone.chest,chest)).toArray(base.carry,16*j);
+     base.poses[3*j]=slot;base.poses[3*j+1]=0;base.poses[3*j+2]=j*3.52;
    }
  }
  move(time.value);return move
@@ -130,6 +136,7 @@ export function cloth(parent,m,time,x,y,z,length,width,angle,color,slope=.16){
     transformed.y+=uv.x*(.169*cos(wave*.73)+.14*cos(clock*2.));
     transformed.x-=uv.x*.18*sin(wave)*sin(wave);`)
  };
+ translucent(mat,{pass:.6,tint:[1.1,.95,.8]});
  const flag=mesh(at(parent,x,y,z,angle),geo,mat,false);
  flag.frustumCulled=false;
  return flag
@@ -178,31 +185,22 @@ export function flowers(b,x,y,z,length,sag,n,depth=0){
 }
 
 
-function walkingMaterial(m,porter=false){
-   const material=actorMaterial(m);
-   if(porter)material.defines={...material.defines,UNLOADING:1};
-   material.onBeforeCompile=s=>{
-     portrait(s,m);
-     s.vertexShader=(porter?'attribute vec3 relaxed;\n':'')+'attribute vec3 gait;\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
-       #ifdef UNLOADING
-       transformed=mix(transformed,relaxed,gait.z);
-       transformed.z-=.337*sin(3.14159*gait.z)*smoothstep(.19,.276,abs(position.x));
-       #endif
-       float swing=sin(gait.x),foot=sign(position.x)*swing;
-       float leg=1.-smoothstep(.016,.84,position.y);
-       float lift=max(0.,sign(position.x)*cos(gait.x));
-       transformed.z-=leg*foot*.247;
-       transformed.y+=lift*.125*leg*leg;
-       transformed.x+=.011*leg*sin(gait.x+position.y*5.);
-       float arm=smoothstep(.155,.229,abs(position.x))*smoothstep(.66,.88,position.y)*(1.-smoothstep(1.02,1.34,position.y));
-       transformed.z+=.132*arm*foot;
-       float look=smoothstep(1.35,1.52,position.y);
-       float theta=look*.205*sin(gait.x*.17+gait.z);
-       transformed.xz=mat2(cos(theta),-sin(theta),sin(theta),cos(theta))*transformed.xz;
-       transformed.x+=.015*sin(gait.x)*smoothstep(.1,.73,position.y)*(1.-look);
-       transformed.y+=gait.y*smoothstep(.03,.73,position.y);
-     `)
+function walkingMaterial(m,porter=false,carrying=false){
+   const material=actorMaterial(m),name='walker'+(porter?'-unloading':carrying?'-carrying':'');
+   // Arms that hold a load keep their sculpted pose and ride on the chest.
+   const defines={...(porter?{UNLOADING:1}:{}),...(porter||carrying?{RIGID_ARMS:1}:{})};
+   material.defines={...material.defines,...defines};
+   const options={
+     declare:(porter?'attribute vec3 relaxed;\n':'')+'attribute vec3 gait;\n',
+     slot:'float rigSlot=gait.x;',
+     // A porter comes to rest as the bale goes down.
+     blend:porter?'float rigRest=smoothstep(0.,.5,gait.z);rigNow=rigNow*(1.-rigRest)+rigPose(gait.y)*rigRest;':'',
+     before:porter?`transformed=mix(transformed,relaxed,gait.z);
+       transformed.z-=.337*sin(3.14159*gait.z)*smoothstep(.19,.276,abs(position.x));`:''
    };
+   material.onBeforeCompile=s=>{portrait(s,m);pose(s,options)};
+   material.customProgramCacheKey=()=>name;
+   material.rigShadow=shadow(name,options,defines);
    return material
 }
 
@@ -220,15 +218,16 @@ export function porters(stage,m,bundle,ground){
  const actors=paths.map((points,k)=>{
    const body=new Batch(),cargo=new Batch();
    sailor(body,0,0,0,0,1,cloths[k],0x975133,'porter');
-   const geo=body.build();
+   const geo=rigged(body);
    sailor(body,0,0,0,0,1,cloths[k],0x975133);
+   body.rig=null;
    const rest=body.build();
    geo.setAttribute('relaxed',rest.attributes.position);
    rest.dispose();
    const gait=new T.InstancedBufferAttribute(new Float32Array(3),3);
    geo.setAttribute('gait',gait);
    const man=new T.InstancedMesh(geo,mat,1);
-   man.castShadow=man.receiveShadow=true;
+   man.castShadow=man.receiveShadow=true;man.customDepthMaterial=mat.rigShadow;
    man.frustumCulled=false;
    const group=at(stage),patch=contacts(group,1);
    patch(0,0,0,0,0,.892,.81);
@@ -238,6 +237,7 @@ export function porters(stage,m,bundle,ground){
    const path=new T.CatmullRomCurve3(points.map(([x,z])=>v(x,0,z)));
    return {group,man,parcel,gait,path,length:path.getLength()}
  });
+ const chest=new T.Matrix4(),load=new T.Vector3(),{walk,stand}=clips;
  return (g,atSea)=>{
     for(let i=0;i<3;i++){
       const {group,man,parcel,gait,path,length}=actors[i];
@@ -245,16 +245,17 @@ export function porters(stage,m,bundle,ground){
       if(!group.visible)continue;
       const s=(g.run-g.ashore)*(1.48+.035*i);
       const u=clamp(s/length),p=path.getPointAt(u),d=path.getTangentAt(u);
-      const phase=Math.min(s,length)*TAU/1.39;
-      const sway=.021-.021*cos(phase*2);
+      const turns=Math.min(s,length)/walk.stride,slot=slotAt(walk,turns),phase=turns*TAU;
       const drop=smooth(0,1.78,s-length);
       const bearing=Math.atan2(-d.x,-d.z);
       group.position.set(p.x,ground(p.x,p.z),p.z);group.rotation.y=bearing;
-      gait.setXYZ(0,phase,sway,drop);gait.needsUpdate=true;
-      man.rotation.x=.038*sin(phase)+.19*sin(drop*PI);
+      gait.setXYZ(0,slot,slotAt(stand,g.run/stand.seconds+.31*i),drop);gait.needsUpdate=true;
+      man.rotation.x=.19*sin(drop*PI);
       // Let the worker step back from the bale as it meets the ground.
       man.position.z=drop*.29;
-      parcel.position.set(.017*cos(phase*.5),mix(1.734+sway,.035,drop),-.046-.612*smooth(0,.64,drop));
+      // The bale rides on the raised arms until it is set down.
+      load.set(0,1.734,-.046).applyMatrix4(carried(slot,bone.chest,chest));
+      parcel.position.set(load.x*(1-drop),mix(load.y,.035,drop),mix(load.z,-.046,drop)-.612*smooth(0,.64,drop));
       parcel.rotation.x=.023*cos(phase)*(1-drop);
       parcel.rotation.z=.013*sin(phase)*(1-drop)
     }

@@ -3,6 +3,7 @@ import {spill,lamps} from './firelight.js';
 import bytes from './cast.bin';
 import edgePairs from './selvage.json';
 import {Batch,grid,PI,TAU,dice,col,sin,cos,mix,v,clamp,smooth} from './geometry.js';
+import {bind,pose,shadow,crowd,idle} from './rig.js';
 
 // Three poses share one topology, including the garment seams. All distances
 // here are in metres. The portrait atlas and the dyed linen use separate UVs.
@@ -87,8 +88,11 @@ export function citizen(b,x,y,z,yaw,scale,cloth,skin,role=''){
  const coat=elder?0xba5925:sin(phase*8)>.17?col(cloth,.96):0xe2cca1;
  const pigment=col(coat,.98),tone=col(0xffffff,elder?1.01:.81+.216*sin(phase)+.07*cos(phase*13));
  const first=b.size;
+ // Record which part of the body each run of vertices belongs to, for the skeleton.
+ let mark=b.size;
+ const tag=(kind,i,j)=>{if(b.size>mark)(b.rig??=[]).push([kind,mark,b.size,i,j,first]);mark=b.size};
  b.frame(x,y,z,yaw,scale);
- b.add(bodies[pose],0,0,0,1,1,1,0xffffff,null,false);
+ b.add(bodies[pose],0,0,0,1,1,1,0xffffff,null,false);tag('body');
  const {position:p}=bodies[pose].attributes;
  for(let i=0;i<n;i++){
    const k=(i+first)*11,skin=b.buf[k+9]<1.5;
@@ -119,7 +123,8 @@ export function citizen(b,x,y,z,yaw,scale,cloth,skin,role=''){
  for(const [i,j] of edgePairs){
    const A=rolled(i),B=rolled(j);
    b.face(point(i),point(j),B,A,col(coat,.64));
-   if(p.getY(i)<1.41||Math.abs(p.getX(i))>.138)b.beam(A,B,.0041,trim,.0041,5)
+   if(p.getY(i)<1.41||Math.abs(p.getX(i))>.138)b.beam(A,B,.0041,trim,.0041,5);
+   tag('pair',i,j)
  }
  function surface(nx,ny,at,c){
    const g=grid(nx,ny,at);
@@ -152,11 +157,13 @@ export function citizen(b,x,y,z,yaw,scale,cloth,skin,role=''){
    const a=TAU*u,r=.004*cos(16*t+sin(a*5));
    return [(.203+r)*sin(a),.896+.085*t+.016*sin(a+2),(.166+r)*cos(a)+.01]
  },sash);
+ tag('skirt');
  // Draped uttariya crosses one shoulder and passes round the back.
  surface(38,8,(u,t)=>{
    const a=TAU*u,r=.004*cos(t*17+a*.42);
    return [(.121-.053*t+r)*sin(a),1.398+.064*t+.014*cos(a),-.007+(.105-.04*t+r)*cos(a)]
  },col(coat,.764));
+ tag('chest');
  const side=cos(phase*4)>-.25?1:-1;
  const drape=(u,t,lift=0)=>{
    const a=TAU*u,dy=cos(a);
@@ -166,6 +173,7 @@ export function citizen(b,x,y,z,yaw,scale,cloth,skin,role=''){
  };
  surface(44,9,(u,t)=>drape(u,t),sash);
  for(const i of [.045,.87])surface(44,1,(u,t)=>drape(u,i+.059*t,.0025),trim);
+ tag('torso');
  const hair=elder?0x443833:0x1d1512;
  // Eyes, corneas, brows and ear ornaments. The blink is skinned with the face.
  const eyes=elder?1.595:1.601,depth=elder?-.09527:-.09928;
@@ -233,12 +241,22 @@ export function citizen(b,x,y,z,yaw,scale,cloth,skin,role=''){
      strand(root,v((x+.004+.011*rng())*sign,y-.009-.02*a*rng(),-.128+.011*a+.005*rng()),.00049+rng()*.00062,
         col(0xab9d84,.086+.9*rng()**2.2),.003+rng()*.002)
    }
+   tag('head');
    for(let i=0;i<=37;i++){
      const a=PI*i/37;
      b.egg(.135*cos(a),1.398-.184*sin(a),-.037-.125*sin(a),.0086,.0087,.0086,i%5===0?0xc48842:0x552d19)
    }
+   tag('chest')
  }
+ tag('head');
  b.frame()
+}
+// Build a modelled villager and bind it to the skeleton.
+export function rigged(b,yaw=0){
+ const tags=b.rig;b.rig=null;
+ const g=b.build();
+ if(yaw)g.rotateY(-yaw);
+ return bind(g,tags)
 }
 
 // A small distant mesh per outfit keeps the complete flotilla affordable.
@@ -246,13 +264,13 @@ export function citizen(b,x,y,z,yaw,scale,cloth,skin,role=''){
 // fingertip and fold. Variants share buffers across all seven ships.
 export function simplify(source){
  const pos=source.attributes.position.data.array;
- const remap=[],fused=[],sums=[],out=[],cells=new Map();
+ const remap=[],fused=[],sums=[],out=[],cells=new Map(),origin=[];
  for(let i=0;i<pos.length;i+=11){
     const skin=pos[i+9]>63, q=skin?37:21;
     const x=Math.round(pos[i]*q),y=Math.round(pos[i+1]*q),z=Math.round(pos[i+2]*q);
     const key=((x*128+y)*128+z)*2+(skin?1:0);
     let j=cells.get(key);
-    if(j===undefined){j=fused.length/11;cells.set(key,j);fused.push(...pos.subarray(i,i+11));sums.push(1)}
+    if(j===undefined){j=fused.length/11;cells.set(key,j);fused.push(...pos.subarray(i,i+11));sums.push(1);origin.push(i/11)}
     else{
       for(let k=0;k<9;k++)fused[j*11+k]+=pos[i+k];
       sums[j]++
@@ -266,7 +284,15 @@ export function simplify(source){
    if(a!==b&&b!==c&&a!==c)out.push(a,b,c)
  }
  const b=new Batch();b.buf=new Float32Array(fused);b.size=sums.length;b.index=out;
- return b.build()
+ const g=b.build();
+ // Each merged vertex moves with the bones of the first vertex it replaced.
+ for(const name of ['rigBones','rigWeights']){
+   const from=source.attributes[name];if(!from)continue;
+   const array=new Uint8Array(4*origin.length);
+   origin.forEach((k,j)=>array.set(from.array.subarray(4*k,4*k+4),4*j));
+   g.setAttribute(name,new T.BufferAttribute(array,4,from.normalized))
+ }
+ return g
 }
 const outfits=new Map();
 function uniform(k,c){
@@ -274,33 +300,31 @@ function uniform(k,c){
  if(!outfits.has(key)){
    const b=new Batch(),a=k*.619;
    citizen(b,0,0,0,a,1,c,0x915337);
-   const g=b.build();g.rotateY(-a);
+   const g=rigged(b,a);
    outfits.set(key,[g,simplify(g)])
  }
  return outfits.get(key)
 }
+// Each crowd shares its body with every other crowd of the same dress, and
+// adds one number a person: the seed of the loop they play. A sixth entry in
+// an actor's row names that seed, to choose the loop by hand.
+const seeded=(template,list)=>{
+ const shape=new T.BufferGeometry();
+ shape.setIndex(template.index);
+ for(const name in template.attributes)shape.setAttribute(name,template.attributes[name]);
+ shape.boundingBox=template.boundingBox;shape.boundingSphere=template.boundingSphere;
+ shape.setAttribute('rigSeed',new T.InstancedBufferAttribute(Float32Array.from(list,([x,,z,,,seed])=>seed??Math.abs(x*5.31+z*.93)),1));
+ return shape
+};
 export function company(parent,m,time,actors,call=null,id=0){
  const candidate=new T.Object3D(),poses=new T.Group();
  const set=call?[0xe3c693,0xa94d27,0xd8a441]:[0xe5a553,0xf1d8ae,0x9d3725,0xd7cd98,0x658a78];
  parent.add(poses);
  const mat=actorMaterial(m);
- mat.onBeforeCompile=s=>{
-   portrait(s,m);
-   s.uniforms.chronos=time;s.uniforms.signal=call||{value:50};
-   s.vertexShader='uniform float chronos,signal;\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
-     vec3 foot=instanceMatrix[3].xyz;
-     float b=position.y,phi=foot.x*5.31+foot.z*.93;
-     float torso=smoothstep(.49,1.39,b);
-     float delay=mod(phi,1.63);
-     float turn=smoothstep(delay,delay+.64,signal)*(1.-smoothstep(delay+2.07,delay+3.44,signal));
-     float angle=sin(chronos*.857+phi)*.19*torso+(.49*sin(.631*chronos+phi)+.79*turn)*smoothstep(1.395,1.529,b);
-     float a=cos(angle),d=sin(angle);
-     transformed.xz=mat2(a,-d,d,a)*position.xz;
-     transformed.z+=torso*.018*sin(chronos*1.42+phi);
-     transformed.x+=torso*.033*sin(chronos*1.079+phi);
-     transformed.y+=torso*.005*sin(chronos*1.687+phi);
-    `)
- };
+ const live=s=>{s.uniforms.chronos=time;s.uniforms.signal=call||{value:50};s.uniforms.rigIdle=idle};
+ mat.onBeforeCompile=s=>{portrait(s,m);live(s);pose(s,crowd)};
+ mat.customProgramCacheKey=()=>'company';
+ const depth=shadow('company',crowd,null,live);
  for(let i=0;i<set.length;i++){
    const list=actors.filter((a,j)=>(j+id)%set.length===i);
    if(!list.length)continue;
@@ -308,8 +332,8 @@ export function company(parent,m,time,actors,call=null,id=0){
    for(const [x,y,z] of list)origin.add(v(x,y,z));
    lod.position.copy(origin.divideScalar(list.length));
    for(let level=0;level<2;level++){
-     const actor=new T.InstancedMesh(templates[level],mat,list.length);
-     actor.castShadow=actor.receiveShadow=true;
+     const actor=new T.InstancedMesh(seeded(templates[level],list),mat,list.length);
+     actor.castShadow=actor.receiveShadow=true;actor.customDepthMaterial=depth;
      list.forEach(([x,y,z,angle,size],j)=>{
        candidate.position.set(x,y,z).sub(lod.position);
        candidate.rotation.y=angle;candidate.scale.setScalar(size);candidate.updateMatrix();

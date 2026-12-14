@@ -70,6 +70,31 @@ try{
      if(view==='market')Object.assign(game.g,{x:15.8,z:68.4,yaw:.613,phase:'foot',run:38});
      if(view==='coast')Object.assign(game.g,{x:12,z:104,yaw:-.75,phase:'foot',run:32});
      if(view==='night')Object.assign(game.g,{x:12,z:48,phase:'lit',run:127,celebrate:15});
+     if(view==='surf')Object.assign(game.g,{x:25,z:88.6,yaw:2.15,phase:'foot',run:32});
+     if(view==='seaward')Object.assign(game.g,{x:12,z:109,yaw:2.6,phase:'foot',run:32});
+     if(view==='unload')Object.assign(game.g,{x:12,z:97,phase:'foot',run:35.2,found:[true,true,true]});
+     if(view==='setdown')Object.assign(game.g,{x:9.5,z:71.5,yaw:-.2,phase:'foot',run:54.4,found:[true,true,true]});
+     // Close views of the villagers: stand a few steps south of the nearest one.
+     const cast={people:['company',14,72,2.5],crowd:['company',16,70,5.5],walker:['walker',11,74,3.1],east:['walker',31,73,4.2],west:['walker',-12,75,4.2],porter:['walker-carrying',12,60,3.2],vendor:['company',17.5,66.4,2.2]}[view.replace(/\d+$/,'')];
+     if(cast){
+       const [kind,nearX,nearZ,back]=cast;
+       Object.assign(game.g,{x:nearX,z:nearZ+3,yaw:0,phase:'foot',run:32});
+       p.prime();p.update(1016);
+       let best=null;const kinds=new Set();
+       p.scene.traverse(o=>{
+         if(o.isInstancedMesh)kinds.add(String(o.material.customProgramCacheKey?.()).slice(0,24));
+         if(!o.isInstancedMesh||String(o.material.customProgramCacheKey?.()).split('-skyfield')[0].split('-shadow')[0]!==kind)return;
+         o.updateWorldMatrix(true,false);
+         const e=o.matrixWorld.elements,a=o.instanceMatrix.array;
+         for(let i=0;i<o.count;i++){
+           const x=a[16*i+12],y=a[16*i+13],z=a[16*i+14];
+           const X=e[0]*x+e[4]*y+e[8]*z+e[12],Z=e[2]*x+e[6]*y+e[10]*z+e[14],d=Math.hypot(X-nearX,Z-nearZ);
+           if(!best||d<best.d)best={d,X,Z}
+         }
+       });
+       if(!best)throw Error('No villager of kind '+kind+' among '+[...kinds].join(' | '));
+       Object.assign(game.g,{x:best.X+.15,z:best.Z+back,yaw:0})
+     }
      p.prime();
      const count={},groups={};
      const buf=r.renderBufferDirect;
@@ -169,14 +194,15 @@ try{
     assert.deepEqual(errors,[])
  }else{
  const rows=[];
- const views=flag('places')?['sea','court','hall','sanctum','village']:flag('route')?['sea','bay','approach']:flag('tour')?['sea','gate','court','landing','market','coast','night']:flag('sea')?['sea']:flag('court')?['court']:['sea','gate','court'];
+ const only=args.find(s=>s.startsWith('--only='))?.slice(7).split(',');
+ const views=only||(flag('look')?['sea','bay','approach','landing','coast','market','gate','court','night','hall','sanctum','village']:null)||(flag('places')?['sea','court','hall','sanctum','village']:flag('route')?['sea','bay','approach']:flag('tour')?['sea','gate','court','landing','market','coast','night']:flag('sea')?['sea']:flag('court')?['court']:['sea','gate','court']);
  for(const view of views)for(const quality of flag('paired')?['7680','8k']:flag('output')?['8k']:flag('native')?['native']:flag('auto')?['auto']:phone||flag('high')?['high']:flag('ultra')?['7680']:flag('quick')?['high','7680']:['high','3840','7680']){
    const run=(frames,stats=false)=>page.evaluate(args=>window.probe.run(...args),[view,quality,frames,stats]);
    const stats=await run(5,true);
    write(base+'/'+view+'-'+quality+'.json',JSON.stringify(stats,null,1));
    if(flag('stats'))console.log(view,stats.groups,stats.meshes.slice(0,15).map(([k,v])=>k+' '+Math.round(v.tris/1000)+'k').join(', '));
    if(flag('images')&&(quality==='high'||quality==='auto'||quality==='native')){
-     const png=await page.evaluate(([v,q])=>{const p=window.probe;p.run(v,q,10);return p.renderer.domElement.toDataURL()},[view,quality]);
+     const png=await page.evaluate(([v,q,n])=>{const p=window.probe;p.run(v,q,n);return p.renderer.domElement.toDataURL()},[view,quality,+(args.find(s=>s.startsWith('--still='))?.slice(8)||10)]);
      write(base+'/'+view+'.png',Buffer.from(png.split(',')[1],'base64'))
    }
    if(flag('patches')){

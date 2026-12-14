@@ -6,7 +6,7 @@ import {floatShip} from './swell.js';
 import {cloth} from './life.js';
 import {skiffs,huts} from './moorings.js';
 
-function fishingBoat(parent,m,clock,k){
+export function fishingBoat(parent,m,clock,k){
  const cable=(b,a,z,r,drop,tone,n)=>{
    let prev=a;
    for(let j=1;j<=n;j++){

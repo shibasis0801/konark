@@ -181,6 +181,8 @@ body.gaming:has(#voyage[data-mouse=drag]:not([data-stage=ready],.finished)) #sea
 #updates{position:absolute;left:50%;bottom:calc(var(--base) + 70px);transform:translateX(-50%);text-align:center;width:min(96%,610px);line-height:1.5;transition:opacity .38s}
 #notify{font:23px Georgia,serif;letter-spacing:.012em;margin-bottom:4px}
 #timeScore{position:absolute;left:var(--edge);top:calc(max(4.43vh,26px) + 87px);font-size:12px;font-variant-numeric:tabular-nums}
+#frameRate{position:absolute;left:50%;top:max(10px,env(safe-area-inset-top));transform:translateX(-50%);font:500 11px/1.2 ui-monospace,Menlo,monospace;font-variant-numeric:tabular-nums;color:#ffedd2;opacity:.82;white-space:nowrap}
+#showRate{width:100%}
 #keys{position:absolute;right:var(--edge);bottom:var(--base);display:flex;gap:10px;flex-direction:column;align-items:end;font-size:12px}
 kbd{display:inline-flex;align-items:center;justify-content:center;min-width:22px;padding:3px 5px;background:#090f13a1;border-radius:4px;border:1px solid #ffedd6a6;color:#ffefd5;margin-left:4px;font:600 11px system-ui}
 #switchEye{width:40px;height:40px;min-height:40px;border-radius:50%;position:absolute;right:calc(var(--edge) + 106px);top:max(24px,env(safe-area-inset-top))}
@@ -200,6 +202,13 @@ kbd{display:inline-flex;align-items:center;justify-content:center;min-width:22px
 #lookOptions label:first-child{width:100%;gap:14px}
 #sensitivity{flex:1;min-width:40px}
 #speedValue{color:var(--amber);text-align:right;font-variant-numeric:tabular-nums;min-width:40px}
+#keyMap{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;padding:12px 0;border-block:1px solid #ffe8ae30;margin-bottom:8px}
+#keyMap[hidden]{display:none}
+#keyMap button{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:36px;padding:0 10px;border:1px solid #ffffff24;border-radius:4px;font:500 12px system-ui,sans-serif;color:inherit;background:none;text-align:left;cursor:pointer}
+#keyMap button:hover,#keyMap button:focus-visible{border-color:#ffdc9e;background:#ffffff0d}
+#keyMap kbd{flex:none;min-width:26px;text-align:center}
+#keyMap #keyDefaults{grid-column:1/-1;justify-content:center}
+@media(max-width:520px){#keyMap{grid-template-columns:1fr}}
 #commands{white-space:pre-line;padding:6px 0 13px;color:#ffe4b0;font-size:12px;line-height:1.75}
 #resolution{width:49%;cursor:pointer;height:48px;text-align:center;text-align-last:center;vertical-align:baseline;appearance:auto;border:1px solid #ffffff38;background:#ffffff0d;color:var(--ivory);border-radius:4px;padding:0 8px;font:550 13px system-ui,sans-serif;margin-top:8px}
 #resolution option{background:#142528;color:var(--ivory)}
@@ -282,7 +291,7 @@ kbd{display:inline-flex;align-items:center;justify-content:center;min-width:22px
      <div id="seaTitle"><span id="sunMark"></span> Kalinga &nbsp; · &nbsp; 1280 CE</div>
      <h2>Konark</h2>
      <p>The first sign of home</p>
-     <div class="gameBtns"><button id="begin" class="primary">Set sail <svg viewBox="0 0 24 24"><path d="M2 12h19m-7-7 7 7-7 7"/></svg></button><button id="explore">Explore on foot</button><button id="openGallery">Photo mode</button></div>
+     <div class="gameBtns"><button id="begin" class="primary">Set sail <svg viewBox="0 0 24 24"><path d="M2 12h19m-7-7 7 7-7 7"/></svg></button><button id="resumeVoyage" hidden>Continue voyage</button><button id="explore">Explore on foot</button><button id="openGallery">Photo mode</button></div>
      <span id="startHelp">Mouse to look &nbsp; · &nbsp; Esc to release and pause</span>
   </div>
   <div id="shipsAtSea" role="group" aria-label="Select a ship with left and right arrows">
@@ -303,7 +312,7 @@ kbd{display:inline-flex;align-items:center;justify-content:center;min-width:22px
     <div id="dial"><svg viewBox="-38 -38 76 76"><circle r="34" stroke-width="1" opacity=".68"/><circle r="28" stroke-dasharray="1 6.33" stroke-width="5" opacity=".68"/><path d="M-1 -29l1 -4 1 4 M-2 16l-4 -11 6 -17 6 17-4 11Z" fill="#f8e1b686" stroke-width="1.4"/><g id="windNeedle"><path d="M-6 -19l6 -13 6 13-6 -3Z" fill="#ffc16b" stroke="none"/></g></svg></div>
     <div id="gauge"><b id="knots"></b> <small>kn</small><div id="sailText"></div></div>
   </div>
-  <div id="timeScore" class="inPlay"></div>
+  <div id="timeScore" class="inPlay"></div><div id="frameRate" hidden></div>
   <div id="keys" class="inPlay"></div>
   <div class="inPlay" id="touchPad"><div id="stick"><span></span></div><button class="round" id="brake" aria-label="Brake or run">Slow</button></div>
   <button class="inPlay" id="switchEye" aria-label="Switch view" title="Change view (V)"><svg viewBox="0 0 24 24"><path d="M2 12s7-14 20 0c-13 14-20 0-20 0Z"/><circle cx="12" cy="12" r="3.4"/></svg></button>
@@ -320,11 +329,14 @@ kbd{display:inline-flex;align-items:center;justify-content:center;min-width:22px
    <label><input type="checkbox" id="captureMouse" checked>Capture mouse</label>
    <label><input type="checkbox" id="invertY">Invert Y</label>
  </div>
+ <div id="keyMap" hidden aria-label="Keys"></div>
  <button class="primary" id="resume">Resume</button><button id="reset">Choose ship</button>
- <button id="gallery">Photo mode &amp; notes</button><select id="resolution" aria-label="Gameplay resolution"><option value="8k" selected>Graphics · 8K</option><option value="auto">Graphics · Auto</option><option value="native">Graphics · Native</option><option value="smooth">Graphics · Smooth</option><option value="high">Graphics · High</option><option value="3840">Graphics · 4K</option><option value="7680">8K · Fixed</option></select>
+ <button id="checkpoint" hidden>Last checkpoint</button>
+ <button id="gallery">Photo mode &amp; notes</button><select id="resolution" aria-label="Gameplay resolution"><option value="8k" selected>Graphics · 8K</option><option value="auto">Graphics · Auto</option><option value="fluid">Graphics · 120 fps</option><option value="native">Graphics · Native</option><option value="smooth">Graphics · Smooth</option><option value="high">Graphics · High</option><option value="3840">Graphics · 4K</option><option value="7680">8K · Fixed</option></select>
  <select hidden id="walkTo" aria-label="Travel on foot"><option value="">Travel to…</option><option value="hall">Great hall</option><option value="sanctum">Sanctum</option><option value="dance-hall">Dance pavilion</option><option value="mayadevi">Mayadevi</option><option value="vaishnava">Vaishnava</option><option value="village">Village</option><option value="boat-shed">Boat shed</option></select>
  <button id="timeOfDay">Light · Natural</button><button id="expand">Fullscreen</button>
  <button id="gameCapture">Save 8K frame</button><button id="game4">Save 4K frame</button>
+ <button id="showRate" aria-pressed="false">Frame rate · Hidden</button><button id="controls" aria-expanded="false" aria-controls="keyMap">Controls</button>
  <small id="renderSize" aria-live="polite" hidden></small><small id="record"></small>
 </dialog>
 <main id="control"><div class="grad"></div><button id="returnGame">Return to game</button>

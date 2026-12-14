@@ -5,7 +5,7 @@ import * as T from 'three';
 import {v,Batch,grid,at,mesh,dice,col,TAU,PI,mix,smooth,clamp,cos,sin} from './geometry.js';
 import {floorRise} from './plan.js';
 import {height} from './coast.js';
-import {citizen as sailor,actorMaterial} from './cast.js';
+import {citizen as sailor,company} from './cast.js';
 import {cloth,flowers,travellers,porters} from './life.js';
 import {parcels,hearth,shrine} from './navigation.js';
 import {lightLevel} from './sea.js';
@@ -14,6 +14,7 @@ import {hand} from './hand.js';
 import {lamps} from './firelight.js';
 import {flotilla} from './boita.js';
 import {floatShip} from './swell.js';
+import {rescue} from './rescue.js';
 
 export function ground(x,z){
  if(z>83.8&&Math.abs(x-12)<2.25)return Math.max(1.42,height(x,z)+.045);
@@ -66,7 +67,7 @@ export function fire(group,points,time,ignition){
 }
 export function harbour(scene,world,ships,m,time,camera){
  m.tentLights={value:[]};
- const wood=new Batch(2),details=new Batch(),clothwork=new Batch(2.5),metal=new Batch(),petals=new Batch(),people=new Batch();
+ const wood=new Batch(2),details=new Batch(),clothwork=new Batch(2.5),metal=new Batch(),petals=new Batch();
  const r=dice(20175),lit=lamps,points=[];
  // Centimetre-scale, static occlusion on the pier. The larger sky field
  // cannot resolve the contact between a jar's foot and a single plank.
@@ -239,13 +240,14 @@ export function harbour(scene,world,ships,m,time,camera){
  bundle(details,13.46,1.977,87.907,.545,0x976f50);
  bundle(details,10.565,1.416,96.562,.749,0x82522f);
  for(const [x,z,k] of [[10.68,89.1,1.09],[10.47,89.83,.84],[10.89,89.611,.611],[13.56,96.63,1.22],[13.15,96.05,.791],[13.65,95.85,.727]])pots(details,x,1.42,z,k);
- const dyed=dyedCotton(m,time);
+ const dyed=dyedCotton(m,time),vendors=[];
  for(let i=0;i<4;i++){
    const [x,z]=stalls[i],y=height(x,z);
    const lamp=marketStall(stage,m,dyed,rough,brass,i,x,y,z,pots);
    points.push(lamp);m.tentLights.value.push(v(lamp[0],lamp[1],lamp[2]))
-   sailor(people,x-.35,y+.015,z-.107,PI+.26*sin(i+2.34),1.012,i%2?0xcb4c26:0x9d9556,0x9f633c)
+   vendors.push([x-.35,y+.015,z-.107,PI+.26*sin(i+2.34),1.012])
  }
+ company(stage,m,time,vendors);
  // Dress the gate and the main threshold with flowers, brass and hanging cloth.
  for(let j=0;j<3;j++){
    flowers(petals,10.4+1.6*j,9.965,59.73,1.61,.946,26);
@@ -359,9 +361,10 @@ export function harbour(scene,world,ships,m,time,camera){
     for(const s of [-1,1])petals.face(p.clone().sub(u),mid.clone().addScaledVector(w,s),p.clone().add(u),mid,tint)
  }
  wood.put(stage,pier);panels(details,stage,rough);panels(metal,stage,brass);
- petals.put(stage,m.plain,false);people.put(stage,actorMaterial(m));
+ petals.put(stage,m.plain,false);
  fire(stage,points,time,lit);incense(stage,points,time,lit);
  const unload=porters(stage,m,bundle,ground);
+ const skiff=rescue(scene,stage,ships,m,time,ground);
  // Floating cargo. The pennants and parcels follow the very same swell as the ship.
  const cargo=parcels.map(([x,z],i)=>{
     const g=at(scene,x,0,z),b=new Batch();
@@ -390,7 +393,7 @@ export function harbour(scene,world,ships,m,time,camera){
    deckLit.value=lightLevel.value-1;
    floatLights(live&&g.release!==null?g.run-g.release:mode==='wishes'?8:-1,t);
    const sailing=live&&(g.phase==='sail'||g.phase==='ready');
-   unload(live?g:null,sailing);
+   unload(live?g:null,sailing);skiff(live?g:null,t);
    walk(t,live&&!sailing);m.traces.tick(live?g:null,sailing,t);lit.value=live?g.phase==='lit'?g.celebrate:-2:4;
    const near=live&&!sailing&&Math.hypot(g.x-hx,g.z-hz)<8;
    greeting(t,near,live?g.run-g.gift:99);

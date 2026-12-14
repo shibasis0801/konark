@@ -2,12 +2,15 @@ import * as T from 'three';
 import {reconstruction} from './reconstruct.js';
 import {temporal} from './temporal.js';
 import {sun,lightLevel} from './sea.js';
+import {bloomChain} from './bloom.js';
 
-// One colour/depth pass supplies contact shadows, lens falloff and a small
-// highlight diffusion. The mobile path uses the direct antialiased renderer.
-export function finish(renderer,scene,camera,key){
+// One colour/depth pass supplies contact shadows, the air between the eye
+// and each surface, lens bloom and falloff. The mobile path uses the direct
+// antialiased renderer and the fog built into each material.
+export function finish(renderer,scene,camera,light){
+  const key=light.key,air=light.air;
   if(!renderer.extensions.has('EXT_color_buffer_float')||matchMedia('(max-width:700px)').matches)
-    return ()=>renderer.render(scene,camera);
+    return Object.assign(()=>renderer.render(scene,camera),{post:false});
   const resolution=new T.Vector2(),crop=new T.Vector4(0,0,1,1);
   const rt=new T.WebGLRenderTarget(1,1,{
     type:T.HalfFloatType,samples:Math.min(4,renderer.capabilities.maxSamples),
@@ -21,6 +24,7 @@ export function finish(renderer,scene,camera,key){
   const options={
     depthWrite:false,depthTest:false,
     uniforms:{sceneSize:{value:new T.Vector2()},edgeFilter:{value:false},lighting:{value:illumination.texture},lightSize:{value:new T.Vector2()},star:{value:sun},lightLevel,shadowAtlas:{value:null},sunView:{value:key.shadow.matrix},
+      bloom:{value:null},bloomGain:{value:.05},frame:{value:0},skyGlow:air.probe,airBeam:air.beam,airShape:air.shape,airDust:air.dust,
       unproject:{value:camera.projectionMatrixInverse},eyeWorld:{value:camera.matrixWorld},crop:{value:crop},image:{value:rt.texture},depthMap:{value:rt.depthTexture},res:{value:resolution},nearFar:{value:new T.Vector2(camera.near,camera.far)}},
     vertexShader:`varying vec2 screenUV;
       void main(){screenUV=uv;gl_Position=vec4(position.xy,0.,1.);}`,
@@ -29,20 +33,32 @@ export function finish(renderer,scene,camera,key){
       #ifdef PERCEPTUAL
         #include <tonemapping_pars_fragment>
       #endif
-      uniform sampler2D image,depthMap,shadowAtlas,lighting;
+      uniform sampler2D image,depthMap,shadowAtlas,lighting,bloom;
+      uniform samplerCube skyGlow;
       uniform vec2 lightSize,sceneSize;
       uniform mat4 sunView,unproject,eyeWorld;
-      uniform vec3 star;
-      uniform float lightLevel;
+      uniform vec3 star,airBeam;
+      uniform vec4 airShape;
+      uniform float lightLevel,bloomGain,frame,airDust;
       uniform bool edgeFilter;
       uniform vec2 res,nearFar;
       uniform vec4 crop;
       varying vec2 screenUV;
       vec2 coord;
-      float zAt(vec2 st){
-        float depth=texture2D(depthMap,st).r;
-        return nearFar.x*nearFar.y/(nearFar.y-depth*(nearFar.y-nearFar.x));
+      float metres(float depth){return nearFar.x*nearFar.y/(nearFar.y-depth*(nearFar.y-nearFar.x));}
+      float zAt(vec2 st){return metres(texture2D(depthMap,st).r);}
+      // Sea mist lies against the ground and a thinner haze reaches far
+      // higher. Both thin exponentially with height, so the amount of air
+      // along any ray has a closed form. Nothing is added below the sea.
+      float column(float k,float y0,float dy,float t){
+        if(dy<-.00001)t=min(t,max(0.,(y0+2.)/-dy));
+        float e=exp(-k*max(y0,-2.)),x=k*dy*t;
+        return abs(x)<.002?t*e*(1.-.5*x):(e-exp(-k*(y0+dy*t)))/(k*dy);
       }
+      float opticalDepth(float y0,float dy,float t){
+        return airShape.x*column(airShape.z,y0,dy,t)+airShape.y*column(airShape.w,y0,dy,t);
+      }
+      float mist(float y){y=max(y,-2.);return airShape.x*exp(-airShape.z*y)+airShape.y*exp(-airShape.w*y);}
       // Reconstruct an eye-space tangent from the side with the smallest
       // discontinuity. A depth jump across a silhouette is never a surface.
       vec3 tangent(vec2 axis,vec3 sight,float z){
@@ -64,18 +80,35 @@ export function finish(renderer,scene,camera,key){
           // lighting grid lands exactly between a pair of depth texels.
           coord=(floor(coord*res)+.5)/res;
         #endif
-        float z=zAt(coord);
+        float depth=texture2D(depthMap,coord).r;
+        float z=metres(depth);
         vec2 st=crop.xy+coord/crop.zw;
-        #ifdef RESOLVE
-          // Avoid bringing an occlusion value from the far side of a
-          // silhouette onto a bright ribbon or a sail against the sky.
-          vec4 field=texture2D(lighting,coord);
-          float zSample=zAt((floor((floor(coord*lightSize)+.5)*sceneSize/lightSize)+.5)/sceneSize);
-          float edge=smoothstep(.021,.148,abs(zSample-z)/max(z,.001));
-          float visibility=mix(field.a,1.,edge);
-          vec3 glow=field.rgb;
-        #else
         vec3 sight=(unproject*vec4(coord*2.-1.,1.,1.)).xyz;
+        vec3 ray=mat3(eyeWorld)*sight;
+        vec3 eye=eyeWorld[3].xyz;
+        // The sky has no surface. Its light crosses the whole atmosphere.
+        float reach=depth<1.?z*length(ray):200000.;
+        ray=normalize(ray);
+        #ifdef RESOLVE
+          // Each lighting sample carries its own distance. Blend only the
+          // neighbours on this side of a silhouette, so neither shade nor
+          // a sunbeam leaks across a mast, a sail or a figure.
+          vec2 cell=coord*lightSize-.5,f=fract(cell);
+          ivec2 corner=ivec2(floor(cell)),top=ivec2(lightSize)-1;
+          vec4 s00=texelFetch(lighting,clamp(corner,ivec2(0),top),0);
+          vec4 s10=texelFetch(lighting,clamp(corner+ivec2(1,0),ivec2(0),top),0);
+          vec4 s01=texelFetch(lighting,clamp(corner+ivec2(0,1),ivec2(0),top),0);
+          vec4 s11=texelFetch(lighting,clamp(corner+ivec2(1,1),ivec2(0),top),0);
+          vec4 same=1.-smoothstep(.021,.148,abs(vec4(s00.b,s10.b,s01.b,s11.b)-z)/max(z,.001));
+          vec4 w=vec4((1.-f.x)*(1.-f.y),f.x*(1.-f.y),(1.-f.x)*f.y,f.x*f.y)*same;
+          float found=w.x+w.y+w.z+w.w;
+          float visibility=1.,deficit=0.,dust=0.;
+          if(found>.0001){
+            visibility=mix(1.,dot(w,vec4(s00.r,s10.r,s01.r,s11.r))/found,smoothstep(0.,.2,found));
+            deficit=dot(w,vec4(s00.g,s10.g,s01.g,s11.g))/found;
+            dust=dot(w,vec4(s00.a,s10.a,s01.a,s11.a))/found;
+          }
+        #else
         vec2 pixel=2.*vec2(unproject[0][0],unproject[1][1])/res;
         float scale=clamp(res.y*crop.w/900.,.84,2.63);
         float visibility=1.;
@@ -95,9 +128,8 @@ export function finish(renderer,scene,camera,key){
           }
           visibility=1.-min(.54,occ*.131)*(1.-smoothstep(112.,255.,z));
         }
-        vec3 glow=vec3(0.);
-        // Reuse the highlight samples to estimate broad local contrast.
-        // Reject large ratios so a thin mast never picks up a sky halo.
+        // Estimate broad local contrast from a ring of samples. Reject
+        // large ratios so a thin mast never picks up a halo from the sky.
         const vec3 luma=vec3(.213,.715,.072);
         float hereL=dot(texture2D(image,coord).rgb,luma);
         float structure=0.;
@@ -108,45 +140,41 @@ export function finish(renderer,scene,camera,key){
           float intensity=dot(c,vec3(.19,.69,.12));
           float relative=(hereL-intensity)/(.053+hereL+intensity);
           structure+=relative*(1.-smoothstep(.38,.822,abs(relative)));
-          glow+=min(c,vec3(3.9))*smoothstep(.49,1.9,intensity);
         }
-        glow*=.0074;
         visibility*=1.+.073*structure*(1.-smoothstep(.47,1.49,hereL));
-        vec3 ray=mat3(eyeWorld)*sight;
-        vec3 eye=eyeWorld[3].xyz;
-        float clipped=z*length(ray);
-        ray=normalize(ray);
-        float glare=max(0.,dot(star,ray));
-        float dusk=max(0.,lightLevel-1.);
-        vec3 sunTint=mix(vec3(1.,.874,.679),vec3(1.,.474,.164),step(.5,lightLevel));
-        if(glare>.2 && dusk<.94){
-          // Integrate only the stretch of mist within the shadow atlas.
+        // Sunlight reaches the eye from lit air only. March the stretch
+        // of the ray inside the shadow atlas and total the mist that the
+        // temple, the trees and the ships leave in shade.
+        // Smoke from the hearths, incense and trodden dust hang over the
+        // precinct in the evening. Where the sun reaches it, it glows.
+        float deficit=0.,dust=0.;
+        if(airBeam.r+airBeam.g+airBeam.b>.002){
           vec3 start=(sunView*vec4(eye,1.)).xyz;
           vec3 stepRay=mat3(sunView)*ray;
           vec3 hit0=-start/stepRay,hit1=(1.-start)/stepRay;
           vec3 entry=min(hit0,hit1),ext=max(hit0,hit1);
           float a=max(max(entry.x,entry.y),max(entry.z,0.));
-          float b=min(min(ext.x,ext.y),min(ext.z,clipped));
-          float path=max(0.,b-a);
-          float diffusion=0.;
+          float b=min(min(ext.x,ext.y),min(ext.z,reach));
+          float path=b-a;
           if(path>.01){
-            float jitter=fract(52.982*fract(dot(floor(st*res*crop.zw),vec2(.06711056,.00583715))));
+            float jitter=fract(52.9829189*fract(dot(floor(st*res*crop.zw)+frame*vec2(47.,17.),vec2(.06711056,.00583715))));
+            float dt=path/18.,tau=opticalDepth(eye.y,ray.y,a);
             for(int i=0;i<18;i++){
-              float t=a+(float(i)+jitter)*path/18.;
+              float t=a+(float(i)+jitter)*dt;
               vec3 here=start+t*stepRay;
-              float floorDepth=unpackRGBAToDepth(texture2D(shadowAtlas,here.xy));
-              float lit=step(here.z-.00052,floorDepth);
-              diffusion+=lit*exp(-max(0.,eye.y+t*ray.y-4.)*.071);
+              float lit=smoothstep(-.0016,-.0004,unpackRGBAToDepth(texture2D(shadowAtlas,here.xy))-here.z);
+              float y=eye.y+t*ray.y;
+              float rho=mist(y)*dt,fade=exp(-tau-.5*rho);
+              deficit+=(1.-lit)*rho*fade;
+              // Thickest at head height, fading by the top of the tower.
+              dust+=lit*dt*fade*exp(-max(0.,y-5.)*.058)*(1.-smoothstep(.36,.5,max(abs(here.x-.5),abs(here.y-.5))));
+              tau+=rho;
             }
-            diffusion*=path*.000091;
           }
-          float lobe=pow(glare,21.);
-          float halo=.024*pow(glare,9.)+.093*pow(glare,470.)+.219*pow(glare,2651.);
-          glow+=sunTint*(diffusion*(.12*glare+1.19*lobe)+halo*smoothstep(3.,320.,clipped))*(1.-smoothstep(.19,.94,dusk));
         }
         #endif
         #ifdef LIGHTING
-          gl_FragColor=vec4(glow,visibility);
+          gl_FragColor=vec4(visibility,deficit,z,dust);
         #else
         vec3 hdr=texture2D(image,coord).rgb;
         hdr*=mix(vec3(.983,1.,1.018),vec3(1.),visibility)*visibility;
@@ -165,7 +193,16 @@ export function finish(renderer,scene,camera,key){
           }else
         #endif
         hdr+=.205*clamp(contrast,-hdr*.34,hdr*.39);
-        hdr+=glow;
+        // The air takes light away along the ray and adds the light of
+        // the sky behind it. Lit mist adds the sun, strongest toward it.
+        float clear=exp(-opticalDepth(eye.y,ray.y,reach)),veil=1.-clear;
+        float toSun=dot(ray,star);
+        float forward=.0336/pow(1.5776-1.52*toSun,1.5)+.011*(1.+toSun*toSun);
+        vec3 horizonGlow=textureLod(skyGlow,vec3(ray.x,max(ray.y,0.)*.6+.07,ray.z),2.4).rgb;
+        vec3 domeGlow=textureLod(skyGlow,vec3(0.,1.,0.),5.).rgb;
+        hdr=hdr*clear+mix(horizonGlow,domeGlow,.27)*veil+airBeam*forward*(max(0.,veil-deficit)+dust*airDust);
+        // Glare forms inside the lens, after the air.
+        hdr=mix(hdr,texture2D(bloom,st).rgb,bloomGain);
         float lum=dot(hdr,vec3(.23,.68,.09));
         // Saturated highlights go pale gradually. Preserve a small black
         // pedestal for fine structure in eaves and shaded fabric.
@@ -204,10 +241,13 @@ export function finish(renderer,scene,camera,key){
   post.add(screen);
   const u=options.uniforms;
   const aa=temporal(renderer,camera,post,quadCamera,screen);
+  const glare=bloomChain(renderer,post,quadCamera,screen);
   const superRes=reconstruction(renderer,camera,post,quadCamera,screen);
   const display=new T.Vector2();
-  return (playing=false,fast=false,raw=null,output8k=false,ship=null)=>{
+  return Object.assign((playing=false,fast=false,raw=null,output8k=false,ship=null)=>{
     u.nearFar.value.set(camera.near,camera.far);u.edgeFilter.value=fast;
+    u.bloomGain.value=.052+.05*Math.min(1,Math.max(0,lightLevel.value-1));
+    u.frame.value=playing?(u.frame.value+1)%64:0;
     const box=camera.view;
     if(box?.enabled)crop.set(box.offsetX/box.fullWidth,1-(box.offsetY+box.height)/box.fullHeight,box.fullWidth/box.width,box.fullHeight/box.height);
     else crop.set(0,0,1,1);
@@ -247,6 +287,7 @@ export function finish(renderer,scene,camera,key){
       renderer.setRenderTarget(illumination);
       renderer.render(post,quadCamera);
       if(upscale){
+        u.bloom.value=glare(rt.texture,resolution.x,resolution.y);
         screen.material=graded;
         superRes.resolve();
         return
@@ -255,9 +296,15 @@ export function finish(renderer,scene,camera,key){
         u.image.value=aa.resolve();
         resolution.copy(display)
       }
+      u.bloom.value=glare(u.image.value,resolution.x,resolution.y);
       screen.material=combine
-    }else screen.material=single;
+    }else{
+      // A tiled photograph keeps the glare of the whole frame, which the
+      // untiled pass before it has just measured.
+      if(!box?.enabled||!u.bloom.value)u.bloom.value=glare(rt.texture,resolution.x,resolution.y);
+      screen.material=single
+    }
     renderer.setRenderTarget(null);renderer.render(post,quadCamera)
-  }
+  },{post:true})
 }
 

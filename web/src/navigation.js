@@ -5,24 +5,42 @@ import {allowed as open,floorRise} from './plan.js';
 import {courses} from './courses.js';
 export const dock=[12,126],hearth=[13.66,59.99],shrine=[12,17.19];
 export const parcels=courses[0].parcels;
+// Gusts are patches of stronger wind that travel downwind across the bay. The
+// sea darkens and roughens over the same patches, so they can be read ahead.
+export const gustPace=6.2;
+export function gustAt(x,z,run,wind){
+ const u=x+sin(wind)*gustPace*run,w=z+cos(wind)*gustPace*run;
+ return smooth(.2,.78,sin(.0171*u+1.9*sin(.0093*w+.7))*sin(.0127*w-.0061*u+2.4)+.3*sin(.031*u+.027*w))
+}
+// Inshore limit of deep water. The same line stops the ship and a spilt parcel.
+const shoal=x=>110.6+4.1*sin(.031*x)+2.1*cos(.073*x)+1.26*sin(.14*x);
+const saved=['phase','ship','x','z','yaw','run','ashore','cargo','rescued','landing','spills','gift','time','stride','lastCall'];
 export function navigation(emit){
  const g={};
  const distance=([x,z])=>Math.hypot(g.x-x,g.z-z);
  function reset(ship=0){
-   const course=courses[ship],{x,z,parcels}=course;
-   Object.assign(g,{phase:'ready',exploring:false,ring:null,ship,course,parcels,x,z,yaw:Math.atan2(x-dock[0],z-dock[1]),speed:0,rudder:0,power:0,throttle:0,
-     wind:0,run:0,ashore:0,release:null,stride:0,helm:0,cargo:0,celebrate:0,found:[false,false,false],
+   const course=courses[ship],{x,z}=course,[sx,sz,turn]=course.skiff;
+   Object.assign(g,{phase:'ready',exploring:false,ring:null,ship,course,parcels:course.parcels.map(p=>[...p]),x,z,yaw:Math.atan2(x-dock[0],z-dock[1]),speed:0,rudder:0,power:0,throttle:0,
+     wind:0,gust:0,run:0,ashore:0,release:null,stride:0,helm:0,cargo:0,celebrate:0,found:[false,false,false],order:[],
+     skiff:{x:sx,z:sz,yaw:turn,state:'adrift'},rescued:false,landing:0,spills:0,impact:0,
      time:0,gift:-30,lastCall:-30,signal:-30,brake:false,notice:0,lastImpact:-6,chain:0});
  }
  reset();
  const sailing=()=>g.phase==='sail'||g.phase==='ready';
  const target=()=>sailing()?dock:g.phase==='foot'?hearth:g.phase==='lit'?[12,105]:shrine;
  const canDock=()=>distance(dock)<18.2&&g.speed<4.9;
+ // A line reaches the fisher's skiff from a ship passing close and not too fast.
+ const canTow=()=>g.phase==='sail'&&g.skiff.state==='adrift'&&Math.hypot(g.x-g.skiff.x,g.z-g.skiff.z)<24&&g.speed<7.6;
  function action(){
    switch(g.phase){
      case 'ready': g.phase='sail';g.throttle=1;emit('hoist');return;
      case 'sail': {
+       // A skiff within reach comes first, or tying up would abandon it.
+       if(canTow()){g.skiff.state='tow';emit('tow');return}
        if(canDock()){
+         // The slower the ship comes alongside, the better the landing.
+         g.landing=g.speed<1.5?2:g.speed<3.2?1:0;
+         if(g.skiff.state==='tow'){g.skiff.state='home';g.rescued=true}
          g.phase='foot';g.speed=g.throttle=g.power=g.rudder=0;
          g.x=12;g.z=108;g.yaw=0;g.ashore=g.run;emit('moor');return
        }
@@ -46,22 +64,27 @@ export function navigation(emit){
    if(forward<-.15||brake)g.throttle=0;
    g.brake=brake||forward<-.15;
    g.rudder=mix(g.rudder,turn,1-Math.exp(-dt*6.86));
-   g.yaw+=g.course.helm*g.rudder*dt*mix(.947,.585,clamp(g.speed/11));
+   const skiff=g.skiff,towing=skiff.state==='tow';
+   // A skiff on the line makes the helm heavier and takes a fifth off the pace.
+   g.yaw+=g.course.helm*g.rudder*dt*mix(.947,.585,clamp(g.speed/11))*(towing?.87:1);
    g.wind=g.course.wind+.44*sin(.149*g.run+.022*g.x)+.184*cos(g.z*.043+g.run*.085);
    const drive=.295+.705*Math.sqrt(Math.max(0.,.52+.48*cos(g.wind-g.yaw)));
-   const gust=1+.118*sin(.51*g.run+g.z*.03)+.056*sin(g.run*1.33);
+   g.gust=gustAt(g.x,g.z,g.run,g.course.wind);
+   const gust=.93+.27*g.gust+.03*sin(g.run*1.33);
    g.power=mix(g.power,g.throttle,1-Math.exp(-dt*(g.brake?5:1.75)));
-   const desired=(g.course.pace*9.02*drive*gust+1.2*Math.exp(-Math.abs(g.run-g.signal)*.25))*g.power;
+   const desired=(g.course.pace*9.02*drive*gust*(towing?.8:1)+1.2*Math.exp(-Math.abs(g.run-g.signal)*.25))*g.power;
    g.speed=mix(g.speed,desired,1-Math.exp(-dt*(g.brake?2.11:.641)));
    const drift=g.speed*.079*sin(g.wind-g.yaw);
    let x=g.x-dt*(sin(g.yaw)*g.speed+cos(g.yaw)*drift);
    let z=g.z-dt*(cos(g.yaw)*g.speed-sin(g.yaw)*drift);
-   let bump='';
-   const limit=110.6+4.1*sin(.031*x)+2.1*cos(.073*x)+1.26*sin(.14*x);
-   if(z<limit){z=limit;bump='Shallows · turn along the beach'}
+   // closing: how fast the hull was moving into whatever it struck.
+   let bump='',closing=0;
+   const vx=-sin(g.yaw)*g.speed,vz=-cos(g.yaw)*g.speed;
+   const limit=shoal(x);
+   if(z<limit){z=limit;bump='Shallows · turn along the beach';closing=-vz}
    if(z<125.9&&Math.abs(x-12)<7.4){
-      if(g.z>=125.89)z=125.9;
-      else x=12+Math.sign(g.x-12)*7.41;
+      if(g.z>=125.89){z=125.9;closing=-vz}
+      else{x=12+Math.sign(g.x-12)*7.41;closing=-vx*Math.sign(g.x-12)}
       bump='Jetty · lower sail to tie up'
    }
    if(x<-259||x>294||z>568){
@@ -75,13 +98,29 @@ export function navigation(emit){
        const gap=Math.hypot(dx,dz);
        if(gap<7.31){
           x+=dx*(7.32-gap)/Math.max(.001,gap);z+=dz*(7.32-gap)/Math.max(.001,gap);
-          bump='Close quarters · steer clear of the fleet'
+          bump='Close quarters · steer clear of the fleet';
+          closing=Math.max(closing,-((vx-(b.vx||0))*dx+(vz-(b.vz||0))*dz)/Math.max(.001,gap))
        }
      }
    }
    if(bump){
       g.speed=Math.min(g.speed,.95);
-      if(g.run-g.lastImpact>3){g.lastImpact=g.run;emit('bump',bump)}
+      if(g.run-g.lastImpact>3){
+        g.lastImpact=g.run;g.impact=Math.max(0,closing);emit('bump',bump);
+        // Striking hard costs something that can still be won back: the tow
+        // line parts, or the last parcel stowed goes over the side astern.
+        // A glancing touch, or being run into, costs only the way lost.
+        if(closing>5.6){
+          if(towing){skiff.state='adrift';emit('part')}
+          else if(g.order.length){
+            const i=g.order.pop(),parcel=g.parcels[i];
+            const px=clamp(x+27*sin(g.yaw)+6*cos(g.yaw),-250,285);
+            let pz=Math.min(560,Math.max(shoal(px)+13,z+27*cos(g.yaw)-6*sin(g.yaw)));
+            if(pz<140&&Math.abs(px-12)<17)pz=140;
+            parcel[0]=px;parcel[1]=pz;g.found[i]=false;g.cargo--;g.spills++;emit('spill',parcel[2])
+          }
+        }
+      }
    }
    g.x=x;g.z=z;
    const parcels=g.parcels;
@@ -89,12 +128,57 @@ export function navigation(emit){
      if(g.found[i])continue;
      const [px,pz,title]=parcels[i],dx=x-px,dz=z-pz;
      if(Math.abs(dx*cos(g.yaw)-dz*sin(g.yaw))<8.7&&Math.abs(dx*sin(g.yaw)+dz*cos(g.yaw))<14.82){
-       g.cargo++;g.found[i]=true;g.signal=g.run;emit('salvage',title)
+       g.cargo++;g.found[i]=true;g.order.push(i);g.signal=g.run;emit('salvage',title)
      }
    }
+   if(towing){
+     // The skiff trails on a fixed scope of line and swings to follow the stern.
+     const ax=x+9.5*sin(g.yaw),az=z+9.5*cos(g.yaw);
+     let dx=skiff.x-ax,dz=skiff.z-az;
+     const gap=Math.hypot(dx,dz)||1;
+     if(gap>14){skiff.x=ax+dx/gap*14;skiff.z=az+dz/gap*14}
+     const want=Math.atan2(skiff.x-ax,skiff.z-az);
+     skiff.yaw+=Math.atan2(sin(want-skiff.yaw),cos(want-skiff.yaw))*(1-Math.exp(-dt*2.6))
+   }else if(skiff.state==='adrift'){
+     // Adrift it sets slowly downwind, and a passing hull shoulders it aside.
+     skiff.x-=.16*dt*sin(g.course.wind);skiff.z=Math.max(150,skiff.z-.16*dt*cos(g.course.wind));
+     skiff.yaw+=.05*dt*sin(.31*g.run);
+     const dx=skiff.x-x,dz=skiff.z-z,gap=Math.hypot(dx,dz)||1;
+     if(gap<8.5){skiff.x=x+dx/gap*8.5;skiff.z=z+dz/gap*8.5}
+   }
+ }
+ // A checkpoint holds only what cannot be rebuilt from the course itself.
+ function snapshot(){
+   const o={};
+   for(const k of saved)o[k]=g[k];
+   return Object.assign(o,{found:[...g.found],order:[...g.order],skiff:{...g.skiff},parcels:g.parcels.map(([a,b])=>[a,b])})
+ }
+ function restore(o){
+   const real=n=>typeof n==='number'&&Number.isFinite(n);
+   if(!o||!courses[o.ship]||!['sail','foot','flame'].includes(o.phase)||![0,1,2].includes(o.landing))return false;
+   if(!saved.every(k=>k==='phase'||k==='rescued'||real(o[k]))||!Array.isArray(o.found)||o.found.length!==3)return false;
+   if(!Array.isArray(o.parcels)||o.parcels.length!==3||!o.parcels.every(q=>Array.isArray(q)&&real(q[0])&&real(q[1])))return false;
+   if(!o.skiff||!real(o.skiff.x)||!real(o.skiff.z)||!real(o.skiff.yaw)||!['adrift','tow','home'].includes(o.skiff.state))return false;
+   reset(o.ship);
+   for(const k of saved)g[k]=o[k];
+   g.rescued=o.rescued===true;
+   g.found=o.found.map(Boolean);
+   g.order=(Array.isArray(o.order)?o.order:[]).filter(i=>i===0||i===1||i===2);
+   g.parcels.forEach((q,i)=>{q[0]=o.parcels[i][0];q[1]=o.parcels[i][1]});
+   Object.assign(g.skiff,{x:o.skiff.x,z:o.skiff.z,yaw:o.skiff.yaw,state:o.skiff.state});
+   g.cargo=g.found.filter(Boolean).length;
+   // Wherever the stored position is, the voyage resumes somewhere it can go on from.
+   if(g.phase==='sail'){g.x=clamp(g.x,-259,294);g.z=clamp(g.z,shoal(g.x)+2,568);g.throttle=1}
+   else if(!open(g.x,g.z)){g.x=12;g.z=108;g.yaw=0}
+   return true
  }
  function step(dt,{turn=0,forward=0,strafe=0,fast=false,brake=false},peers=[]){
     if(g.phase==='ready')return;
+    // How fast each of the other ships is moving, for the force of a collision.
+    for(const b of peers){
+      const known=b.px!==undefined&&dt>0;
+      b.vx=known?(b.x-b.px)/dt:0;b.vz=known?(b.z-b.pz)/dt:0;b.px=b.x;b.pz=b.z
+    }
     // Keep contact tests stable on slower devices.
     let left=dt;
     while(left>0){
@@ -116,6 +200,6 @@ export function navigation(emit){
    if(g.exploring)return 1.22;
    return 1+.42*smooth(10,104,g.run)+.37*smooth(0,46,g.run-g.ashore)*(sailing()?0:1)+.21*smooth(0,12,g.celebrate)
  }
- return {g,sailing,step,action,reset,target,distance,canDock,level,open}
+ return {g,sailing,step,action,reset,target,distance,canDock,canTow,level,open,snapshot,restore}
 }
 
