@@ -6,7 +6,7 @@
 
 ## Status at a glance
 
-Updated 15 Dec 2026, after the mobile site was tested in Chrome as a phone (twelve device shapes, Chrome’s sensor, processor and network emulation) and made to keep its pace on a slow processor. Scanned goods, driftwood, shells and rock were added to the stalls and the beach the same day, and with them a fix for phones in a private tab, where the larger script had stopped the game from starting (`node cache.mjs` now checks for it). The desktop measurements below were taken on the 14 Dec build and have not been repeated since.
+Updated 15 Dec 2026, after the mobile site was tested in Chrome as a phone (twelve device shapes, Chrome’s sensor, processor and network emulation) and made to keep its pace on a slow processor. Scanned goods, driftwood, shells and rock were added to the stalls and the beach the same day, and with them a fix for phones in a private tab, where the larger script had stopped the game from starting (`node cache.mjs` now checks for it). The desktop measurements below were taken on the 14 Dec build. A repeat on 15 Dec was taken while the machine was busy with other work and read lower in every row, the fixed 4K control included (57.3 fps where a free machine gives 60.0), so it is not published here. Timed in turn under the same load, the build with the scanned goods and the one before it sail at the same pace (53.7 and 53.5 fps in the short check), and at the market the scanned goods add 10 draws and 4.5% more triangles to a frame.
 
 | Part of this plan | State | In the build now | Still open |
 |---|---|---|---|
