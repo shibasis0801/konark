@@ -130,7 +130,7 @@ export function dunes(group,height,tree,clock,m){
    const cells=new Map();
    for(const pair of instances[j]){
      const p=pair[0].elements;
-     const id=Math.floor(p[12]/51)+128*Math.floor(p[14]/45);
+     const id=Math.floor(p[12]/88)+128*Math.floor(p[14]/78);
      if(!cells.has(id))cells.set(id,[]);
      cells.get(id).push(pair)
    }
@@ -142,8 +142,9 @@ export function dunes(group,height,tree,clock,m){
      const fern=ferns?.[list===all?0:all.indexOf(list[0])%2];
      const branch=new T.InstancedMesh(fern?fern[0]:geo,leaf,list.length);
      list.forEach(([matrix,tint],idx)=>{branch.setMatrixAt(idx,matrix);branch.setColorAt(idx,tint)});
-     // Tall canopy trees cast shadows; centimetre grass tufts and low scrub receive shadows without burning shadow-map geometry.
+     // Tall canopy trees cast shadows; centimetre grass tufts and low scrub receive shadows without burning shadow-map geometry or water mirror passes.
      branch.castShadow=j===2;branch.receiveShadow=true;
+     if(j<2)branch.userData.noMirror=true;
      branch.computeBoundingBox();
      const bounds=branch.boundingBox.expandByScalar(j===2?1.6:.7);
      branch.boundingSphere=bounds.getBoundingSphere(new T.Sphere());

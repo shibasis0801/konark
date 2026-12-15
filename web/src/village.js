@@ -175,7 +175,7 @@ function furniture(parent,m,clock,fire,x,z,R,kind,serial){
  b.cyl(lx,.91,lz,.131,.141,.057,cane,14);
  turn(clay,lx,.95,lz,[[0,0],[.113,0],[.176,.094],[.159,.112],[.131,.067],[0,.041]],0xa54d24,18);
  fire(room,[[lx,1.073,lz,.662]],clock,{value:1});
- b.put(room,m.rail,false);cloth.put(room,paint.tint,false);clay.put(room,paint.stone,false)
+ b.put(room,m.rail,false);cloth.put(room,paint.tint,false);clay.put(room,paint.terracotta,false)
 }
 
 export function village(parent,m,clock,fire){

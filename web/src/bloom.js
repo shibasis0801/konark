@@ -1,16 +1,37 @@
 import * as T from 'three';
 
+// Probe once whether 32-bit R11G11B10F (half the bandwidth of RGBA16F) is
+// color-renderable on this GPU; fall back to RGBA16F if any mobile driver rejects it.
+let rgbFormat;
+export function hdrRGB(renderer){
+ if(rgbFormat)return rgbFormat;
+ let ok=renderer.extensions.has('EXT_color_buffer_float');
+ if(ok){
+   const gl=renderer.getContext(),tex=gl.createTexture(),fbo=gl.createFramebuffer();
+   const prevFbo=gl.getParameter(gl.FRAMEBUFFER_BINDING),prevTex=gl.getParameter(gl.TEXTURE_BINDING_2D);
+   gl.bindTexture(gl.TEXTURE_2D,tex);
+   gl.texImage2D(gl.TEXTURE_2D,0,gl.R11F_G11F_B10F,1,1,0,gl.RGB,gl.UNSIGNED_INT_10F_11F_11F_REV,null);
+   gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);
+   gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tex,0);
+   ok=gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE;
+   gl.bindFramebuffer(gl.FRAMEBUFFER,prevFbo);gl.bindTexture(gl.TEXTURE_2D,prevTex);
+   gl.deleteFramebuffer(fbo);gl.deleteTexture(tex);
+ }
+ return rgbFormat=ok?{format:T.RGBFormat,type:T.UnsignedInt101111Type}:{format:T.RGBAFormat,type:T.HalfFloatType};
+}
+
 // Light spreads inside a lens and an eye over many scales at once. Each
 // level halves the one before it. The return path adds the levels together,
 // so a lamp has a tight core and a wide, faint veil from the same energy.
 export function bloomChain(renderer,post,quad,screen){
- const make=()=>new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,depthBuffer:false});
+ const fmt=hdrRGB(renderer);
+ const make=()=>new T.WebGLRenderTarget(1,1,{...fmt,depthBuffer:false});
  const down=[],up=[];
  const settings={depthTest:false,depthWrite:false,toneMapped:false,
    vertexShader:'varying vec2 st;void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}'};
  const u={source:{value:null},texel:{value:new T.Vector2()}};
- // The first reduction weighs each 2x2 block by its brightness. A single
- // glint on a wave cannot then pulse through every wider level.
+ // First reduction lands directly at quarter resolution with 4 bilinear-centered
+ // Karis-weighted taps (covering 4×4 source pixels at 1/4 the fill cost).
  const first=new T.ShaderMaterial({...settings,uniforms:u,fragmentShader:`
    uniform sampler2D source;uniform vec2 texel;varying vec2 st;
    vec3 tap(vec2 d){
@@ -47,13 +68,13 @@ export function bloomChain(renderer,post,quad,screen){
  }
  // Returns a quarter-resolution texture holding every level of the glow.
  return function render(source,width,height){
-   const count=Math.max(4,Math.min(5,Math.round(Math.log2(Math.max(64,height)/28))));
+   const count=Math.max(3,Math.min(4,Math.round(Math.log2(Math.max(64,height)/48))));
    while(down.length<=count){down.push(make());up.push(make())}
-   let w=width,h=height;
+   let w=Math.max(1,Math.round(width/4)),h=Math.max(1,Math.round(height/4));
    for(let i=0;i<=count;i++){
-     w=Math.max(1,Math.round(w/2));h=Math.max(1,Math.round(h/2));
      down[i].setSize(w,h);
-     if(i>0&&i<count)up[i].setSize(w,h)
+     if(i<count)up[i].setSize(w,h);
+     w=Math.max(1,Math.round(w/2));h=Math.max(1,Math.round(h/2));
    }
    for(let i=count+1;i<down.length;i++){down[i].setSize(1,1);up[i].setSize(1,1)}
    u.source.value=source;u.texel.value.set(1/width,1/height);
@@ -63,7 +84,7 @@ export function bloomChain(renderer,post,quad,screen){
      pass(reduce,down[i])
    }
    let wide=down[count];
-   for(let i=count-1;i>=1;i--){
+   for(let i=count-1;i>=0;i--){
      v.wide.value=wide.texture;v.near.value=down[i].texture;v.texel.value.set(1/wide.width,1/wide.height);
      pass(expand,up[i]);wide=up[i]
    }

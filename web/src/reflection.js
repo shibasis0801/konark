@@ -59,6 +59,10 @@ export function reflections(water,state){
    // The sanctuary and enclosed interior of the Great Hall (except right inside
    // the open south doorway) cannot see the sea through 2 m stone walls.
    if(p.x>-24&&p.x<27&&Math.abs(p.z)<15.5&&p.y>8.5&&p.y<23&&(p.z<11.5||Math.abs(p.x-12)>3.6)){last=-1;return false}
+   // Inside the ground-level walled temple compound (surrounded by 4.5 m
+   // stone boundary walls at z=56), the ocean is completely occluded except
+   // looking directly through the south gate corridor.
+   if(p.y<7.8&&p.z<46&&p.x>-52&&p.x<120&&!(Math.abs(p.x-12)<16&&p.z>20)){last=-1;return false}
    // The complete coast is seaward of z=83. Test the extremal corner of
    // the camera cone in that direction before scheduling either sea pass.
    camera.updateMatrixWorld();

@@ -161,7 +161,7 @@ export function landscape(scene,m,clock){
  bushMat.customProgramCacheKey=()=>'tree-line';
  translucent(leafMat,{pass:.8,tint:[1.3,1.2,.44],sheen:.26,gloss:20,rim:.05});
  translucent(bushMat,{pass:.5,tint:[1.28,1.2,.5]});
- plants.finish(m.bark);tree.put(group,m.bark);leaves.put(group,leafMat);bush.put(group,bushMat,false,true);
+ plants.finish(m.bark);tree.put(group,m.bark);leaves.put(group,leafMat);bush.put(group,bushMat,false,false);
  for(let i=0;i<55;i++){
    let x,z;
    if(i<22){x=9+rand()*14+3.7*sin(i*2);z=60+rand()*21}

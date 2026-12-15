@@ -423,7 +423,7 @@ export function temple(parent,m){
  // Partition monumental stone batches into 3D spatial cells (sharing one
  // vertex buffer) so camera and 10.6 m near-shadow frustums cull unseen faces,
  // and draw solid core walls early for TBDR Early-Z occlusion.
- spatial(stone,group,m.rock,26,true,-4);spatial(detail,group,m.rock,24,true,0,true);spatial(block,group,m.blocks,32,true,-4);
+ spatial(stone,group,m.rock,36,true,-4);spatial(detail,group,m.rock,34,true,0,true);spatial(block,group,m.blocks,44,true,-4);
  figures.put(group,m.rock);dark.put(group,m.plain,false);
  return group
 }

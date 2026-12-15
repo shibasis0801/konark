@@ -58,6 +58,7 @@ export function sunlight(scene,renderer,sun,phone){
  key.shadow.camera.updateProjectionMatrix();
  key.shadow.bias=-.000089;key.shadow.normalBias=.05;key.shadow.radius=1.39;
  let oldRadius=-1,previousDip=-100,lastEye=v(0,-2000,0),oldView='',shipClock=-1;
+ const lastKeySun=v(0,0,0);let keyDue=true;
  const update=(S,camera,target,ships,dip,clock)=>{
     const travel=S.view==='sail'||S.view==='deck'||S.view==='escort',wide=S.view==='landfall'||S.view==='aerial';
     const distance=camera.position.distanceTo(target);
@@ -74,12 +75,13 @@ export function sunlight(scene,renderer,sun,phone){
     r=Math.ceil(r*8)/8;
     const p=camera.position;
     const indoors=S.game&&p.x>-24&&p.x<27.5&&Math.abs(p.z)<15.5&&p.y>8.8&&p.y<22;
-    const moved=lastEye.distanceTo(focus)>(indoors?2.4:travel?(S.game?.34:.045):wide?.64:r*.115);
+    const moved=lastEye.distanceTo(focus)>(indoors?2.4:travel?(S.game?.85:.045):wide?.64:r*.115);
     // Keep near-shadow updates on odd frames during live play so they never
     // collide with the even-frame water reflection pass; enclosed chambers rely
     // on local lamp bounce rather than outdoor sun shadow maps.
-    const turn=!S.game||(S.frame&1)===1||clock-shipClock>.12;
-    const cadence=indoors?.45:travel?.048:wide?.235:phone?.09:.078;
+    const turn=!S.game||(S.frame&1)===1||clock-shipClock>.14;
+    const cadence=indoors?.45:travel?.085:wide?.235:phone?.09:.078;
+    let detailRan=false;
     if((moved&&turn)||r!==oldRadius||oldView!==S.view||(turn&&(travel||wide||S.view==='foot'||S.view==='court')&&clock-shipClock>cadence)){
        const shadow=detail.shadow,map=shadow.camera;
        detail.target.position.copy(focus);detail.position.copy(focus).addScaledVector(sun,155);
@@ -89,14 +91,25 @@ export function sunlight(scene,renderer,sun,phone){
        shadow.bias=-.39*pitch/map.far;shadow.normalBias=pitch*.85;shadow.radius=r<20?1.78:1.12;
        lastEye.copy(focus);oldRadius=r;oldView=S.view;shipClock=clock;
        renderer.shadowMap.needsUpdate=shadow.needsUpdate=true;
+       detailRan=true;
     }
-    if(Math.abs(dip-previousDip)>.7){
-       previousDip=dip;renderer.shadowMap.needsUpdate=key.shadow.needsUpdate=true;
+    if(Math.abs(dip-previousDip)>.7){previousDip=dip;keyDue=true}
+    // Stagger world-wide key shadow rebuilds away from detail shadow and mirror frames.
+    if(keyDue&&(!S.game||(!detailRan&&(S.frame&1)===1))){
+       keyDue=false;
+       renderer.shadowMap.needsUpdate=key.shadow.needsUpdate=true;
     }
  };
- return {key,detail,update,invalidate(){
-    renderer.shadowMap.needsUpdate=detail.shadow.needsUpdate=key.shadow.needsUpdate=true;
-    lastEye.set(0,-9999,0)
+ return {key,detail,update,invalidate(dir){
+    // Only rebuild the 3584² world shadow map when the sun shifts noticeably
+    // (>= 0.4°) or on a discrete time/mode change — avoids stalling mobile GPUs
+    // every 3 seconds for sub-texel sun drift.
+    if(!dir||lastKeySun.lengthSq()===0||lastKeySun.dot(dir)<.999975){
+      if(dir)lastKeySun.copy(dir);else lastKeySun.set(0,0,0);
+      keyDue=true;
+      renderer.shadowMap.needsUpdate=detail.shadow.needsUpdate=true;
+      lastEye.set(0,-9999,0);
+    }
  }}
 }
 

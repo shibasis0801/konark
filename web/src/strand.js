@@ -5,6 +5,7 @@ import {shore} from './sea.js';
 import {floatShip} from './swell.js';
 import {cloth} from './life.js';
 import {skiffs,huts} from './moorings.js';
+import {levels} from './detail.js';
 
 export function fishingBoat(parent,m,clock,k,river=false){
  const cable=(b,a,z,r,drop,tone,n)=>{
@@ -103,7 +104,9 @@ export function fishingBoat(parent,m,clock,k,river=false){
      line.beam(p(TAU*n/19),p(TAU*(n+1)/19),.014,0xe1b976,.014,4)
    }
  }
- body.put(parent,m.wood);trim.put(parent,m.rail,false);line.put(parent,m.rail,false);
+ body.put(parent,m.wood);
+ const trimM=trim.put(parent,m.rail,false),lineM=line.put(parent,m.rail,false);
+ for(const o of [trimM,lineM]){o.userData.noMirror=true;o.geometry.computeBoundingBox();levels(o,o.geometry.boundingBox,[[46,new T.BufferGeometry()]])}
  if(fabric.size)fabric.put(parent,m.linen)
 }
 // Bamboo work sheds are open on the water side. Each course of dried

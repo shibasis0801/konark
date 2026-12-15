@@ -10,17 +10,33 @@ export function reconstruction(renderer,camera,post,quad,screen,trail){
  const history=[make(),make()],surface=make();
  const last=new T.Matrix4(),prevModel=new T.Matrix4(),eye=new T.Vector3(),look=new T.Quaternion();
  const u={frame:{value:surface.texture},depth:{value:null},lastFrame:{value:null},trail:{value:trail},
-   previous:{value:new T.Matrix4()},localFromEye:{value:new T.Matrix4()},deckToClip:{value:new T.Matrix4()},
-   waterPlane:{value:new T.Vector4()},travel:{value:false},valid:{value:false},hasMovers:{value:false},size:{value:new T.Vector2()},offset:{value:new T.Vector2()},
+   previous:{value:new T.Matrix4()},prevOrigin:{value:new T.Vector3()},localFromEye:{value:new T.Matrix4()},deckToClip:{value:new T.Matrix4()},
+   waterPlane:{value:new T.Vector4()},travel:{value:false},valid:{value:false},hasMovers:{value:false},stillCam:{value:false},size:{value:new T.Vector2()},offset:{value:new T.Vector2()},
    frustum:{value:new T.Vector4()}};
  const settings={toneMapped:false,depthTest:false,depthWrite:false,
    vertexShader:'varying vec2 st;void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}'};
  const accumulate=new T.ShaderMaterial({...settings,uniforms:u,
+   vertexShader:`
+    uniform mat4 previous;
+    uniform vec4 frustum,waterPlane;
+    varying vec2 st;
+    varying vec3 vRayEye,vRayClip;
+    varying float vWaterRay;
+    void main(){
+      st=uv;
+      vRayEye=vec3((uv*2.-1.)*frustum.xy,-1.);
+      vRayClip=(previous*vec4(vRayEye,0.)).xyw;
+      vWaterRay=dot(waterPlane.xyz,vRayEye);
+      gl_Position=vec4(position.xy,0.,1.);
+    }`,
    fragmentShader:`
     varying vec2 st;
+    varying vec3 vRayEye,vRayClip;
+    varying float vWaterRay;
     uniform sampler2D frame,depth,lastFrame,trail;
-    uniform mat4 previous,localFromEye,deckToClip;
-    uniform bool travel,valid,hasMovers;
+    uniform mat4 localFromEye,deckToClip;
+    uniform vec3 prevOrigin;
+    uniform bool travel,valid,hasMovers,stillCam;
     uniform vec4 frustum,waterPlane;
     uniform vec2 size,offset;
     // Alpha preserves the distance of the visible surface in logarithmic
@@ -77,38 +93,51 @@ export function reconstruction(renderer,camera,post,quad,screen,trail){
       vec3 now=texture2D(frame,samplePos*px).rgb;
       float zCode=encode(z);
       if(!valid){gl_FragColor=vec4(now,zCode);return;}
-      vec4 point=vec4(((st*2.-1.)*frustum.xy)*z,-z,1.);
-      vec4 prev=previous*point;
-      vec2 uv=prev.xy/prev.w*.5+.5;
-      // Fast-path sky pixels before waterPlane/ship-deck transforms & trail fetches
+      // Fast-path sky pixels using vertex-interpolated rayClip (zero mat4*vec4 at 33.2M px)
       if(value>=1.){
-        bool lostSky=prev.w<=0.||min(uv.x,uv.y)<0.||max(uv.x,uv.y)>1.;
-        vec4 oldSky=texture2D(lastFrame,clamp(uv,vec2(0.),vec2(1.)));
-        float skyGap=abs(encode(prev.w)-oldSky.a);
+        vec4 oldSky;
+        bool lostSky=false;
+        if(stillCam){
+          oldSky=texelFetch(lastFrame,ivec2(gl_FragCoord.xy),0);
+        }else{
+          vec2 uvSky=vRayClip.xy/vRayClip.z*.5+.5;
+          lostSky=vRayClip.z<=0.||min(uvSky.x,uvSky.y)<0.||max(uvSky.x,uvSky.y)>1.;
+          oldSky=texture2D(lastFrame,clamp(uvSky,vec2(0.),vec2(1.)));
+        }
+        float skyGap=abs(zCode-oldSky.a);
         float keepSky=lostSky?0.:.86*(1.-smoothstep(.0031,.0104,skyGap));
         vec3 deltaSky=oldSky.rgb-now;
         keepSky*=1.-.84*smoothstep(.029,.172,abs(dot(deltaSky,vec3(.21,.69,.10))));
         gl_FragColor=vec4(now+keepSky*clamp(deltaSky,-.069,.069),zCode);
         return;
       }
-      // The sea glints move with the wave normals. At a moving water
-      // surface spatial coverage matters more than old reflected light.
-      float surf=1.-smoothstep(.68,1.28,abs(dot(waterPlane,point)));
-      if(travel && z<138.){
-        // Hull, mast and sail translate and roll independently of land.
-        vec4 deck=localFromEye*point;
-        if(deck.y>.27 && deck.y<29. && abs(deck.x)<(deck.y>5.2?10.8:4.2) && abs(deck.z)<15.6)
-          {prev=deckToClip*deck;uv=prev.xy/prev.w*.5+.5;surf=0.;}
+      // Vertex-interpolated waterPlane distance (1 FMA instead of 4-term dot at 8K)
+      float surf=1.-smoothstep(.68,1.28,abs(vWaterRay*z+waterPlane.w));
+      vec2 uv=st;
+      float wasCode=zCode;
+      bool lost=false;
+      bool exactFetch=stillCam;
+      if(!stillCam){
+        vec3 prevXYW=vRayClip*z+prevOrigin;
+        uv=prevXYW.xy/prevXYW.z*.5+.5;
+        wasCode=encode(prevXYW.z);
+        lost=prevXYW.z<=0.;
+        if(travel && z<138.){
+          // Hull, mast and sail translate and roll independently of land.
+          vec4 deck=localFromEye*vec4(vRayEye*z,1.);
+          if(deck.y>.27 && deck.y<29. && abs(deck.x)<(deck.y>5.2?10.8:4.2) && abs(deck.z)<15.6){
+            vec4 dPrev=deckToClip*deck;
+            uv=dPrev.xy/dPrev.w*.5+.5;wasCode=encode(dPrev.w);lost=dPrev.w<=0.;surf=0.;
+          }
+        }
       }
-      float wasCode=encode(prev.w);
-      bool lost=prev.w<=0.;
       // A person brings their own path across the screen. Skip the 8K lookup
       // completely when no moving actors are in view (sailing, sanctuaries, stills).
       if(hasMovers){
         vec4 mover=texelFetch(trail,cell,0);
-        if(mover.a>0.&&abs(mover.b-zCode)<.0012){uv=st+mover.rg;wasCode=mover.a;lost=false;surf=0.;}
+        if(mover.a>0.&&abs(mover.b-zCode)<.0012){uv=st+mover.rg;wasCode=mover.a;lost=false;surf=0.;exactFetch=false;}
       }
-      vec4 old=texture2D(lastFrame,uv);
+      vec4 old=exactFetch?texelFetch(lastFrame,ivec2(gl_FragCoord.xy),0):texture2D(lastFrame,uv);
       float gap=abs(wasCode-old.a);
       float reject=smoothstep(.0031,.0104,gap);
       if(lost||min(uv.x,uv.y)<0.||max(uv.x,uv.y)>1.)reject=1.;
@@ -187,12 +216,16 @@ export function reconstruction(renderer,camera,post,quad,screen,trail){
    const id=ship?.id??-1;
    if(!active||id!==shipId||Math.abs(fov-camera.fov)>2.2||eye.distanceToSquared(camera.position)>9||
       Math.abs(look.dot(camera.quaternion))<.992||history[0].width!==display.x||history[0].height!==display.y)sequence=0;
+   const camStill=sequence>0&&!ship&&Math.abs(fov-camera.fov)<1e-4&&eye.distanceToSquared(camera.position)<1e-8&&Math.abs(look.dot(camera.quaternion))>.9999998;
    active=true;fov=camera.fov;shipId=id;
    for(const target of history)target.setSize(display.x,display.y);
    surface.setSize(raw.x,raw.y);
    eye.copy(camera.position);look.copy(camera.quaternion);
    u.size.value.copy(raw);u.depth.value=scene.depthTexture;
    u.previous.value.multiplyMatrices(last,camera.matrixWorld);
+   const pe=u.previous.value.elements;
+   u.prevOrigin.value.set(pe[12],pe[13],pe[15]);
+   u.stillCam.value=camStill;
    course.clip.value.copy(last);course.plain.value.copy(camera.projectionMatrix);
    u.travel.value=!!ship;
    const elements=camera.matrixWorld.elements;
@@ -226,17 +259,18 @@ export function reconstruction(renderer,camera,post,quad,screen,trail){
    // so the depth code stored in history.a never composites as transparency.
    const fbo=renderer.properties.get(target)?.__webglFramebuffer;
    if(fbo&&gl.blitFramebuffer){
-     const w=target.width,h=target.height,prevClear=gl.getParameter(gl.COLOR_CLEAR_VALUE);
+     const w=target.width,h=target.height;
      renderer.setRenderTarget(null);
      gl.bindFramebuffer(gl.READ_FRAMEBUFFER,fbo);
      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,null);
      gl.blitFramebuffer(0,0,w,h,0,0,w,h,gl.COLOR_BUFFER_BIT,gl.NEAREST);
      gl.bindFramebuffer(gl.READ_FRAMEBUFFER,null);
+     // Restore opaque alpha=1.0 without gl.getParameter() IPC GPU sync stalls
      gl.colorMask(false,false,false,true);
      gl.clearColor(0,0,0,1);
      gl.clear(gl.COLOR_BUFFER_BIT);
      gl.colorMask(true,true,true,true);
-     gl.clearColor(prevClear[0],prevClear[1],prevClear[2],prevClear[3]);
+     renderer.state.buffers.color.reset();
      return
    }
    tex.value=target.texture;screen.material=present;

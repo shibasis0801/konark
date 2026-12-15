@@ -2,10 +2,62 @@
 // temple fell into ruin. Placement, ornament and the missing edges are inferred.
 import * as T from 'three';
 import {v,at,Batch,sin,cos,PI,TAU,col} from './geometry.js';
+import {lamps,spill} from './firelight.js';
 import {pillar} from './home.js';
 
 const edge=0xffedd1,clay=0xe9d9c8,shadow=0x8d7467,deep=0x4b4140;
+const eyeSocket=0xaa9380,eyeStone=0xdccab6,eyeRing=0xbda792,eyeCore=0xa08875,mouth=0x6f594c,claw=0xebd6bc;
 const green=0x8c9b99,gleam=0xb6c1b7,cut=0x546361;
+
+// Polished dark-emerald Odisha chlorite schist (muguni pathara) used for the
+// Aruna Stambha monolith and Navagraha architrave. Distinct satin sheen and
+// deep forest-charcoal mineral body contrasting against warm khondalite walls.
+function chlorite(m){
+ if(m.chlorite)return m.chlorite;
+ const mat=new T.MeshStandardMaterial({map:m.tex.stone,normalMap:m.tex.relief,
+   normalScale:new T.Vector2(.46,.46),vertexColors:true,roughness:.36,metalness:.08,side:T.DoubleSide});
+ mat.customProgramCacheKey=()=>'odisha-chlorite';
+ mat.onBeforeCompile=s=>{
+   s.uniforms.stoneGrain={value:m.tex.grain};
+   s.uniforms.grainNormal={value:m.tex.patina};
+   s.uniforms.lightingWave=lamps;
+   s.vertexShader='varying vec3 chlPoint;\n'+s.vertexShader.replace('#include <project_vertex>',`
+     chlPoint=(modelMatrix*vec4(transformed,1.)).xyz;
+     #include <project_vertex>`);
+   s.fragmentShader=spill+'varying vec3 chlPoint;uniform sampler2D stoneGrain, grainNormal;\n'+s.fragmentShader
+     .replace('#include <color_fragment>',`#include <color_fragment>
+       vec3 raw=diffuseColor.rgb;
+       vec3 vc=vColor.rgb;
+       float isMuguni=smoothstep(.06,-.002,vc.r-vc.b);
+       vec2 coords=vec2(chlPoint.x+.685*chlPoint.z,chlPoint.y-.48*chlPoint.z);
+       float grain=texture2D(stoneGrain,coords*1.35).g;
+       float fine=texture2D(stoneGrain,coords*4.9).g;
+       float lum=dot(raw,vec3(.24,.62,.14));
+       float vLum=dot(vc,vec3(.24,.62,.14));
+       // Warm khondalite plinth base vs deep polished emerald-charcoal chlorite monolith
+       vec3 khond=mix(lum*vec3(1.26,1.02,.81),raw,.32)*(.82+.62*grain);
+       vec3 muguni=vec3(.082,.100,.088)*(.46+2.15*vLum)*(.78+.50*grain+.24*fine);
+       // Subtle pale dust in deep chisel cuts and specular mineral mica flecks
+       float recess=1.-smoothstep(.12,.38,vLum);
+       muguni=mix(muguni,vec3(.20,.19,.16),recess*.24);
+       muguni+=vec3(.024,.032,.028)*smoothstep(.52,.82,fine);
+       diffuseColor.rgb=mix(khond,muguni,isMuguni);`)
+     .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+       float polish=clamp(.26+.28*(1.-smoothstep(.12,.45,vLum))-.1*smoothstep(.45,.82,fine),.20,.64);
+       roughnessFactor=mix(.84,polish,isMuguni);`)
+     .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+       float gf=1.-smoothstep(8.,34.,length(vViewPosition));
+       if(gf>.01){
+         vec2 gn=(texture2D(grainNormal,coords*3.8).xy*2.-1.)*.32*gf;
+         vec3 sl=mat3(viewMatrix)*vec3(gn.x,gn.y,.685*gn.x-.48*gn.y);
+         normal=normalize(normal+sl-normal*dot(sl,normal));
+       }`)
+     .replace('#include <opaque_fragment>',`
+       outgoingLight+=diffuseColor.rgb*warmth(chlPoint)*1.45;
+       #include <opaque_fragment>`);
+ };
+ return m.chlorite=mat;
+}
 // Swept carving with a varying radius. Smooth joins even around the trunk.
 function sweep(b,knots,radii,c,n=16,sides=8){
  const spline=new T.CatmullRomCurve3(knots.map(q=>v(...q)));
@@ -74,7 +126,7 @@ function aruna(root,m){
  b.cyl(0,1.174,0,.19,.088,.247,green,16);
  for(let i=0;i<4;i++)b.cyl(0,1.088+i*.061,0,.194-i*.027,.194-i*.027,.026,gleam,16);
  b.egg(0,1.319,0,.063,.072,.063,gleam);
- b.put(base,m.rock)
+ b.put(base,chlorite(m))
 }
 function guardians(root,m){
  // One continuous line from the low elephant to the projecting muzzle.
@@ -87,7 +139,7 @@ function guardians(root,m){
  b.egg(0,2.857,.088,.986,.98,1.067,clay,[-.494,0,0],24);
  b.egg(0,3.578,.067,.893,.901,.982,clay,null,24);
  b.egg(0,4.099,.536,.81,.792,.762,clay,null,28);
- b.egg(0,3.741,.964,.619,.237,.512,deep,null,16);
+ b.egg(0,3.741,.964,.619,.237,.512,mouth,null,16);
  b.egg(0,3.627,1.062,.503,.147,.487,clay,null,18);
  b.egg(0,3.801,1.33,.207,.077,.188,shadow);
  b.egg(0,4.19,1.176,.285,.41,.296,clay,[-.47,0,0],16);
@@ -98,9 +150,9 @@ function guardians(root,m){
    e(.804,.597,1.012,.321,.226,.473,clay);
    for(let i=0;i<4;i++)e(.55+.156*i,.532,1.36-.04*Math.abs(i-1),.097,.113,.117,edge);
    e(.684,1.069,.698,.26,.642,.485,clay,[.26,.37*s,.08*s],16);
-   e(.507,1.18,1.27,.087,.042,.033,deep);
-   e(.504,1.253,1.248,.122,.052,.063,edge,[0,.4*s,.2*s]);
-   sweep(b,[[.298*s,.904,1.303],[.395*s,.863,1.591],[.47*s,1.001,1.852]],[.132,.093,.009],edge,11,9);
+   e(.507,1.18,1.27,.087,.042,.033,eyeRing);
+   e(.504,1.253,1.248,.122,.052,.063,clay,[0,.4*s,.2*s]);
+   sweep(b,[[.298*s,.904,1.303],[.395*s,.863,1.591],[.47*s,1.001,1.852]],[.132,.093,.009],claw,11,9);
    e(.798,1.683,-.996,.379,1.189,.497,clay,[.116,0,.089*s],16);
    e(.791,2.172,-.934,.44,.659,.63,clay);
    for(let i=0;i<3;i++)ring(b,.845*s,1.667+.072*i,-.986,.425,.036,1,1.36,edge,PI/2);
@@ -115,15 +167,15 @@ function guardians(root,m){
    e(.724,4.543,.392,.184,.288,.197,clay,[0,0,-.38*s]);
    e(.795,4.542,.531,.093,.195,.083,shadow,[0,0,-.38*s]);
    e(.501,4.024,1.002,.312,.291,.288,clay);
-   e(.321,4.38,1.199,.236,.215,.085,shadow);
-   e(.32,4.38,1.259,.164,.155,.116,edge,null,18);
-   e(.322,4.37,1.365,.075,.088,.037,shadow);
-   e(.321,4.38,1.391,.046,.05,.024,deep);
-   e(.337,4.565,1.151,.303,.073,.117,edge,[0,.19*s,.23*s]);
+   e(.321,4.38,1.199,.236,.215,.085,eyeSocket);
+   e(.32,4.38,1.259,.164,.155,.116,eyeStone,null,18);
+   e(.322,4.37,1.365,.075,.088,.037,eyeRing);
+   e(.321,4.38,1.391,.040,.044,.020,eyeCore);
+   e(.337,4.565,1.151,.303,.073,.117,clay,[0,.19*s,.23*s]);
    e(.212,3.981,1.34,.297,.16,.262,clay,null,18);
-   e(.119,4.083,1.644,.063,.046,.054,deep);
-   b.beam(v(.309*s,3.917,1.412),v(.342*s,3.628,1.481),.075,edge,.014,9);
-   for(let i=0;i<5;i++)e(.111*i,3.74,1.49-.057*i,.054,.063,.049,edge)
+   e(.119,4.083,1.644,.063,.046,.054,eyeSocket);
+   b.beam(v(.309*s,3.917,1.412),v(.342*s,3.628,1.481),.075,claw,.014,9);
+   for(let i=0;i<5;i++)e(.111*i,3.74,1.49-.057*i,.054,.063,.049,claw)
  }
  // Rope collar, scalloped locks, raised crest and tucked tail.
  for(let k=0;k<3;k++)ring(b,0,3.433+k*.075,.17,.873,.047,1,1.1,k===1?shadow:edge,1.071);
@@ -181,7 +233,7 @@ function lintel(root,m){
     }
     if(k===8)sweep(b,[[x-.083,.42,.237],[x+.219,.299,.287],[x,.254,.323],[x-.229,.28,.286],[x-.142,.328,.29]],[.087,.079,.06,.035,.012],green,12)
  }
- const panel=b.put(root,m.rock);panel.userData.noMirror=true
+ const panel=b.put(root,chlorite(m));panel.userData.noMirror=true
 }
 // Barrel drums, cymbals and long-stemmed lutes at the breaks in the roof.
 // The stone boats sit in pairs on the lower terrace.

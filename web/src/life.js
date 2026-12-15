@@ -36,8 +36,8 @@ export function travellers(world,m,time){
    const geometry=rigged(body,variant);
    const count=routes.length/4;
    const material=walkingMaterial(m,false,carrying);
-   const coarseGeo=simplify(geometry);
-   const pools=[geometry,coarseGeo].map((g,idx)=>{
+   const coarseGeo=simplify(geometry),farGeo=simplify(geometry,true);
+   const pools=[geometry,coarseGeo,farGeo].map((g,idx)=>{
      const gait=new T.InstancedBufferAttribute(new Float32Array(count*3),3);
      g.setAttribute('gait',gait);
      // Where each was a frame ago, and in which pose, for the sharp picture.
@@ -45,18 +45,19 @@ export function travellers(world,m,time){
      gaitOld.setUsage(T.DynamicDrawUsage);placeOld.setUsage(T.DynamicDrawUsage);
      g.setAttribute('gaitOld',gaitOld);g.setAttribute('instanceOld',placeOld);
      const mesh=new T.InstancedMesh(g,material,count);
-     mesh.castShadow=mesh.receiveShadow=true;mesh.customDepthMaterial=material.rigShadow;
+     mesh.castShadow=idx<2;mesh.receiveShadow=true;mesh.customDepthMaterial=material.rigShadow;
+     if(idx===2)mesh.userData.noMirror=true;
      mesh.boundingSphere=new T.Sphere();
      mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);world.add(mesh);
-     // Motion-vector pass for close walkers uses the simplified skeletal silhouette.
-     let proxy=null;
-     if(idx===0){
-       proxy=new T.BufferGeometry();
-       proxy.setIndex(coarseGeo.index);
-       for(const nm in coarseGeo.attributes)proxy.setAttribute(nm,coarseGeo.attributes[nm]);
+     // Motion-vector pass uses the simplified skeletal silhouette; distant walkers (>42m) skip trails.
+     if(idx<2){
+       const src=idx===0?coarseGeo:farGeo;
+       const proxy=new T.BufferGeometry();
+       proxy.setIndex(src.index);
+       for(const nm in src.attributes)proxy.setAttribute(nm,src.attributes[nm]);
        proxy.setAttribute('gait',gait);proxy.setAttribute('gaitOld',gaitOld);proxy.setAttribute('instanceOld',placeOld);
+       follow(mesh,material.rigTrail,proxy,50);
      }
-     follow(mesh,material.rigTrail,proxy);
      return {mesh,gait,gaitOld,placeOld,box:new T.Box3()}
    });
    const positions=new Float32Array(16*count),poses=new Float32Array(3*count),carry=new Float32Array(16*count);
@@ -77,8 +78,8 @@ export function travellers(world,m,time){
      for(let i=0;i<count;i++){
        anchor.fromArray(positions,i*16+12);
        const distance=anchor.distanceToSquared(camera.position);
-       const far=playing && distance>((choice[i]?14:16)*bias)**2;
-       choice[i]=Number(far);
+       const tier=playing?(distance>((choice[i]===2?38:42)*bias)**2?2:distance>((choice[i]?14:16)*bias)**2?1:0):0;
+       choice[i]=tier;
        if(pots.length){
           const small=playing&&distance>((basketTier[i]?11:13)*bias)**2;
           basketTier[i]=Number(small);

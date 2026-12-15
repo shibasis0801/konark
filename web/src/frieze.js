@@ -122,16 +122,21 @@ export function frieze(parent,material,m){
      const variant=j%3;
      for(let l=0;l<3;l++){
        const panel=new T.Mesh(library[variant][l],material);
-       panel.castShadow=panel.receiveShadow=true;
+       // Plinth frieze sits flush on the solid stone platform wall behind it
+       // (platform casts the exact shadow and reflects in distant water).
+       panel.castShadow=false;panel.receiveShadow=true;
+       panel.userData.noMirror=true;
        panel.scale.x=width+.0008;
        const part=new T.Group();part.add(panel);
        if(l<2)for(let i=0;i<3;i++){
          const strip=figures[(j+i)%3][1-l].clone();
          strip.scale.x=width/3+.001;strip.position.x=(i-1)*width/3;
-         strip.receiveShadow=strip.castShadow=true;part.add(strip)
+         strip.receiveShadow=true;strip.castShadow=false;
+         strip.userData.noMirror=true;part.add(strip)
        }
-       lod.addLevel(part,[0,8.5,26][l],.065)
+       lod.addLevel(part,[0,8.5,24][l],.065)
      }
+     lod.addLevel(new T.Group(),115,.065);
      parent.add(lod)
    }
  }

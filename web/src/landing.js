@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {v,at,PI,TAU,cos,sin,col,clamp,smooth,dice,Batch,mesh,grid} from './geometry.js';
-import {strew} from './props.js';
+import {strew,craft} from './props.js';
 import {surface} from './surface.js';
 import {bellMetal,clayLamp} from './metal.js';
 import {citizen,company,actorMaterial,rigged} from './cast.js';
@@ -96,7 +96,7 @@ function celadon(b,x,y,z,size){
  b.add(shape,x,y,z,size,size,size,0x96bf9c,null,false);shape.dispose();
  for(let i=0;i<24;i++){
     const a=i*TAU/24,r=.168*size;
-    b.egg(x+r*sin(a),y+.078*size,z+r*cos(a),.013*size,.062*size,.008*size,0x8db292,[.824,a,0,'YXZ'],6)
+    b.egg(x+r*sin(a),y+.078*size,z+r*cos(a),.013*size,.062*size,.008*size,0x7da684,[.824,a,0,'YXZ'],6)
  }
 }
 function quay(world,m,clock,glaze){
@@ -157,8 +157,8 @@ function quay(world,m,clock,glaze){
  }
 }
 
-function kitchen(root,m,clock,fire){
- const stone=new Batch(1.4),timber=new Batch(2),straw=new Batch(1.27),metal=new Batch(),food=[],utensils=[],flames=[];
+ function kitchen(root,m,clock,fire){
+ const stone=new Batch(1.4),timber=new Batch(2),straw=new Batch(1.27),metal=new Batch(),food=[],pots=[],utensils=[],flames=[];
  const rng=dice(6117);
  // Deep well, courses of cut voussoirs, sheave and rope.
  const well=at(root,68,5.051,34),ring=new Batch(1.43);
@@ -206,40 +206,135 @@ function kitchen(root,m,clock,fire){
       timber.beam(v(x-.22+k*.112,.212,z+1.009),v(x,.25,z-.18),.061,0x61351b);
       flames.push([X+x-.2+.13*k,Y+.316,Z+z+.54,.98])
    }
-   food.push({kind:'pot',x:X+x,y:Y+.514,z:Z+z,span:1.044});
+   pots.push({kind:'pot',x:X+x,y:Y+.514,z:Z+z,span:1.044});
    clayLamp(metal,x+.706,.166,z+.82,.134);
    flames.push([X+x+.706,Y+.304,Z+z+.82,.67]);
    utensils.push({kind:'spoon',x:X+x+.69,y:Y+.174,z:Z+.53,span:.493,turn:1.35});
    for(let i=0;i<2;i++)food.push({kind:'hamper',x:X+(j===0?-3.51:3.52),y:Y+.172,z:Z+(j===2?-1.4:.61)+.84*i,span:.762,turn:i})
  }
  for(let i=0;i<22;i++)food.push({kind:i%3===0?'ginger':'onion',x:82.51+.203*cos(i*2.4),y:5.672+.085*rng(),z:37.61+.24*sin(i*2.4),span:.141,turn:i*1.02});
+ // Fire-blackened terracotta cooking cauldrons: heavy wood-smoke soot around
+ // the rounded belly over the flames, warm terracotta slip at the lip, and
+ // direct flickering hearth under-glow from the embers beneath each pot.
+ const cookPot=craft(m).clone();
+ cookPot.customProgramCacheKey=()=>'kitchen-cookpot';
+ cookPot.onBeforeCompile=s=>{
+   s.uniforms.time=clock;
+   s.vertexShader='varying vec3 potWorld, potNorm;\n'+s.vertexShader.replace('#include <project_vertex>',`
+     potWorld=(modelMatrix*vec4(transformed,1.)).xyz;
+     potNorm=normalize(mat3(modelMatrix)*objectNormal);
+     #include <project_vertex>`);
+   s.fragmentShader='uniform float time;varying vec3 potWorld, potNorm;\n'+s.fragmentShader
+     .replace('#include <color_fragment>',`#include <color_fragment>
+       float h=potWorld.y-${(Y+.514).toFixed(3)};
+       float soot=1.-smoothstep(.04,.72,h+.08*sin(potWorld.x*11.+potWorld.z*9.));
+       diffuseColor.rgb*=mix(vec3(1.02,.70,.50),vec3(.13,.095,.075),soot*.88);`)
+     .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+       roughnessFactor=clamp(mix(roughnessFactor*.84,.96,1.-smoothstep(.06,.68,potWorld.y-${(Y+.514).toFixed(3)})),.35,.98);`)
+     .replace('#include <opaque_fragment>',`
+       float low=1.-smoothstep(.0,.42,potWorld.y-${(Y+.514).toFixed(3)});
+       float under=smoothstep(.45,-.35,potNorm.y);
+       float pulse=.84+.16*sin(time*7.3+potWorld.x*4.)*cos(time*11.1+potWorld.z*3.);
+       outgoingLight+=vec3(1.,.32,.05)*low*under*.24*pulse;
+       #include <opaque_fragment>`);
+ };
+ strew(root,m,pots,{cell:0,far:86,material:cookPot});
  strew(root,m,food,{cell:0,far:86});strew(root,m,utensils,{cell:0,far:47});
+ // Glowing hardwood charcoal ember beds inside the three clay hearths.
+ const coals=new Batch();
+ for(let j=0;j<3;j++){
+   const x=(j-1)*1.94,z=.78;
+   for(let k=0;k<11;k++){
+     const a=k*2.399,r=.06+.23*Math.sqrt(k/11);
+     coals.egg(X+x+r*cos(a),Y+.205+.024*rng(),Z+z+r*sin(a),.078+.035*rng(),.042,.068+.03*rng(),0x3a180d,[rng()*.5,a,0],6);
+   }
+ }
+ const coalMat=new T.ShaderMaterial({uniforms:{time:clock},
+   vertexShader:`varying vec3 wp;varying vec3 wn;
+     void main(){wp=(modelMatrix*vec4(position,1.)).xyz;wn=normalize(mat3(modelMatrix)*normal);
+       gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);}`,
+   fragmentShader:`uniform float time;varying vec3 wp;varying vec3 wn;
+     void main(){
+       float crack=.5+.5*sin(wp.x*27.+wp.z*23.)*cos(wp.x*19.-wp.z*31.+wp.y*17.);
+       float breath=.74+.26*sin(time*3.8+wp.x*5.1)+.12*cos(time*8.7+wp.z*6.3);
+       float heat=smoothstep(.16,.84,crack)*breath*(.55+.45*max(0.,wn.y));
+       vec3 ash=vec3(.07,.045,.035);
+       vec3 ember=mix(vec3(1.15,.16,.02),vec3(2.8,.86,.16),pow(heat,1.6));
+       gl_FragColor=vec4(mix(ash,ember,heat),1.);
+     }`});
+ const emberMesh=coals.put(root,coalMat,false,false);emberMesh.userData.noMirror=true;
+ // Warm flickering hearth light illuminating the thatch underside, timber rafters & cooks.
+ const hearthLight=new T.PointLight(0xff761e,3.8,11.5,1.6);
+ hearthLight.position.set(X,Y+1.22,Z+.92);
+ root.add(hearthLight);
  for(const mesh of [stone.put(root,m.rock),timber.put(root,m.wood),straw.put(root,m.thatch),metal.put(root,bellMetal(m))])mesh.userData.noMirror=true;
  const cook=at(root);fire(cook,flames,clock,{value:6});
+ // Sunlit curling hearth steam plumes billowing from the simmering rice pots.
  const steam=new T.InstancedMesh(new T.PlaneGeometry(1,1),new T.ShaderMaterial({
    transparent:true,depthWrite:false,uniforms:{time:clock,boiling:{value:0}},
    vertexShader:`uniform float time, boiling;
-   varying vec2 p; varying float alpha;
+   varying vec2 p; varying float alpha, seed, life;
    void main(){
-      float i=float(gl_InstanceID),t=fract(time*.32+i*.61803);
-      vec3 o=vec3(79.+1.94*(mod(i,3.)-1.)+.119*sin(i*93.+t*4.)+t*t*.43,6.39+t*1.76,37.78+.16*cos(i*17.+t*5.));
+      float i=float(gl_InstanceID),t=fract(time*.28+i*.61803);
+      seed=i*1.73;life=t;
+      vec3 o=vec3(79.+1.94*(mod(i,3.)-1.)+.14*sin(i*93.+t*3.7)+t*t*.48,6.36+t*2.05,37.78+.18*cos(i*17.+t*4.5));
       vec4 eye=viewMatrix*modelMatrix*vec4(o,1.);
-      p=uv-.5;alpha=.106*(1.-t)*smoothstep(.0,.24,t)*(1.+boiling);
-      eye.xy+=position.xy*(.286+t*.91);
+      p=uv-.5;alpha=.175*(1.-t)*smoothstep(.0,.22,t)*(1.+boiling);
+      eye.xy+=position.xy*(.34+t*1.12);
       gl_Position=projectionMatrix*eye;
-   }`,fragmentShader:`varying vec2 p;varying float alpha;
-   void main(){gl_FragColor=vec4(.963,.925,.863,alpha*exp(-dot(p,p)*23.));}`
- }),54);
- steam.frustumCulled=false;root.add(steam);
+   }`,fragmentShader:`uniform float time;varying vec2 p;varying float alpha, seed, life;
+   void main(){
+      float r2=dot(p,p);
+      float curl=.5+.5*sin(p.x*11.+seed+life*4.5+sin(p.y*9.-time*1.8+seed));
+      float wisp=.55+.45*cos(p.y*13.-p.x*7.+seed*2.-time*1.3);
+      float density=exp(-r2*15.5)*smoothstep(.24,.04,r2)*(.58+.52*curl*wisp);
+      vec3 lit=mix(vec3(.82,.80,.78),vec3(1.16,.98,.79),smoothstep(-.35,.38,p.x+p.y*.55));
+      gl_FragColor=vec4(lit,alpha*density);
+   }`
+ }),66);
+ steam.frustumCulled=false;steam.userData.noMirror=true;root.add(steam);
  return (g,t)=>{
    const lift=g?.part===5?g.hits/2:g?.part===6?1:0;
    jar.position.y=.087+1.29*lift+.021*sin(3*t);
    cord.scale.y=2.98-jar.position.y-.468;
-   steam.material.uniforms.boiling.value=g?.poured?2*(1-smooth(1,7,g.run-g.poured)):0
+   const boil=g?.poured?2*(1-smooth(1,7,g.run-g.poured)):0;
+   steam.material.uniforms.boiling.value=boil;
+   hearthLight.intensity=(3.6+boil*.9)*(.88+.12*sin(t*7.8)+.06*cos(t*13.4))
  }
 }
 export function landing(world,m,clock,ground,fire,palm){
- const glaze=new T.MeshStandardMaterial({vertexColors:true,roughness:.24,metalness:.094,side:T.DoubleSide});
+ // 13th-century Song / Longquan celadon stoneware (excavated at Khalkattapatna):
+ // thick glassy translucent jade glaze pooling darker in carved lotus flutes,
+ // thinning pale along the lip, delicate hairline crazing, and unglazed stoneware foot.
+ const glaze=new T.MeshPhysicalMaterial({vertexColors:true,roughness:.14,metalness:.02,
+   clearcoat:1.,clearcoatRoughness:.055,reflectivity:.95,ior:1.54,side:T.DoubleSide});
+ glaze.customProgramCacheKey=()=>'song-celadon';
+ glaze.onBeforeCompile=s=>{
+   s.vertexShader='varying vec2 celUv;varying vec3 celWorld;\n'+s.vertexShader
+     .replace('#include <begin_vertex>',`#include <begin_vertex>
+       celUv=uv;celWorld=(modelMatrix*vec4(transformed,1.)).xyz;`);
+   s.fragmentShader='varying vec2 celUv;varying vec3 celWorld;\n'+s.fragmentShader
+     .replace('#include <color_fragment>',`#include <color_fragment>
+       float isBowl=smoothstep(.41,.48,vColor.g);
+       float foot=(1.-smoothstep(.085,.155,celUv.y))*isBowl;
+       float rim=exp(-pow((celUv.y-.495)/.055,2.))*isBowl;
+       float pool=isBowl*(smoothstep(.65,.95,celUv.y)+smoothstep(.16,.38,celUv.y)*(1.-smoothstep(.38,.48,celUv.y))*.55);
+       float c1=sin(celWorld.x*165.+sin(celWorld.z*140.+celWorld.y*120.));
+       float c2=cos(celWorld.z*175.-sin(celWorld.x*150.-celWorld.y*130.));
+       float crackle=smoothstep(.92,.995,abs(c1*c2))*(1.-smoothstep(.5,3.8,length(vViewPosition)));
+       vec3 jade=diffuseColor.rgb*mix(vec3(.78,.99,.87),vec3(.50,.76,.64),clamp(pool*.78,0.,1.));
+       jade=mix(jade,vec3(.74,.87,.76),rim*.38);
+       jade*=1.-crackle*.11;
+       vec3 biscuit=vec3(.56,.48,.40);
+       diffuseColor.rgb=mix(jade,biscuit,foot);`)
+     .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+       float footR=(1.-smoothstep(.085,.155,celUv.y))*smoothstep(.41,.48,vColor.g);
+       roughnessFactor=mix(roughnessFactor,.86,footR);`)
+     .replace('#include <lights_physical_fragment>',`#include <lights_physical_fragment>
+       #ifdef USE_CLEARCOAT
+       material.clearcoat*=mix(1.,smoothstep(.095,.16,celUv.y),smoothstep(.41,.48,vColor.g));
+       #endif`);
+ };
  const weigh=quay(world,m,clock,glaze),cook=kitchen(world,m,clock,fire),row=shuttle(world,m,clock);
  const tapoi=at(world),body=new Batch();
  citizen(body,0,0,0,0,1,0x206f70,0xa36b47,'sister');

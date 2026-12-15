@@ -116,7 +116,12 @@ export function ornament(parent,m){
  }
  function finish(){
    portal.finish();
-   for(const {mat,batch} of Object.values(options))if(batch.size)panels(batch,parent,mat);
+   for(const [key,{mat,batch}] of Object.entries(options))if(batch.size){
+     const before=parent.children.length;
+     panels(batch,parent,mat,false);
+     if(key==='wall'||key==='procession'||key==='elephants')
+       for(let i=before;i<parent.children.length;i++)parent.children[i].userData.noMirror=true;
+   }
  }
  return {eaves,main,deul,flight,gateways,base,panel,finish}
 }

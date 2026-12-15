@@ -36,7 +36,9 @@ export function hand(palm,brass,m,clock={value:0},glow={value:1}){
  }
  // Dedicated first-person hand dermal shader: skin micro-pores, natural dual-lobe
  // sebum sheen, warm lamp radiance on palm and backlit ruby-amber SSS through thin fingers.
- const handMat=actorMaterial(m).clone();
+ // Note: actorMaterial(m) returns a fresh Material with portrait() onBeforeCompile;
+ // never call .clone() on it because Three.js Material.clone() drops onBeforeCompile!
+ const handMat=actorMaterial(m);
  const prevCompile=handMat.onBeforeCompile,prevKey=handMat.customProgramCacheKey();
  handMat.customProgramCacheKey=()=>prevKey+'-hand-sss';
  handMat.onBeforeCompile=function(s,r){

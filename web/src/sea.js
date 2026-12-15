@@ -200,7 +200,7 @@ export function atmosphere(scene,m,renderer,clock){
  }
  const sunlit=sunlight(scene,renderer,sun,phone);
  scene.fog=new T.FogExp2(0xebdfcc,.00140);
- let phase=-1;
+ let phase=-1,probePhase=-1;
  function setTime(k){
    // Preserve shadow cache coherence. Step the light by less than a tenth of a degree.
    k=Math.round(k*95)/95;
@@ -225,9 +225,12 @@ export function atmosphere(scene,m,renderer,clock){
      air.beam.value.set(key.color.r,key.color.g,key.color.b).multiplyScalar(key.intensity*(k?.214:.2));
      air.shape.value.set(k?mix(.00059,.00122,late):.00038,k?mix(.00015,.00019,late):.00011,1/(k?mix(17,24,late):26),1/520);
      air.dust.value=k?.0021:.0009;
-     probe.update(renderer,probeScene)
+     if(probePhase<0||Math.abs(phase-probePhase)>=.038){
+       probePhase=phase;
+       probe.update(renderer,probeScene)
+     }
    }
-   sunlit.invalidate()
+   sunlit.invalidate(sun)
  }
  return {sky,...sunlit,setTime,air}
 }

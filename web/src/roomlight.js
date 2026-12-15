@@ -173,6 +173,8 @@ export function palette(m,x,y,z,kind){
  }
  return {
     stone:stone(m.tex.stone,m.tex.relief,.51,[1.26,1.69,2.4],.085),
+    terracotta:lit(new T.MeshStandardMaterial({map:m.tex.stone,normalMap:m.tex.relief,normalScale:new T.Vector2(.38,.38),
+      vertexColors:true,color:new T.Color(1.34,1.52,1.92),roughness:.44,metalness:.03,side:T.DoubleSide}),.42),
     plaster:stone(m.tex.grain,m.tex.patina,.58,[2.48,2.24,2.14],.029),
     floor:lit(kind>2?surface(m,'redstone',2.12,.46):surface(m,'granite',1.95,.33,.89),.63),
     goods:()=>lit(craft(m).clone(),.52),

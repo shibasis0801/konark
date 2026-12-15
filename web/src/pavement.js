@@ -41,8 +41,8 @@ export function paving(parent,m){
    for(let i=0;i<n;i++)norm.setXYZ(i,0,1,0);
    return g;
  }
- const hi=Array.from({length:6},(_,i)=>flagstone(i,false)),lo=flagstone(0,true);
- const near=Array.from({length:12},(_,i)=>cutStone(i));
+ const hi=Array.from({length:2},(_,i)=>flagstone(i,false)),lo=flagstone(0,true);
+ const near=Array.from({length:4},(_,i)=>cutStone(i));
  const palette=[0xfff6e7,0xf1ebdf,0xece7de,0xf5efe3,0xe8e6da,0xd9d5d0,0xf4e7dc,0xfff7ea,0xf5ece0];
  const grout=new T.MeshStandardMaterial({map:m.tex.grain,color:0xad9683,roughness:1});
  function court(x0,x1,z0,z1,y,scale=1){
@@ -59,7 +59,7 @@ export function paving(parent,m){
        if(x1-xe<scale*.462)xe=x1;
        let X=.5*(x+xe),Z=.5*(z+zn);
        if(y<1&&((X>-33&&X<26.6&&Math.abs(Z)<15.47)||(X>51&&X<69&&Math.abs(Z)<9.6))){x=xe;continue}
-       const key=Math.floor(X/9)+','+Math.floor(Z/9);
+       const key=Math.floor(X/18)+','+Math.floor(Z/18);
        if(!pieces.has(key))pieces.set(key,[]);
        const g=.0038+.0051*rng(),mat=new T.Matrix4().makeScale(xe-x-g,1,zn-z-g);
        mat.setPosition(X,y+(rng()-.5)*.0081,Z);
@@ -89,7 +89,7 @@ export function paving(parent,m){
        const items=batch.filter(it=>it.type===i);
        if(items.length)nearGroup.add(sheet(near[i],items));
      }
-     lod.addLevel(nearGroup,0);lod.addLevel(closeGroup,10.4,.05);lod.addLevel(sheet(lo,batch),30.5,.065);deck.add(lod)
+     lod.addLevel(nearGroup,0);lod.addLevel(closeGroup,9.5,.05);lod.addLevel(sheet(lo,batch),22,.065);deck.add(lod)
    }
  }
  court(-41.2,75.8,-29.6,29.6,.056);

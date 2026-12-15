@@ -182,14 +182,15 @@ export async function materials(renderer,assets){
     vec3 wood=texture2D(map,vMapUv*vec2(4.12,6.42)+.32).rgb;
     float salt=texture2D(map,vMapUv*vec2(1.813,1.126)+vec2(.53,.16)).r;
     float weather=smoothstep(.06,.19,salt+wood.r*.31);
-    float wet=1.-smoothstep(.1,.41+salt,lumber.y);
+    float wet=1.-smoothstep(.08,.48+salt*.85,lumber.y);
+    float saltRim=smoothstep(.08,.34,wet)*(1.-smoothstep(.42,.78,wet))*smoothstep(.08,.24,salt);
     vec3 grain=diffuseColor.rgb;
     float val=dot(grain,vec3(.33,.55,.12));
     grain=mix(grain,val*vec3(1.15,1.01,.83),.18+.38*weather);
-    diffuseColor.rgb=grain*(.812+1.67*wood.g+.14*weather)*(1.-.47*wet)+vec3(.015,.013,.009)*weather;
+    diffuseColor.rgb=grain*(.812+1.67*wood.g+.14*weather)*(1.-.54*wet)+vec3(.015,.013,.009)*weather+vec3(.07,.065,.058)*saltRim;
     `).replace('#include <roughnessmap_fragment>',`
     #include <roughnessmap_fragment>
-    roughnessFactor=clamp(.72-.43*wet+.17*weather-.5*salt,.25,.91);`).replace('#include <opaque_fragment>',`
+    roughnessFactor=clamp(.72-.58*wet+.17*weather-.42*salt+.12*saltRim,.13,.91);`).replace('#include <opaque_fragment>',`
      vec3 p=vec3(abs(lumber.x),lumber.y,lumber.z);
      vec3 a=p-vec3(2.78,2.658,5.86),b=p-vec3(2.167,2.93,-7.69);
      float illumination=(2.38/(dot(a,a)+.44)+1.71/(dot(b,b)+.54));

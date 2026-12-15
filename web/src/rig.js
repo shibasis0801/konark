@@ -150,14 +150,23 @@ export function trail(options,defines,uniforms,places=false){
 }
 // Has the main view's drawing of `mesh` repeated with `material` whenever the
 // main view shows it. The stand-in shares its shape and its places.
-export function follow(mesh,material,proxy=null){
+export function follow(mesh,material,proxy=null,maxDist=0){
  const geom=proxy||mesh.geometry;
  const ghost=mesh.isInstancedMesh?new T.InstancedMesh(geom,material,0):new T.Mesh(geom,material),before=new T.Matrix4();
  if(mesh.isInstancedMesh)ghost.instanceMatrix=mesh.instanceMatrix;
  ghost.frustumCulled=false;
  ghost.matrixAutoUpdate=ghost.matrixWorldAutoUpdate=false;
  ghost.onBeforeRender=()=>{material.uniforms.wasPlace.value.copy(before);material.uniformsNeedUpdate=true};
- mesh.onBeforeRender=(_r,_s,camera)=>{if(camera===course.eye)shown.add(mesh)};
+ const maxD2=maxDist*maxDist;
+ mesh.onBeforeRender=(_r,_s,camera)=>{
+   if(camera!==course.eye)return;
+   if(maxD2>0){
+     const e=mesh.matrixWorld.elements,p=camera.position;
+     const dx=e[12]-p.x,dy=e[13]-p.y,dz=e[14]-p.z;
+     if(dx*dx+dy*dy+dz*dz>maxD2)return
+   }
+   shown.add(mesh)
+ };
  followed.push({mesh,ghost,before,proxy})
 }
 // Standing loops for a crowd. Each person keeps one loop, chosen from where

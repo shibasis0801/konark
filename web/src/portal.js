@@ -226,6 +226,6 @@ export function portals(parent,m,panel){
  return {gatehouse,threshold,treads,finish(){
    panels(blocks,parent,m.rock);
    const mat=sculpt(m,'door',.0038);mat.roughness=.61;
-   panels(carving,parent,mat)
+   panels(carving,parent,mat,false)
  }}
 }

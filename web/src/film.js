@@ -4,7 +4,7 @@ import {temporal} from './temporal.js';
 import {trails} from './trail.js';
 import {slim} from './stage.js';
 import {sun,lightLevel} from './sea.js';
-import {bloomChain} from './bloom.js';
+import {bloomChain,hdrRGB} from './bloom.js';
 
 // One colour/depth pass supplies contact shadows, the air between the eye
 // and each surface, lens bloom and falloff. The mobile path uses the direct
@@ -34,7 +34,8 @@ export function finish(renderer,scene,camera,light){
   // rigging and stone. Filter that lighting separately in motion. The main
   // surface, visibility test, sharpening and display transform stay native.
   const illumination=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,depthBuffer:false});
-  const bounce=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,depthBuffer:false});
+  // Pack SSGI bounce into 32-bit R11G11B10F when supported (half bandwidth of RGBA16F)
+  const bounce=new T.WebGLRenderTarget(1,1,{...hdrRGB(renderer),depthBuffer:false});
   const options={
     depthWrite:false,depthTest:false,toneMapped:false,
     uniforms:{sceneSize:{value:new T.Vector2()},edgeFilter:{value:false},lighting:{value:illumination.texture},bounceMap:{value:bounce.texture},lightSize:{value:new T.Vector2()},giSize:{value:new T.Vector2()},star:{value:sun},lightLevel,shadowAtlas:{value:null},sunView:{value:key.shadow.matrix},
@@ -216,6 +217,38 @@ export function finish(renderer,scene,camera,light){
             occ+=horizon(pos,sight,n,z,pixel,extent)+horizon(-pos,sight,n,z,pixel,extent);
           }
           visibility=1.-min(.56,occ*AO_SCALE)*(1.-smoothstep(112.,255.,z));
+          // 6-step jittered Screen-Space Contact Shadows (micro-raymarched sun shadows):
+          // grounds carved reliefs, wheel spokes, stair risers, clay pots, baskets and sandals
+          // with sub-centimetre crispness beyond shadow-map texel resolution.
+          if(z<44.&&depth<.99998&&airBeam.r+airBeam.g+airBeam.b>.01){
+            vec3 sunEye=vec3(dot(eyeWorld[0].xyz,star),dot(eyeWorld[1].xyz,star),dot(eyeWorld[2].xyz,star));
+            if(dot(n,sunEye)>.04){
+              vec3 posEye=sight*z;
+              vec2 projScale=vec2(.5/unproject[0][0],.5/unproject[1][1]);
+              float csLen=clamp(.11+.016*z,.12,.78);
+              float csThick=clamp(.038+.014*z,.042,.36);
+              #ifdef LIGHTING
+                vec2 csPx=floor(coord*lightSize);
+              #else
+                vec2 csPx=floor(coord*res);
+              #endif
+              float csJit=fract(52.9829189*fract(dot(csPx+frame*vec2(23.,41.),vec2(.06711056,.00583715))));
+              float csHit=0.;
+              for(int s=0;s<6;s++){
+                float t=(float(s)+.35+.6*csJit)/6.;
+                vec3 pStep=posEye+sunEye*(csLen*t);
+                if(pStep.z>=-nearFar.x)break;
+                float stepZ=-pStep.z;
+                vec2 uvStep=pStep.xy/stepZ*projScale+.5;
+                if(min(uvStep.x,uvStep.y)<.002||max(uvStep.x,uvStep.y)>.998)break;
+                float dz=stepZ-zAt(uvStep);
+                if(dz>.009+.0035*z&&dz<csThick){
+                  csHit=max(csHit,(1.-smoothstep(csThick*.55,csThick,dz))*(1.-.35*t));
+                }
+              }
+              visibility*=1.-csHit*.44*(1.-smoothstep(24.,44.,z));
+            }
+          }
           #ifndef LIGHTING
           if(depth<.99998&&z<145.){
             float giReach=clamp(.82+.074*z,.9,7.0);
@@ -333,9 +366,11 @@ export function finish(renderer,scene,camera,light){
         if(veil>.0015){
           vec3 horizonGlow=textureLod(skyGlow,vec3(ray.x,max(ray.y,0.)*.6+.07,ray.z),2.4).rgb;
           vec3 domeGlow=textureLod(skyGlow,vec3(0.,1.,0.),5.).rgb;
-          airInscatter=mix(horizonGlow,domeGlow,.27)*veil;
+          // Preserve distant silhouette contrast into the rising sun without haze washout
+          float glareTrim=1.-.16*pow(max(0.,toSun),3.)*(1.-clamp(lightLevel-1.,0.,1.));
+          airInscatter=mix(horizonGlow,domeGlow,.27)*veil*glareTrim;
         }
-        hdr=hdr*clear+airInscatter+airBeam*forward*(max(0.,veil-deficit)+dust*airDust*1.28);
+        hdr=hdr*clear+airInscatter+airBeam*forward*(max(0.,veil-deficit)+dust*airDust*1.44);
         // Glare forms inside the lens, after the air.
         hdr=mix(hdr,texture2D(bloom,st).rgb,bloomGain);
         float lum=dot(hdr,vec3(.23,.68,.09));

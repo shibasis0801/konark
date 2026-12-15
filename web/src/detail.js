@@ -108,7 +108,7 @@ export function detailControl(scene,camera,handheld=false){
    else if(o.userData?.noMirror)skipMirror.push([o,o.layers.mask]);
    if(o.selectInstances)animated.push(o)
  });
- const sift=handheld?sieve(scene,camera):null;
+ const sift=sieve(scene,camera);
  // A tier with nothing in it is not sent to be drawn at all. Left in the
  // list it would still be looked up, bound and set up, for no triangles.
  const show=(o,d,level)=>{
@@ -158,7 +158,10 @@ export function detailControl(scene,camera,handheld=false){
       show(o,d,level)
    }
    // Left once it is no longer wanted, everything it left out comes back.
-   if(sift&&(game&&paced||sifted)){sifted=game&&paced;sift.choose(sifted,focal,thin)}
+   // On all platforms during live play, apply ultra-conservative sub-pixel culling
+   // (< 1.5 px on 8K, < 11 px in blurred water mirrors) for zero visible loss.
+   if(game){sifted=true;sift.choose(true,focal,paced?thin:-1)}
+   else if(sifted){sifted=false;sift.choose(false,focal,0)}
  },{coarse})
 }
 
@@ -204,18 +207,23 @@ function sieve(scene,camera){
    const d=it.o.screenDetail;
    if(d){d.speck=it.out;it.o.layers.mask=it.out||d.gone?0:d.mask}else it.o.layers.mask=it.out?0:it.mask
  };
- let turn=0;
+ let turn=0,primed=false;
  return {
    choose(game,focal,thin){
      if(!game){
+       primed=false;
        if(dim.size)dim.clear();
        for(const it of things){it.dim=false;if(it.out){it.out=false;show(it)}}
        return
      }
-     // A sixteenth of them each frame: nothing grows or shrinks that fast.
+     // A sixteenth of them each frame (full sweep on first entry): nothing grows or shrinks that fast.
+     const full=!primed;primed=true;
      turn=(turn+1)&15;
-     const eye=camera.position,ex=eye.x,ey=eye.y,ez=eye.z,k=4*focal*focal,lo=speck[thin]**2,dimmer=faint[thin]**2;
-     for(let i=turn;i<things.length;i+=16){
+     const eye=camera.position,ex=eye.x,ey=eye.y,ez=eye.z,k=4*focal*focal;
+     // thin < 0 is lossless 8K sub-pixel mode: cull only truly sub-pixel specks (< 1.5 px)
+     // and mirror-blurred tiny props (< 11 px). Handheld Auto uses its existing stepped tiers.
+     const lo=(thin<0?1.5:speck[thin])**2,dimmer=(thin<0?11:faint[thin])**2;
+     for(let i=full?0:turn;i<things.length;i+=full?1:16){
        const it=things[i],o=it.o;
        if(!it.ball)measure(it);
        const e=o.matrixWorld.elements;
@@ -235,9 +243,9 @@ function sieve(scene,camera){
        // and back only when it is a third wider than that.
        const wide=k*it.wide,limit=(it.out?1.7:1)*lo*far;
        let out=wide<limit;
-       if(!out&&wide<16*limit){
+       if(!out&&thin>=0&&wide<16*limit){
          const g=o.geometry;
-         if(it.form!==g){it.form=g;it.count=(g.index?g.index.count:g.attributes.position.count)/3}
+         if(it.form!==g){it.form=g;it.count=(g.index?g.index.count:g.attributes.position?.count||0)/3}
          out=it.count*far>6*wide
        }
        const faintly=!out&&wide<dimmer*far;

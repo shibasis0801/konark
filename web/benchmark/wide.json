@@ -1,6 +1,6 @@
 {
   "source": "https://konark.shibasis.dev",
-  "version": "/media/landfall-fff4bf480207.js",
+  "version": "/media/landfall-ff0f08ebd78d.js",
   "browser": "159.0.8154.59",
   "viewport": {
     "width": 3304,
@@ -10,18 +10,16 @@
   "sampling": [
     "7,680 × 3,296 output · 2862 × 1228 samples · Temporal 8K",
     "7,680 × 3,296 output · 2662 × 1142 samples · Temporal 8K",
-    "7,680 × 3,296 output · 2476 × 1062 samples · Temporal 8K",
-    "7,680 × 3,296 output · 2662 × 1142 samples · Temporal 8K",
     "7,680 × 3,296 output · 2862 × 1228 samples · Temporal 8K",
-    "7,680 × 3,296 output · 2662 × 1142 samples · Temporal 8K"
+    "7,680 × 3,296 output · 3076 × 1320 samples · Temporal 8K"
   ],
   "starts": [
     0
   ],
   "count": 940,
-  "fps": 56.88350983358548,
-  "medianMs": 16.5,
-  "p95Ms": 21.799999952316284,
+  "fps": 58.472256780293606,
+  "medianMs": 16.600000143051147,
+  "p95Ms": 18.90000009536743,
   "sizes": [
     "7680×3296"
   ],
@@ -33,9 +31,9 @@
       0
     ],
     "count": 142,
-    "fps": 29.001490921998837,
-    "medianMs": 34.299999952316284,
-    "p95Ms": 44.200000047683716,
+    "fps": 36.60171151755094,
+    "medianMs": 26.200000047683716,
+    "p95Ms": 33.700000047683716,
     "sizes": [
       "6608×2836"
     ]

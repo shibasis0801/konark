@@ -72,8 +72,12 @@ export function reliefs(m){
  }
  function install(parent,wheels){
    frieze(parent,scene,m);
-   for(const {mat,draw} of plates)if(draw.size)panels(draw,parent,mat);
-   if(relief.size)relief.put(parent,scene,false);
+   for(const {mat,draw} of plates)if(draw.size){
+     const before=parent.children.length;
+     panels(draw,parent,mat,false);
+     for(let i=before;i<parent.children.length;i++)parent.children[i].userData.noMirror=true;
+   }
+   if(relief.size){const rMesh=relief.put(parent,scene,false);if(rMesh)rMesh.userData.noMirror=true}
    const full=new T.Group();
    const wheelStone=new T.MeshPhongMaterial({map:m.tex.stone,normalMap:m.tex.relief,normalScale:new T.Vector2(.49,.49),vertexColors:true,color:new T.Color(1.28,1.58,2.04),shininess:5,specular:0x0b0805,side:T.DoubleSide});
    lithic(wheelStone,m,'core');
@@ -182,12 +186,53 @@ export function reliefs(m){
      // The medallion itself already carries the oblique inner rim.
    }
    gilt.put(full,wheelStone,false);
-   full.traverse(o=>{if(o.isMesh){calibrateWheel(o.geometry);o.userData.relief=true;o.castShadow=true}});
+   // Mid-range sculpted wheel LOD (4.6–13.5 m): keeps every carved spoke, hub,
+   // embossed medallion and rim scroll at 14× fewer triangles while the full
+   // 800k-tri masterpiece renders intact within 4.6 m for close inspection.
+   // Solid backing `wheels` already casts the exact shadow silhouette.
+   const mid=new T.Group(),giltMid=new Batch(1.6);
+   const ringM=(r,t,z,c,n=48)=>{const g=new T.TorusGeometry(r,t,6,n);giltMid.add(g,0,0,z,1,1,1,c,null,false,TAU*r/1.6,t*2);g.dispose()};
+   for(const [r,t,z] of [[1.54,.021,.277],[1.497,.012,.3],[1.323,.012,.307],[1.289,.023,.261]])ringM(r,t,z,ivory,56);
+   mesh(mid,grid(256,12,(u,w)=>{
+     const a=TAU*u,r=1.279+.269*w,phi=(u*8-Math.floor(u*8+.5))*PI/4,rho=829+w*137,py=376-rho*sin(phi)*.982;
+     const tu=(1076-rho*cos(phi)+.019*(py-376))/500,tv=1-py/750,h=radial(tu,tv),fade=Math.min(1,w*13,(1-w)*13);
+     const rise=.271+.047*sin(PI*w)**.55+.028*(h-.39)+.051*fade*(arcSample(u,w)-.5);
+     return [r*sin(a),r*cos(a),rise,col(0xfff8f0,.91+.19*sin(PI*w)+.17*arcSample(u,w,1)),tu,tv]
+   }),scroll,false);
+   mesh(mid,grid(96,14,(u,t)=>{
+     const a=TAU*u,r=.133+.223*t,rho=56+68*t,tu=(249+rho*sin(a))/500,tv=1-(171-rho*.947*cos(a))/332,h=boss(tu,tv),q=t**.67;
+     return [r*sin(a),r*cos(a),.826-.391*q+.036*sin(PI*t)**1.6+.028*(h-.45),col(0xfff2e6,1.07),tu,tv]
+   }),axle,false);
+   mesh(mid,emboss(grid(56,16,(u,w)=>{
+     const a=TAU*u,r=.0002+.149*w,tu=(249+56*w*sin(a))/500,tv=1-(172-56*w*cos(a))/332;
+     return [r*sin(a),r*cos(a),.867+.015*(1.-w*w),col(0xfff6eb,1.17),tu,tv]
+   }),axle,.036),axle,false);
+   for(let outer of [false,true])mesh(mid,grid(64,4,(u,t)=>{
+     const r=outer?1.537+.013*sin(PI*t):1.286-.011*sin(PI*t);
+     return [r*cos(TAU*u),r*sin(TAU*u),.048+.231*t,col(0xfff8ed,.48+.55*t),u*4,t*.158]
+   }),wheelStone,false);
+   for(let i=0;i<8;i++){
+     const a=i*PI/4,part=at(mid),variant=(i+1)%2;part.rotation.z=a;
+     const cx=variant?316:327,cy=variant?209:232,hh=variant?446:466,radius=variant?180:202;
+     mesh(part,emboss(grid(40,18,(u,t)=>{
+       const r=.278+u*1.054,s=t*2-1,d=r-.663,w=rim(r),y=s*w,edge=Math.max(0,Math.abs(s)-.92),b=Math.hypot(y,d);
+       const z=.26+.076*(1.-u)+.047*(1.-s*s)+.04*Math.exp(-((b-.122)**2)/.0005)-edge*.89;
+       const q=Math.min(.204,Math.abs(d)),tail=Math.max(0,Math.abs(d)-.204);
+       const x0=Math.sign(d)*(q*radius/.217+(radius===180?116:98)*(tail<.192?tail/.192:1.-.65*Math.abs(sin((tail-.192)*PI*3.03))));
+       return [r,y,z,col(0xffebd2,.95-.29*Math.abs(s)**4),(cx+x0)/650,1-(cy-y*radius/.218)/hh]
+     }),detail[variant],.038),detail[variant],false);
+     let b=a+PI/8;
+     giltMid.beam(v(.34*cos(b),.34*sin(b),.26),v(1.25*cos(b),1.25*sin(b),.15),.031,sand,.029,7)
+   }
+   giltMid.put(mid,wheelStone,false);
+   full.traverse(o=>{if(o.isMesh){calibrateWheel(o.geometry);o.userData.relief=true;o.castShadow=false;o.userData.noMirror=true}});
+   mid.traverse(o=>{if(o.isMesh){calibrateWheel(o.geometry);o.userData.relief=true;o.castShadow=false;o.userData.noMirror=true}});
    for(let i=0;i<24;i++){
      let mat=new T.Matrix4();wheels.getMatrixAt(i,mat);
      let lod=new T.LOD();lod.position.setFromMatrixPosition(mat);lod.quaternion.setFromRotationMatrix(mat);
      lod.addLevel(i===0?full:full.clone(),0);
-     lod.addLevel(new T.Group(),12.2);
+     lod.addLevel(i===0?mid:mid.clone(),4.6);
+     lod.addLevel(new T.Group(),13.5);
      parent.add(lod);
    }
  }

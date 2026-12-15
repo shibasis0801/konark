@@ -442,11 +442,11 @@ export function rigged(b,yaw=0){
 // A small distant mesh per outfit keeps the complete flotilla affordable.
 // Collapse within material and UV islands only. The close model retains every
 // fingertip and fold. Variants share buffers across all seven ships.
-export function simplify(source){
+export function simplify(source,far=false){
  const pos=source.attributes.position.data.array;
  const remap=[],fused=[],sums=[],out=[],cells=new Map(),origin=[];
  for(let i=0;i<pos.length;i+=11){
-    const kind=Math.max(0,Math.floor(pos[i+9]/64)),q=kind?37:21;
+    const kind=Math.max(0,Math.floor(pos[i+9]/64)),q=far?(kind?12:8):(kind?37:21);
     const x=Math.round(pos[i]*q),y=Math.round(pos[i+1]*q),z=Math.round(pos[i+2]*q);
     const key=((x*128+y)*128+z)*4+kind;
     let j=cells.get(key);
@@ -481,7 +481,7 @@ function uniform(k,c){
    const b=new Batch(),a=k*.619;
    citizen(b,0,0,0,a,1,c,0x915337);
    const g=rigged(b,a);
-   outfits.set(key,[expressions(g),simplify(g)])
+   outfits.set(key,[expressions(g),simplify(g),simplify(g,true)])
  }
  return outfits.get(key)
 }
@@ -520,21 +520,23 @@ export function company(parent,m,time,actors,call=null,id=0,lead=null){
    const lod=new T.LOD(),templates=uniform(i,set[i]),origin=v();
    for(const [x,y,z] of list)origin.add(v(x,y,z));
    lod.position.copy(origin.divideScalar(list.length));
-   // Motion trails only need the skeletal silhouette; share the simplified
-   // non-expressive proxy to cut millions of redundant motion-vector triangles per frame.
-   const coarse=seeded(templates[1],list);
-   for(let level=0;level<2;level++){
-     const {mat,depth}=actorsAt[level];
-     const actor=new T.InstancedMesh(level?coarse:seeded(templates[0],list),mat,list.length);
-     actor.castShadow=actor.receiveShadow=true;actor.customDepthMaterial=depth;
-     follow(actor,actorsAt[1].path,coarse);
+   // 3-tier character LOD: detailed expressive close-up (0-16m), mid silhouette
+   // (16-42m), ultra-light distant crowd (>42m, ~1.2k tris, no motion-trail cost).
+   const coarse=seeded(templates[1],list),distant=seeded(templates[2],list);
+   for(let level=0;level<3;level++){
+     const {mat,depth}=actorsAt[level?1:0];
+     const geo=level===0?seeded(templates[0],list):level===1?coarse:distant;
+     const actor=new T.InstancedMesh(geo,mat,list.length);
+     actor.castShadow=level<2;actor.receiveShadow=true;actor.customDepthMaterial=depth;
+     if(level===2)actor.userData.noMirror=true;
+     if(level<2)follow(actor,actorsAt[1].path,level===0?coarse:distant,call?75:46);
      list.forEach(([x,y,z,angle,size],j)=>{
        candidate.position.set(x,y,z).sub(lod.position);
        candidate.rotation.y=angle;candidate.scale.setScalar(size);candidate.updateMatrix();
        actor.setMatrixAt(j,candidate.matrix)
      });
      actor.computeBoundingSphere();
-     lod.addLevel(actor,level?(call?16:18):0,.09)
+     lod.addLevel(actor,level===0?0:level===1?(call?16:18):(call?44:42),.09)
    }
    poses.add(lod)
  }

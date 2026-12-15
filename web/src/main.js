@@ -315,10 +315,10 @@ async function start(){
    // Enclosure occlusion: inside the windowless Inner Sanctum looking away from
    // the east corridor, skip the entire exterior temple, trees, village and fleet.
    // Inside the Great Hall, hide the distant sea fleet behind solid stone walls.
-   const cp=camera.position;
-   const inSanctum=S.game&&cp.x>-23.2&&cp.x<-12.8&&Math.abs(cp.z)<5.1&&cp.y>9&&cp.y<19.5&&camera.far<=30;
-   const inHall=S.game&&cp.x>-23.2&&cp.x<27.2&&Math.abs(cp.z)<15.2&&cp.y>9&&cp.y<21;
-   const seaOccluded=S.game&&!water.visible&&cp.z<55;
+   const cp=camera.position,fwdX=-camera.matrixWorld.elements[8],fwdZ=-camera.matrixWorld.elements[10];
+   const inSanctum=S.game&&cp.x>-23.4&&cp.x<-12.5&&Math.abs(cp.z)<5.3&&cp.y>9&&cp.y<19.8&&fwdX<.72;
+   const inHall=S.game&&cp.x>-23.4&&cp.x<27.4&&Math.abs(cp.z)<15.4&&cp.y>9&&cp.y<21;
+   const seaOccluded=S.game&&!water.visible&&cp.z<55&&fwdZ<.05;
    exterior.visible=!inSanctum;
    for(let si=0;si<ships.length;si++)ships[si].visible=!inSanctum&&!inHall&&!seaOccluded;
    playShadows.value=S.game;

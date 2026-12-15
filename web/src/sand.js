@@ -44,6 +44,7 @@ function shadeSand(){
 import * as T from 'three';
 import {dice,col,v,PI,sin,cos,TAU,grid,mesh,Batch} from './geometry.js';
 import {strew} from './props.js';
+import {levels} from './detail.js';
 
 // Shell grit, compacted golden sand, and a wet strip at the high-water line.
 // All three scales use the same metre coordinates as the coast mesh.
@@ -98,10 +99,19 @@ export function sand(m){
        // Windblown shell grit piles up outside the traffic lane.
        float ruts=texture2D(grit,bank*.143+vec2(.28,.19)).g;
        base*=vec3(1.16,.975,.79)*(.75+.95*ruts+.16*salt);
+       // Swept khondalite-ochre earth & coastal turf inside the temple compound
+       // flanking the carved flagstones (replaces uniform flat sand in the court).
+       float court=(1.-smoothstep(45.,57.,p.y))*(1.-smoothstep(74.,104.,abs(p.x-12.)))*smoothstep(3.8,4.9,dune.y);
+       if(court>.01){
+         float chip=texture2D(grit,p*2.65).g;
+         float turf=smoothstep(.26,.74,drift*1.45+ruts*.65-.35);
+         vec3 earth=mix(vec3(.88,.72,.56),vec3(.62,.58,.39),turf*.55)*(.76+.52*chip+.24*pebble.r);
+         base=mix(base,earth,court*.68);
+       }
        // Scanned sand at the size it was found, where the eye is near enough
        // to see it: trodden and dry up the beach, smooth and pitted where the
        // sea has just been. Two turns of the dry scan hide its repeat.
-       float underfoot=1.-smoothstep(6.,34.,length(vViewPosition));
+       float underfoot=1.-smoothstep(6.,38.,length(vViewPosition));
        vec2 lie=vec2(p.x,-p.y);
        const mat2 askew=mat2(.8,.6,-.6,.8);
        vec3 trod=texture2D(sandFine,lie/1.5).rgb,other=texture2D(sandFine,askew*lie/2.07+.37).rgb;
@@ -162,6 +172,8 @@ export function scatter(parent,height,m){
        }else b.egg(x,y-.004,z,h,h*.37,h*.65,col(i%4?0xb29568:0x715336,tone),[.12,a,.27],5)
     }
  }
- b.put(parent,new T.MeshStandardMaterial({side:T.DoubleSide,vertexColors:true,roughness:.846}),false);
+ const gritMesh=b.put(parent,new T.MeshStandardMaterial({side:T.DoubleSide,vertexColors:true,roughness:.846}),false);
+ gritMesh.userData.noMirror=true;gritMesh.geometry.computeBoundingBox();
+ levels(gritMesh,gritMesh.geometry.boundingBox,[[44,new T.BufferGeometry()]]);
  strew(parent,m,stones,{near:7,mid:20,far:72,cell:18,shadow:false})
 }
