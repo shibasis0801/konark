@@ -36,5 +36,7 @@ export async function hands(page,framed=true){
    await it.waitFor({state:'visible'});await it.scrollIntoViewIfNeeded();
    const b=await box(it);await finger.tap(b.cx,b.cy)
  };
- return {view,session,finger,box,touch}
+ // Where a point of the game's picture is on the glass, for a mouse.
+ const point=async p=>(await place())(p);
+ return {view,session,finger,box,touch,point}
 }

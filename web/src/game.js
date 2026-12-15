@@ -11,7 +11,7 @@ import {thumbs} from './touch.js';
 import {motion} from './sensors.js';
 
 const id=x=>document.getElementById(x);
-const reduced=matchMedia('(prefers-reduced-motion: reduce)'),touch=matchMedia('(pointer:coarse)');
+const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 const elapsed=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
 const wrap=a=>Math.atan2(sin(a),cos(a));
 const copy=(node,txt)=>{if(node.textContent!==txt)node.textContent=txt};
@@ -336,13 +336,13 @@ export function gameplay(S,api){
  };
  const graphics=id('resolution');
  for(const opt of Array.from(graphics.options)){
-   if((opt.value==='8k'&&(!api.capable||touch.matches||api.maxSurface<7680))||(Number(opt.value)&&(touch.matches||Number(opt.value)>api.maxSurface))||(opt.value==='native'&&touch.matches))opt.remove()
+   if((opt.value==='8k'&&(!api.capable||handheld||api.maxSurface<7680))||(Number(opt.value)&&(handheld||Number(opt.value)>api.maxSurface))||(opt.value==='native'&&handheld))opt.remove()
  }
  graphics.value=S.quality;
  graphics.onchange=()=>{S.quality=graphics.value;api.size()};
  // The fast mode is offered once a display quicker than 60 Hz is measured.
  const fluid=Array.from(graphics.options).find(opt=>opt.value==='fluid');
- if(fluid&&(!api.capable||touch.matches))fluid.remove();
+ if(fluid&&(!api.capable||handheld))fluid.remove();
  try{S.showRate=localStorage.getItem('konark.rate')==='1'}catch{}
  const rate=id('showRate');
  const rateLabel=()=>{copy(rate,'Frame rate · '+(S.showRate?'Shown':'Hidden'));rate.setAttribute('aria-pressed',S.showRate);id('frameRate').hidden=!S.showRate};

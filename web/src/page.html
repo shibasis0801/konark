@@ -4,8 +4,14 @@
 // frame and keeps that frame in landscape, turning it a quarter when the
 // device is held upright. src/stage.js is the game's side of it.
 (function(){
- var d=document,root=d.documentElement;
- var handheld=matchMedia('(pointer:coarse)').matches||!!(navigator.userAgentData&&navigator.userAgentData.mobile);
+ var d=document,root=d.documentElement,n=navigator,framed=false;
+ try{framed=self!==top&&!!parent.konarkShell}catch(e){}
+ // A phone or tablet, by any of the ways a browser has of saying so. Its
+ // pointer alone does not settle it: with a pen or a trackpad a browser may
+ // call the pointer fine. A desk with a touch screen says none of these.
+ // The game in the shell's frame is in the hands because the shell is.
+ var handheld=framed||matchMedia('(pointer:coarse)').matches||!!(n.userAgentData&&n.userAgentData.mobile)
+   ||n.maxTouchPoints>0&&(/Android|iPhone|iPad|iPod/.test(n.userAgent)||n.maxTouchPoints>1&&/^Mac/.test(n.platform));
  if(handheld)root.classList.add('handheld');
  if(self!==top){try{parent.konarkShell&&parent.konarkShell.fit()}catch(e){}return}
  if(!handheld)return;
@@ -192,7 +198,7 @@ dialog{margin:auto;width:min(560px,92vw);max-height:86dvh;background:#12282ff7;b
 #study #reading{font-size:12px;font-variant-numeric:tabular-nums;color:var(--amber);padding:0;margin:10px 0 0}
 #study #basis{color:#b5c8ca;letter-spacing:.07em;text-transform:uppercase;font-size:10px;margin:13px 0 0}
 #basis+div h3{margin-top:6px}
-@media(hover:none) and (pointer:coarse){#lens{display:none}}
+@media(hover:none) and (pointer:coarse){#lens{display:none}}html.handheld #lens{display:none}
 #survey{pointer-events:none;position:fixed;inset:0;width:100%;height:100%;stroke:var(--amber);stroke-width:2;fill:#152c36ab;filter:drop-shadow(0 2px 3px #000a)}
 #loupe{position:fixed;z-index:3;overflow:hidden;border:2px solid #f2d296;box-shadow:0 5px 36px #00101566,0 0 0 4px #0f282bbd;border-radius:50%;pointer-events:none;background:#142c35}
 #loupe canvas{display:block;width:100%;height:100%}
@@ -325,7 +331,7 @@ kbd{display:inline-flex;align-items:center;justify-content:center;min-width:22px
 #victory p{font-size:15px;color:var(--ivory)}
 #victory b{font-size:clamp(38px,4vw,70px);margin-top:9px}
 @keyframes halo{50%{box-shadow:0 0 20px #ffaf4688}}
-@media(pointer:coarse),(max-width:800px){
+</style><style id="compact" media="(pointer:coarse),(max-width:800px)">
  #voyage{--edge:18px;--base:max(22px,var(--safe-bottom))}
  #gameBar{gap:7px;top:max(18px,var(--safe-top))}
  #gameBar button,#switchEye{width:37px;height:37px;min-height:37px}
@@ -346,7 +352,11 @@ kbd{display:inline-flex;align-items:center;justify-content:center;min-width:22px
  #intro p{font-size:22px}
  #intro button,#victory button{font-size:13px;padding:0 14px}
  #returnGame{top:70px;font-size:11px;min-height:28px;height:28px}
-}
+</style><script>
+// The sheet above is the layout for a coarse pointer or a narrow window. In
+// the hands it holds whatever the browser says of the pointer.
+if(document.documentElement.classList.contains('handheld'))document.getElementById('compact').media='all'
+</script><style>
 @media(max-height:510px){
  #intro{bottom:7%}#intro h2{font-size:49px;margin:4px 0}#intro p{margin-bottom:15px;font-size:19px}
  #navGear{bottom:var(--base);left:calc(var(--edge) + 119px)}#updates{bottom:31%;width:52%}

@@ -90,7 +90,7 @@ async function start(){
  const maxSurface=Math.min(renderer.capabilities.maxTextureSize,gl.getParameter(gl.MAX_RENDERBUFFER_SIZE),...gl.getParameter(gl.MAX_VIEWPORT_DIMS));
  const inputSize=new T.Vector2();
  const capable=roomy()&&renderer.extensions.has('EXT_color_buffer_float');
- const default8k=capable&&maxSurface>=7680&&!matchMedia('(pointer:coarse)').matches&&!navigator.connection?.saveData;
+ const default8k=capable&&maxSurface>=7680&&!handheld&&!navigator.connection?.saveData;
  if(default8k)S.quality='8k';
  S.photo8k=default8k;
  if(S.photo8k)S.ultra=true;

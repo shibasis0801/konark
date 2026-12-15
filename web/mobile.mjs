@@ -6,7 +6,7 @@
 // that sensor, so a reading reaches the game the way a phone's does: through
 // the browser, into the frame, at the browser's own pace, and only when it
 // has changed. `--made` sends events made up inside the page instead.
-//   node mobile.mjs [--live] [--headed] [--shots] [--made] [--only=phone,wide,tablet,fold,desk,odd]
+//   node mobile.mjs [--live] [--headed] [--shots] [--made] [--only=phone,wide,tablet,fold,desk,odd,pen,arrival,again]
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright-core';
 import {mkdirSync,existsSync} from 'node:fs';
@@ -68,6 +68,10 @@ const devices={
  small:{viewport:{width:320,height:568},deviceScaleFactor:2,isMobile:true,hasTouch:true},
  tablet:{viewport:{width:1180,height:820},deviceScaleFactor:2,isMobile:true,hasTouch:true},
  fold:{viewport:{width:884,height:1104},deviceScaleFactor:2,isMobile:true,hasTouch:true},
+ // A phone with a pen in it, the size of a Galaxy S23 Ultra, and the same
+ // phone in a browser that calls its pointer fine and nothing else.
+ pen:{viewport:{width:384,height:824},deviceScaleFactor:3,isMobile:true,hasTouch:true},
+ fine:{viewport:{width:384,height:824},deviceScaleFactor:3,isMobile:true,hasTouch:false,userAgent:'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36'},
  desk:{viewport:{width:1280,height:720}}
 };
 const browser=await chromium.launch({headless:!flag('headed'),args:['--use-angle=metal','--enable-gpu'],channel:'chrome'});
@@ -100,7 +104,7 @@ async function open(name,store={},before){
    }catch{}
  },store);
  await page.goto(host+'/#play',{waitUntil:'domcontentloaded',timeout:45000});
- const {view,session,finger,box,touch}=await hands(page,name!=='desk');
+ const {view,session,finger,box,touch,point}=await hands(page,name!=='desk');
  await view.waitForSelector('#begin',{state:'visible',timeout:45000});
  // The browser's sensor has to be there before the game first listens for it,
  // as a phone's is, so it is set before the first touch.
@@ -123,7 +127,7 @@ async function open(name,store={},before){
      await page.waitForTimeout(40)
    }
  };
- return {name,page,view,context,session,finger,box,touch,sense,hold,asked}
+ return {name,page,view,context,session,finger,box,touch,point,sense,hold,asked}
 }
 const text=(view,id)=>view.evaluate(id=>document.getElementById(id).textContent,id);
 const until=async(d,what,test,ms=9000)=>{
@@ -469,6 +473,95 @@ if(!only||only.includes('again')){
  assert.equal(tries,4,'again: the script is asked for four times in all');
  await context.close();
  console.log('again: a script that did not arrive is asked for again, and the game starts; one that never arrives ends with a plain message')
+}
+if(!only||only.includes('pen')){
+ // A phone with a pen in it has a fine pointer as well as its glass, and
+ // Chrome on Android gives the mouse to any page that asks for it, mouse or
+ // no mouse. A game that asked when play began was left holding a mouse that
+ // was not there, and put the thumbs away (a Galaxy S23 Ultra, 15 Dec 2026).
+ // Chrome on a desk has neither habit, so both are put on here.
+ const withPen=page=>page.addInitScript(()=>{
+   const real=window.matchMedia.bind(window);
+   window.matchMedia=q=>{
+     const m=real(q);
+     return /any-pointer:\s*fine/.test(q)?new Proxy(m,{get:(t,k)=>k==='matches'?true:typeof t[k]==='function'?t[k].bind(t):t[k]}):m
+   };
+   let held=null;
+   Object.defineProperty(Document.prototype,'pointerLockElement',{configurable:true,get(){return held&&held.ownerDocument===this?held:null}});
+   Element.prototype.requestPointerLock=function(){
+     window.asked=(window.asked||0)+1;
+     return new Promise(done=>setTimeout(()=>{held=this;this.ownerDocument.dispatchEvent(new Event('pointerlockchange'));done()},30))
+   };
+   Document.prototype.exitPointerLock=function(){if(held){held=null;this.dispatchEvent(new Event('pointerlockchange'))}}
+ });
+ {
+   const d=await open('pen',{},withPen),{page,view,finger}=d;
+   const mode=()=>view.evaluate(()=>document.getElementById('voyage').dataset.mouse),asked=()=>view.evaluate(()=>window.asked||0);
+   assert.ok(await view.evaluate(()=>matchMedia('(any-pointer: fine)').matches&&matchMedia('(pointer:coarse)').matches),'pen: the phone has both pointers');
+   await d.touch('#begin');await stage(d,'sail');
+   await until(d,'pen: no sail lever at sea',()=>shown(d,'#sailLever'));
+   // Longer than the browser takes to hand the mouse over.
+   await page.waitForTimeout(500);
+   assert.equal(await asked(),0,'pen: a thumb does not ask for the mouse');
+   assert.equal(await mode(),'touch');
+   assert.ok(await shown(d,'#stick')&&await shown(d,'#sailLever'),'pen: the thumbs stay on the glass');
+   // And they work: the lever lowers the sail.
+   await until(d,'pen: the sail never filled',async()=>await sail(d)===100,9000);
+   const lever=await d.box('#sailLever'),top=lever.y+lever.w/2,foot=lever.y+lever.h-lever.w/2;
+   await finger.down(1,lever.cx,top);await finger.move(1,lever.cx,foot+30,6);
+   await until(d,'pen: the lever did not drop the sail',async()=>await sail(d)===0);
+   await finger.up(1);
+   // A mouse plugged into the same phone takes the picture when it clicks it, and the thumbs make way.
+   const spot=await view.evaluate(()=>{
+     for(const fy of [.34,.44,.26,.52])for(const fx of [.5,.42,.58,.66]){
+       const x=Math.round(innerWidth*fx),y=Math.round(innerHeight*fy);
+       if(document.elementFromPoint(x,y)?.id==='sea')return {x,y}
+     }
+     return null
+   });
+   assert.ok(spot,'pen: no clear part of the picture to click');
+   const glass=await d.point(spot);
+   await page.mouse.click(glass.x,glass.y);
+   await until(d,'pen: a mouse did not take the picture',async()=>await mode()==='locked');
+   assert.equal(await asked(),1,'pen: the mouse is asked for once, by a mouse');
+   assert.ok(!await shown(d,'#stick')&&!await shown(d,'#sailLever'),'pen: the thumbs make way for a mouse');
+   // A finger on the glass gives the mouse back and brings them out again.
+   await finger.tap(spot.x,spot.y);
+   await until(d,'pen: a finger did not bring the thumbs back',async()=>await mode()==='touch'&&await shown(d,'#stick')&&await shown(d,'#sailLever'));
+   assert.ok(await view.evaluate(()=>!document.pointerLockElement),'pen: a finger gives the mouse back');
+   // Ashore the same holds.
+   await d.context.close();
+   const e=await open('pen',{'konark.v3.checkpoint':ashore},withPen);
+   await e.touch('#resumeVoyage');await stage(e,'foot');
+   await until(e,'pen: no thumbs ashore',async()=>await shown(e,'#walkZone')&&await shown(e,'#leap')&&await shown(e,'#duck'));
+   await e.page.waitForTimeout(500);
+   assert.equal(await e.view.evaluate(()=>window.asked||0),0,'pen: nor does a thumb ask for it ashore');
+   assert.equal(await e.view.evaluate(()=>document.getElementById('voyage').dataset.mouse),'touch');
+   await shot(e,'ashore');
+   await e.context.close()
+ }
+ // A browser that calls the pointer of such a phone fine, and says it is a
+ // phone some other way. The shell is put up, and the thumbs with it: the
+ // layout follows what the page decided, not the pointer. The picture on its
+ // side is 824 wide, more than the narrow window that brings the same layout.
+ for(const byName of [false,true]){
+   const d=await open('fine',{},byName?page=>page.addInitScript(()=>{
+     delete Navigator.prototype.userAgentData;
+     Object.defineProperty(Navigator.prototype,'maxTouchPoints',{configurable:true,get:()=>5})
+   }):undefined),{page,view}=d,what='pen: a pointer called fine, a phone by '+(byName?'its name':'its own word');
+   assert.deepEqual(await view.evaluate(()=>[matchMedia('(pointer:coarse)').matches,innerWidth>800,!!(navigator.userAgentData&&navigator.userAgentData.mobile)]),[false,true,!byName],what);
+   assert.ok(await page.evaluate(()=>document.documentElement.classList.contains('shell')&&konarkShell.angle()===90),what+': the shell is up and turned');
+   assert.ok(await view.evaluate(()=>document.documentElement.classList.contains('handheld')&&document.getElementById('compact').media==='all'),what+': the game knows it is in the hands');
+   await d.touch('#begin');await stage(d,'sail');
+   await until(d,what+': no thumbs at sea',async()=>await shown(d,'#stick')&&await shown(d,'#sailLever'));
+   assert.ok(!await shown(d,'#keys'),what+': no keyboard hints');
+   assert.equal(await view.evaluate(()=>document.getElementById('voyage').dataset.mouse),'touch');
+   assert.doesNotMatch(await text(view,'renderSize'),/Temporal 8K/,what+': not the desk\u2019s picture');
+   assert.ok(await view.evaluate(()=>![...document.getElementById('resolution').options].some(o=>o.value==='8k'||o.value==='native')),what+': nor its choices of picture');
+   await shot(d,byName?'fine-by-name':'fine');
+   await d.context.close()
+ }
+ console.log('pen: a phone with a pen keeps its thumbs, lends the picture to a mouse and takes it back, and is known for a phone whatever its pointer is called')
 }
 assert.deepEqual(errors,[]);
 await browser.close();

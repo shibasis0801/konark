@@ -11,8 +11,8 @@ export function mouseLook(canvas,{active,turn,interact,center,pause,pinch}){
  const locked=()=>document.pointerLockElement===canvas;
  let held=false,wanted=false,drag=null,focus=false;
  // In the hands, the last thing used decides: a finger brings the thumb
- // controls and a mouse takes them away. A pen reports as a fine pointer
- // on some phones, so that alone says nothing.
+ // controls and a mouse takes them away. What the device says it has
+ // settles nothing: a phone with a pen has a fine pointer as well.
  let fingers=handheld;
  const touches=new Map();
  let span=0,pressed=0,strayed=0,tapped=-1e9,tapX=0,tapY=0;
@@ -32,7 +32,7 @@ export function mouseLook(canvas,{active,turn,interact,center,pause,pinch}){
    id('speedValue').textContent=speed.value+'%';
    quick.style.setProperty('--p',100*(quick.valueAsNumber-quick.min)/(quick.max-quick.min)+'%');
    id('touchSpeedValue').textContent=quick.value+'%';
-   id('voyage').dataset.mouse=held?'locked':byTouch()?'touch':capture.checked?'free':'drag';
+   id('voyage').dataset.mouse=byTouch()?'touch':held?'locked':capture.checked?'free':'drag';
  }
  const keep=()=>{
    show();
@@ -42,7 +42,10 @@ export function mouseLook(canvas,{active,turn,interact,center,pause,pinch}){
  fine.addEventListener('change',show);show();
  if(handheld)addEventListener('pointerdown',e=>{
    const now=e.pointerType!=='mouse';
-   if(now!==fingers){fingers=now;show()}
+   if(now===fingers)return;
+   fingers=now;
+   // A finger on the glass gives the mouse back.
+   if(now&&(held||wanted))release();else show()
  },true);
  function clear(){
     focus=false;
@@ -57,7 +60,10 @@ export function mouseLook(canvas,{active,turn,interact,center,pause,pinch}){
     if(locked())document.exitPointerLock()
  }
  function request(){
-    if(!active()||!fine.matches||!capture.checked||locked()||wanted)return;
+    // Thumbs never ask for the mouse. A phone with a pen has a fine pointer
+    // too, and Chrome on Android grants the capture to a page that has no
+    // mouse to move, which would leave the game waiting for one.
+    if(!active()||byTouch()||!fine.matches||!capture.checked||locked()||wanted)return;
     wanted=true;
     // Some browsers use events alone, others return a promise as well.
     try{canvas.requestPointerLock()?.catch(failed)}catch{failed()}
