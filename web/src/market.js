@@ -45,9 +45,14 @@ export function dyedCotton(m,time){
  return translucent(cotton,{pass:.62,tint:[1.12,1.,.8]})
 }
 
-export function marketStall(stage,m,cotton,earthen,brass,seed,x,y,z,pots){
+// wares collects the scanned goods of every stall (see props.js), for one
+// call that draws them all.
+export function marketStall(stage,m,cotton,earthen,brass,seed,x,y,z,pots,wares){
  const rnd=dice(75132+997*seed),root=at(stage,x,y,z);
- const post=new Batch(1.67),cargo=new Batch(.61),reed=new Batch(.38),metal=new Batch(),textile=new Batch(.63);
+ const lot=dice(9173+311*seed);
+ const ware=(kind,X,Y,Z,o)=>wares.push({kind,x:x+X,y:y+Y,z:z+Z,pick:lot(),...o});
+ const dim=(lo,warm=1)=>{const k=lo+(1-lo)*lot();return [k,k*(.94+.06*warm),k*warm]};
+ const post=new Batch(1.67),cargo=new Batch(.61),reed=new Batch(.38),metal=new Batch(),textile=new Batch(.63),spare=new Batch();
  const canopy=[0x386f75,0xaf5c35,0xb07b40,0x6c3d36][seed];
  const shades=[0xd5b472,0x8d3020,0x375f64,0x61282b,0x32455c,0xbe8245,0xd4bb8a];
  const cords=0xab8958;
@@ -150,13 +155,56 @@ export function marketStall(stage,m,cotton,earthen,brass,seed,x,y,z,pots){
    }
    ring(reed,X,Y+H,Z,R,.015,0xc5975b);
    ring(reed,X,Y+H-.024,Z,R,.009,0x714322);
-   const tones=[0xc88b2c,0x69782a,0xa04e21,0x593927,0xc59151];
+   const tones=[0xb99a3a,0x5c6f24,0x8a3220,0x7a3a20,0xb49a72];
    const top=Y+H*.95,base=tones[goods];
-   cargo.cyl(X,top-.041,Z,R*.872,R*.954,.072,col(base,.69),24);
-   for(let k=0;k<46;k++){
-     const t=k/46,a=k*2.39996,rad=Math.sqrt(t)*R*.817,sz=R*(.112+.087*rnd());
-     const off=.31*R*(1-t)+sz*.343;
-     cargo.egg(X+rad*cos(a),top+off,Z+rad*sin(a),sz,sz*(goods===1?1.2:.843),sz*1.13,col(base,.59+rnd()*.8),[.48,a,rnd()],7)
+   // Under hands of bananas the bed shows between them, so it is kept dark.
+   cargo.cyl(X,top-.041,Z,R*.872,R*.954,.072,goods===4?col(0xa8763c,.42):col(base,goods?.5:.2),24);
+   // The modelled lumps that lay here took three throws of the dice each.
+   // Their turns are kept, so that nothing else on the stall moves.
+   for(let k=0;k<138;k++)rnd();
+   heap(X,top-.006,Z,R*.9,goods,base)
+ }
+ // Fruit and roots photographed in the round, piled on a mound of their own
+ // colour: hands of bananas, limes, pomegranates, onions and ginger.
+ function heap(X,bed,Z,R,goods,base){
+   if(goods===0){
+     // Two rings of hands, the inner one riding on the outer, and loose fruit on top.
+     for(const [hands,out,up] of [[R>.3?8:7,.56,0],[4,.2,.06]])for(let k=0;k<hands;k++){
+       const a=TAU*(k+.4*lot())/hands,r=R*(out+.1*lot());
+       ware('bananas',X+r*sin(a),bed-.012+up+.02*lot(),Z+r*cos(a),{turn:a+.5*(lot()-.5),lean:-.16-.2*lot(),roll:.4*(lot()-.5),size:1.02+.22*lot(),tint:dim(.8,.86)})
+     }
+     for(let k=0;k<7;k++){
+       const a=TAU*lot(),r=R*.5*lot();
+       ware('banana',X+r*sin(a),bed+.1+.06*lot(),Z+r*cos(a),{turn:TAU*lot(),lean:.4*(lot()-.5),roll:.5*(lot()-.5),size:1+.16*lot(),tint:dim(.82,.88)})
+     }
+     return
+   }
+   const [kind,across,rise]=[,['lime',.066,.34],['pomegranate',.106,.36],['onion',.076,.34],['ginger',.118,.3]][goods];
+   const root=kind==='ginger',height=R*rise,count=Math.round((root?1.45:.82)*(R/(across*.5))**2);
+   // The awning leaves these baskets to the light of the sky, which greys a
+   // pale root. The mound and the roots are warmer than their own colour.
+   cargo.egg(X,bed-.004,Z,R*.93,height*.9,R*.93,root?col(0xa8763c,.5):col(base,.34),[0,0,0],14);
+   if(root){
+     // Hands of ginger lie along the slope they rest on, the outer ones
+     // along the rim so that none hangs over it, with more crossing them on top.
+     const dome=R*.93,crown=height*.9;
+     for(const [n,reach,up] of [[count,1,0],[Math.round(.45*count),.6,.03]])for(let k=0;k<n;k++){
+       const a=k*2.39996+.7*lot(),r=Math.sqrt((k+.5)/n)*reach*(R-.035),q=r/R,L=across*(1.3+.5*lot());
+       const phi=a+PI/2+(lot()-.5)*PI*(1-q*q),side=lot()<.5?1:-1;
+       const u=Math.min(.96,r/dome),fall=Math.min(.6,crown*u/(dome*Math.sqrt(1-u*u)))*cos(phi-a);
+       ware('ginger',X+r*sin(a)-.5*L*sin(phi),bed-.004+crown*Math.sqrt(1-u*u)+.016+up+.012*lot()+.5*L*fall,Z+r*cos(a)-.5*L*cos(phi),
+         {turn:side>0?phi:phi+PI,lean:side*(PI/2+fall),span:L,squash:[.85+.4*lot(),1,.9+.3*lot()],tint:(k=>[k,k*.74,k*.42])(.84+.16*lot())})
+     }
+     return
+   }
+   for(let k=0;k<count;k++){
+     const t=(k+.5)/count,a=k*2.39996+.7*lot(),r=Math.sqrt(t)*(R-across*.42);
+     const lift=height*Math.sqrt(Math.max(0,1-(r/R)**2))-across*(.2+.12*lot());
+     const size=.84+.24*lot();
+     ware(kind,X+r*sin(a),bed+lift,Z+r*cos(a),
+       kind==='pomegranate'?{turn:TAU*lot(),lean:2.2*(lot()-.5),roll:2.2*(lot()-.5),size,tint:dim(.74)}:
+       kind==='lime'?{turn:TAU*lot(),lean:1.6*(lot()-.5),roll:1.6*(lot()-.5),size,tint:dim(.78,lot()>.8?.62:1)}:
+       {turn:TAU*lot(),lean:1.1*(lot()-.5),roll:1.1*(lot()-.5),size,tint:dim(.78)})
    }
  }
  for(let j=0;j<5;j++){
@@ -164,7 +212,22 @@ export function marketStall(stage,m,cotton,earthen,brass,seed,x,y,z,pots){
     const X=dir*(j-2)*1.012;
     if(j===1||j===3){
        pots(cargo,X-.134,.762,.824,.89+rnd()*.38);
-       pots(cargo,X+.254,.766,1.283,.46+.21*rnd())
+       // The small pot that stood here made way for brass and carved wood.
+       // It still takes its turn at the dice, so that nothing else moves.
+       pots(spare,X+.254,.766,1.283,.46+.21*rnd());
+       if((j===1)===(seed<2)){
+         ware('pot',X+.254,.757,1.262,{turn:TAU*lot(),size:.86+.1*lot()});
+         ware('vase',X+.254-.27*dir,.757,1.4,{turn:TAU*lot(),size:.9+.2*lot()});
+         ware('conch',X+.254+.3*dir,.757,1.43,{turn:TAU*lot(),size:1.15+.3*lot()})
+       }else{
+         const fruit=seed%2?'pomegranate':'lime',n=seed%2?3:6;
+         ware(seed%2?'plate':'basin',X+.254,.757,1.27,{turn:TAU*lot(),size:seed%2?1.12:.8});
+         for(let k=0;k<n;k++){
+           const a=TAU*(k+.3*lot())/n,r=k===n-1&&n>3?0:seed%2?.062:.07;
+           ware(fruit,X+.254+r*sin(a),.757+(seed%2?.022:.012),1.27+r*cos(a),{turn:TAU*lot(),lean:1.4*(lot()-.5),roll:1.4*(lot()-.5),size:.86+.2*lot(),tint:dim(.78)})
+         }
+         ware('bowl',X+.254-.3*dir,.757,1.41,{turn:TAU*lot(),size:1.05+.2*lot()})
+       }
     }else basket(X,.769,1.087,.385-.06*rnd(),.213+.108*rnd(),(seed+j)%5)
  }
  for(let j=0;j<3;j++)pots(cargo,2.1-j*.527,-.012,-.66,.81+.49*rnd());

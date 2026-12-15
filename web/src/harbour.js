@@ -1,5 +1,6 @@
 import {incense} from './incense.js';
 import {dyedCotton,marketStall,stalls} from './market.js';
+import {strew} from './props.js';
 import {panels} from './detail.js';
 import * as T from 'three';
 import {v,Batch,grid,at,mesh,dice,col,TAU,PI,mix,smooth,clamp,cos,sin} from './geometry.js';
@@ -240,14 +241,16 @@ export function harbour(scene,world,ships,m,time,camera){
  bundle(details,13.46,1.977,87.907,.545,0x976f50);
  bundle(details,10.565,1.416,96.562,.749,0x82522f);
  for(const [x,z,k] of [[10.68,89.1,1.09],[10.47,89.83,.84],[10.89,89.611,.611],[13.56,96.63,1.22],[13.15,96.05,.791],[13.65,95.85,.727]])pots(details,x,1.42,z,k);
- const dyed=dyedCotton(m,time),vendors=[];
+ const dyed=dyedCotton(m,time),vendors=[],wares=[];
  for(let i=0;i<4;i++){
    const [x,z]=stalls[i],y=height(x,z);
-   const lamp=marketStall(stage,m,dyed,rough,brass,i,x,y,z,pots);
+   const lamp=marketStall(stage,m,dyed,rough,brass,i,x,y,z,pots,wares);
    points.push(lamp);m.tentLights.value.push(v(lamp[0],lamp[1],lamp[2]))
    vendors.push([x-.35,y+.015,z-.107,PI+.26*sin(i+2.34),1.012])
  }
  company(stage,m,time,vendors);
+ // The patches are one stall each: only the stall the walker stands at takes its finest models.
+ strew(stage,m,wares,{near:5,mid:14,far:64,cell:6});
  // Dress the gate and the main threshold with flowers, brass and hanging cloth.
  for(let j=0;j<3;j++){
    flowers(petals,10.4+1.6*j,9.965,59.73,1.61,.946,26);

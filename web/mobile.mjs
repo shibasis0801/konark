@@ -75,15 +75,21 @@ const errors=[];
 const voyage=(over={})=>({phase:'sail',ship:0,x:72,z:389,yaw:0,run:20,ashore:0,cargo:0,rescued:false,landing:0,spills:0,gift:-30,time:0,stride:0,lastCall:-30,
  found:[false,false,false],order:[],skiff:{x:26,z:330,yaw:1.9,state:'adrift'},parcels:courses[0].parcels.map(([x,z])=>[x,z]),...over});
 const ashore=voyage({phase:'foot',x:12,z:104,yaw:0,run:40,ashore:30});
-async function open(name,store={}){
+async function open(name,store={},before){
  const context=await browser.newContext(devices[name]);
  const page=await context.newPage();
  page.on('pageerror',e=>errors.push(name+': '+e.message));
  page.on('console',m=>{if(m.type()==='error')errors.push(name+': '+m.text().slice(0,300))});
+ // Which of the game's files the page that opens asks for itself.
+ const asked=[];
+ page.on('request',r=>{
+   try{const file=new URL(r.url()).pathname;if(r.frame()===page.mainFrame()&&file.startsWith('/media/'))asked.push(file)}catch{}
+ });
  if(!live)await page.route(host+'/**',route=>{
    const file=new URL(route.request().url()).pathname,path=resolve('public'+(file==='/'?'/index.html':file));
    return existsSync(path)?route.fulfill({path}):route.fulfill({status:404,body:'Missing'})
  });
+ if(before)await before(page);
  await page.addInitScript(store=>{
    try{
      if(!sessionStorage.getItem('seeded')){
@@ -117,7 +123,7 @@ async function open(name,store={}){
      await page.waitForTimeout(40)
    }
  };
- return {name,page,view,context,session,finger,box,touch,sense,hold}
+ return {name,page,view,context,session,finger,box,touch,sense,hold,asked}
 }
 const text=(view,id)=>view.evaluate(id=>document.getElementById(id).textContent,id);
 const until=async(d,what,test,ms=9000)=>{
@@ -144,6 +150,10 @@ async function handheld(name){
    assert.equal(turn,H>W?90:0,name+': the picture is turned only when the device is upright');
    assert.deepEqual(inner,[Math.max(W,H),Math.min(W,H)],name+': the game is always given a picture on its side');
    assert.equal(await page.locator('script[src*="landfall-"]').count(),0,name+': the shell does not run the game itself');
+   // Nor does it ask for the game's files. A file asked for twice at once is
+   // shared through the browser's cache, and a cache that will not keep it
+   // fails one of the two (see build.mjs and cache.mjs).
+   assert.deepEqual(d.asked,[],name+': the shell asks for none of the game\u2019s files');
    assert.equal(await view.locator('script[src*="landfall-"]').count(),1);
    assert.ok(await page.evaluate(()=>document.documentElement.classList.contains('shell')&&document.body.children.length===2));
    await d.touch('#begin');await stage(d,'sail');
@@ -424,6 +434,41 @@ if(!live&&(!only||only.includes('arrival'))){
  assert.ok(await page.evaluate(()=>!document.getElementById('load')),'The page that only holds the game shows no loading screen of its own');
  await context.close();
  console.log('arrival: the share that has arrived, then what the last wait is for')
+}
+if(!only||only.includes('again')){
+ // A script that does not arrive is asked for again, at an address of its own.
+ const asks=[];
+ const d=await open('phone',{},page=>page.route(/\/media\/landfall-[\da-f]+\.js/,route=>{
+   asks.push(new URL(route.request().url()).search);
+   return asks.length===1?route.abort('connectionreset'):route.fallback()
+ }));
+ assert.equal(asks[0],'','again: the script is first asked for by its own name');
+ assert.match(asks[1]||'',/^\?again=1-/,'again: a script that did not arrive is asked for again at an address of its own');
+ assert.equal(asks.length,2,'again: once it has arrived it is not asked for a third time');
+ const lost=errors.filter(e=>/Failed to load resource/.test(e));
+ assert.equal(lost.length,1,'again: the one failed request is the only complaint: '+errors);
+ errors.splice(errors.indexOf(lost[0]),1);
+ await d.context.close();
+ // One that never arrives is given up after three more tries, and the page says so.
+ const context=await browser.newContext(devices.phone),page=await context.newPage();
+ page.on('pageerror',e=>errors.push('again: '+e.message));
+ let tries=0;
+ await page.route(host+'/**',route=>{
+   const file=new URL(route.request().url()).pathname,path=resolve('public'+(file==='/'?'/index.html':file));
+   if(/^\/media\/landfall-[\da-f]+\.js$/.test(file)){tries++;return route.abort('connectionreset')}
+   return live?route.continue():existsSync(path)?route.fulfill({path}):route.fulfill({status:404,body:'Missing'})
+ });
+ await page.goto(host+'/#play',{waitUntil:'domcontentloaded',timeout:45000});
+ let told=null;
+ for(const end=Date.now()+20000;!told&&Date.now()<end;){
+   const frame=page.frames().find(f=>f!==page.mainFrame());
+   told=frame&&await frame.evaluate(()=>{const load=document.getElementById('load');return load&&load.dataset.stage==='lost'&&!load.hidden?load.querySelector('span').textContent:null}).catch(()=>null);
+   if(!told)await page.waitForTimeout(100)
+ }
+ assert.equal(told,'The game did not arrive. Reload to try again.','again: a script that never arrives leaves the loading screen saying so');
+ assert.equal(tries,4,'again: the script is asked for four times in all');
+ await context.close();
+ console.log('again: a script that did not arrive is asked for again, and the game starts; one that never arrives ends with a plain message')
 }
 assert.deepEqual(errors,[]);
 await browser.close();

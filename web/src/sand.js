@@ -43,6 +43,7 @@ function shadeSand(){
 }
 import * as T from 'three';
 import {dice,col,v,PI,sin,cos,TAU,grid,mesh,Batch} from './geometry.js';
+import {strew} from './props.js';
 
 // Shell grit, compacted golden sand, and a wet strip at the high-water line.
 // All three scales use the same metre coordinates as the coast mesh.
@@ -138,8 +139,10 @@ export function sand(m){
 }
 // Wind-blown fragments collect against the edges of the path. The two
 // halves of each dried leaf turn independently around the central vein.
-export function scatter(parent,height){
- const rand=dice(732168),b=new Batch();
+// The fragments large enough to be told apart are stones photographed in the
+// round (props.js). Sand grit stays as it was.
+export function scatter(parent,height,m){
+ const rand=dice(732168),b=new Batch(),stones=[];
  for(let i=0;i<2100;i++){
     const side=rand()>.5?1:-1,along=i<1250;
     const x=along?12+side*(.81+rand()**.62*7.8):-42+rand()*115;
@@ -151,7 +154,14 @@ export function scatter(parent,height){
        const mid=v(0,.008,0).add(p);
        const c=col(i%3===0?0x865f28:0xae8b45,.83+.64*rand());
        for(const s of [-1,1])b.face(p.clone().sub(u),mid.clone().addScaledVector(w,s),p.clone().add(u),mid,c)
-    }else b.egg(x,y-.004,z,h,h*.37,h*.65,col(i%4?0xb29568:0x715336,.53+.98*rand()),[.12,a,.27],5)
+    }else{
+       const tone=.53+.98*rand();
+       if(h>.03){
+         const k=Math.min(1,(i%4?.66:.5)+.3*tone);
+         stones.push({kind:'stone',x,y:y-.004,z,pick:(i*.618)%1,turn:a,span:2.1*h,sink:.24*h,tint:[k,k*.97,k*.9]})
+       }else b.egg(x,y-.004,z,h,h*.37,h*.65,col(i%4?0xb29568:0x715336,tone),[.12,a,.27],5)
+    }
  }
- b.put(parent,new T.MeshStandardMaterial({side:T.DoubleSide,vertexColors:true,roughness:.846}),false)
+ b.put(parent,new T.MeshStandardMaterial({side:T.DoubleSide,vertexColors:true,roughness:.846}),false);
+ strew(parent,m,stones,{near:7,mid:20,far:72,cell:18,shadow:false})
 }

@@ -7,6 +7,11 @@ export const shrines=[[-56,19,.92],[-67,38,.53]],bays=[-7.65,-2.65,2.65,7.65];
 const roll=dice(6537);
 export const homes=Array.from({length:25},(_,i)=>[(127+i%6*13.4)*(i%2?1:-1),Math.floor(i/6)*16-7,3.52+roll()*.68,i%3]);
 export const market=[[18.88,62.93],[26.08,66.33],[3.39,64.26],[-5.42,63.95]];
+// The fishers' baskets beside the skiffs drawn up on the sand: [x, z, turn].
+// An open one stands here with its lid on the sand, and a closed one beside
+// it (coast.js). The walker steps around the three of them.
+export const baskets=[[24.2,80.5,.4],[-3.1,79.2,2.1],[42.3,79.4,4.6]];
+const stood=baskets.map(([x,z,t])=>[x+(.46*Math.cos(t)-.7*Math.sin(t))/3,z+(.46*Math.sin(t)+.7*Math.cos(t))/3]);
 export const starts={
  hall:[12.93,8.73,-.279,.169],sanctum:[-13.04,.031,-PI/2-.006,.183],
  'dance-hall':[60,8.41,0,.179],mayadevi:[-44.16,19,-PI/2,.035],
@@ -94,6 +99,7 @@ export function allowed(x,z){
  }
  if(z>60.12){
    if(inBoatyard(x,z,0,true)||u>42||hypot(x-13.51,z-60.42)<.594)return false;
+   for(const [i,j] of stood)if(hypot(x-i,z-j)<.9)return false;
    for(let k=0;k<market.length;k++){
      const i=x-market[k][0],j=z-market[k][1];
      if(abs(i)<3.52&&abs(j)<2.32&&(j< -1.24||i*(k<2?1:-1)>3.08||

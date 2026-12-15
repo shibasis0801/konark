@@ -1,4 +1,4 @@
-import {nearHome} from './plan.js';
+import {nearHome,allowed,baskets} from './plan.js';
 import * as T from 'three';
 import {at,v,PI,TAU,sin,cos,dice,col,mix,clamp,smooth,Batch,grid,mesh} from './geometry.js';
 import {inBoatyard} from './moorings.js';
@@ -7,6 +7,7 @@ import {sand,scatter} from './sand.js';
 import {dunes} from './grove.js';
 import {shore,sun,lightLevel} from './sea.js';
 import {translucent} from './thin.js';
+import {strew,shapeOf,extent} from './props.js';
 import canopy from './canopy.json';
 const rand=dice(74638);
 export function height(x,z){
@@ -17,7 +18,7 @@ export function height(x,z){
  return mix(y,5,smooth(108,117,Math.abs(x))*(1-smooth(202,218,Math.abs(x)))*smooth(-27,-16,z)*(1-smooth(65,76,z)))
 }
 export function landscape(scene,m,clock){
- const group=at(scene), tree=new Batch(2),leaves=new Batch(),green=new Batch(),bush=new Batch(),wood=new Batch(),people=[];
+ const group=at(scene), tree=new Batch(2),leaves=new Batch(),green=new Batch(),bush=new Batch(),people=[];
  const plants=dunes(group,height,tree,clock,m);
  const terrain=grid(365,100,(u,w)=>{
    const X=u*2-1,Z=w*2-1;
@@ -33,7 +34,7 @@ export function landscape(scene,m,clock){
    return [x,y,z,c,x*.126,z*.126];
  });
  // Resolve nearer opaque surfaces before the expensive wet sand.
- mesh(group,terrain,sand(m),false).renderOrder=4;scatter(group,height);
+ mesh(group,terrain,sand(m),false).renderOrder=4;scatter(group,height,m);
  // A distant tree is three crossed cards. Each shows a scanned tree as it
  // looks square on to that card, with the surface normals that view saw, so
  // the outline holds from every side and takes the sun of any hour.
@@ -170,11 +171,50 @@ export function landscape(scene,m,clock){
    const yaw=i<22?PI+(rand()-.5):rand()*TAU;
    people.push([x,height(x,z)+(z<29.6||z<56&&Math.abs(x-12)<3.4?.055:.008),z,yaw,.83+rand()*.19])
  }
+ // What the sea leaves along the strand: stones, lumps of rock and bleached
+ // branches, all photographed in the round (props.js). They lie where the
+ // modelled lumps lay. Where people walk, nothing is larger than a rock.
+ const wrack=[],drift=[];
+ // A rock lies with a third of its height in the sand, whatever its shape.
+ const bedded=(kind,pick,span)=>{const e=extent(shapeOf(kind,pick));return .3*e[1]*span/Math.max(...e)};
  for(let i=0;i<120;i++){
    let x=rand()*380-190,z=shore(x)-5-rand()*15;
-   let h=.052+rand()*.265;wood.egg(x,height(x,z),z,h*1.5,h*.58,h*1.19,col(0xac8461,.47+rand()*.68),null,5)
+   let h=.052+rand()*.265;
+   const tone=.47+rand()*.68,y=height(x,z),pick=(i*.381)%1,turn=TAU*((i*.618)%1),k=.6+.3*tone;
+   if(h<.11)wrack.push({kind:'stone',x,y,z,pick,turn,span:2.6*h,sink:.3*h,tint:[k,k*.97,k*.9]});
+   else if(h<.2||allowed(x,z)){
+     const span=Math.min(.5,2.3*h);
+     wrack.push({kind:'rock',x,y,z,pick,turn,span,sink:bedded('rock',pick,span),tint:[k,k*.96,k*.88]})
+   }
+   else wrack.push({kind:'branch',x,y,z,pick,turn,lean:pick>=.75?PI/2:0,span:.5+2.4*h,sink:.02,tint:[Math.min(1,k*1.08),Math.min(1,k*1.04),k*.96]})
  }
-wood.put(group,m.plain);const patch=contacts(group,people.length);
+ // Driftwood and spider conches at the tide line either side of the jetty,
+ // and rock breaking through the wet sand at the ends of the beach, just
+ // beyond where anyone walks.
+ const lie=(kind,x,z,o)=>drift.push({kind,x,y:height(x,z),z,...o});
+ lie('trunk',27.4,87.3,{turn:.22,sink:.07,size:1.05,tint:[.93,.9,.84]});
+ lie('trunk',-9.5,85.4,{turn:-.34,roll:.2,sink:.06,size:.86,tint:[.86,.84,.8]});
+ lie('branch',25.1,88,{pick:.1,turn:.4,span:1.5,sink:.02});
+ lie('branch',-6.8,86.3,{pick:.4,turn:2.2,span:1.2,sink:.02});
+ lie('branch',33.4,86.9,{pick:.6,turn:-.8,span:1.1,sink:.02});
+ for(const [x,back,turn,size] of [[58.6,4.9,.9,1],[60.4,5.6,3.6,.62],[57.3,5.9,5.1,.42],[-34.6,5,2.4,.86],[-36.4,5.7,.7,.52],[-33.1,6,4.4,.38]])
+   lie('boulder',x,shore(x)-back,{turn,size,sink:.3*size,squash:[1,.78+.2*size,1],tint:[.92,.88,.82]});
+ for(const [x,back,turn,span] of [[59.7,4.3,1.1,.46],[57.9,5.1,2.7,.38],[61.3,4.9,4.2,.5],[-35.7,4.4,.3,.42],[-33.8,5.2,3.3,.36],[-37.2,5,5.5,.48]]){
+   const pick=(x*.37%1+1)%1;
+   lie('rock',x,shore(x)-back,{pick,turn,span,sink:bedded('rock',pick,span),tint:[.9,.86,.8]})
+ }
+ // The fishers' baskets wait beside the skiffs drawn up on the sand.
+ for(const [x,z,turn] of baskets){
+   lie('hamper',x,z,{turn,size:1.9,sink:.012});
+   lie('lid',x+.46*cos(turn),z+.46*sin(turn),{turn:turn+1.3,size:1.9,sink:.008});
+   lie('hamper',x-.7*sin(turn),z+.7*cos(turn),{turn:turn+2.2,size:1.55,sink:.01,tint:[.86,.84,.8]});
+   lie('lid',x-.7*sin(turn),z+.7*cos(turn),{turn:turn+2.2,size:1.55,sink:-.282,tint:[.86,.84,.8]})
+ }
+ for(const [x,k,turn,size] of [[4.6,5.3,.4,1.6],[4.9,5.5,3.2,1.2],[8.3,4.9,2.6,1.35],[15.9,5.6,4.1,1.7],[16.2,5.3,.6,1.25],[19.2,5,1.2,1.4],[22.4,6.1,5.3,1.55],[22.1,6.4,2.2,1.15],[31.5,5.4,3.3,1.3],[-3.4,5.8,.9,1.45],[-11.8,5.2,4.7,1.5],[38.6,5.7,1.9,1.4]])
+   lie('conch',x,shore(x)-k,{turn,size,sink:.006,lean:.1,tint:[.96,.93,.88]});
+ strew(group,m,wrack,{near:10,mid:30,far:150,cell:20});
+ strew(group,m,drift,{near:12,mid:36,far:420,cell:30});
+const patch=contacts(group,people.length);
  people.forEach(([x,y,z,yaw],i)=>patch(i,x,y,z,yaw,.81,.84,(height(x,z-.22)-height(x,z+.22))/.44));
  company(group,m,clock,people.filter(a=>a[2]>56));company(group,m,clock,people.filter(a=>a[2]<=56));
  return group

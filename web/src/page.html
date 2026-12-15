@@ -212,7 +212,7 @@ body.picking #sea{cursor:crosshair}body.picking #sea:active{cursor:grabbing}
 @media(max-height:545px){#study{bottom:93px;max-height:calc(100dvh - 160px);max-width:285px}}
 #load{background:linear-gradient(180deg,#091a244d,#081922bd 49%,#041620d6),#12252b url(/preview.jpg) center center/cover;text-shadow:0 2px 12px #02161f}
 /* Moved by the compositor, so that it keeps going while the page is busy building the scene. */
-#load i{display:block;width:84px;height:2px;margin:23px auto 0;overflow:hidden;background:#e3bb6f2b}
+#load i{display:block;width:84px;height:2px;margin:23px auto 0;overflow:hidden;background:#e3bb6f2b}#load[data-stage=lost] i{display:none}
 #load i:before{content:'';display:block;width:60%;height:100%;background:linear-gradient(to right,#f9cf8300,#f9cf83,#f9cf8300);will-change:transform;animation:cross 1.5s ease-in-out infinite alternate}
 @keyframes cross{from{transform:translateX(-70%)}to{transform:translateX(170%)}}
 @media(prefers-reduced-motion:reduce){#load i:before{animation:none;transform:translateX(33%)}}
@@ -452,7 +452,7 @@ html.handheld #gameCapture{display:none}
    if(load.dataset.stage||!arrived.isConnected)return;
    if(load.hidden){arrived.textContent='';return}
    var list=performance.getEntriesByType('resource'),done=0;
-   for(var i=0;i<list.length;i++)if(list[i].responseEnd)done+=sizes[list[i].name.replace(location.origin,'')]||0;
+   for(var i=0;i<list.length;i++)if(list[i].responseEnd)done+=sizes[list[i].name.replace(location.origin,'').replace(/\?.*/,'')]||0;
    arrived.textContent=done<total?Math.round(100*done/total)+'%':'';
    if(done<total)setTimeout(tell,250)
  })()
