@@ -7,6 +7,7 @@ import {chariot} from './chariot.js';
 import {ornament} from './ornament.js';
 import {paving} from './pavement.js';
 import {reliefs,calibrateWheel} from './reliefs.js';
+import {clipBatch} from './visibility.js';
 import {spatial} from './detail.js';
 // The main axis runs from the sanctuary in the west toward sunrise in the east.
 export function temple(parent,m){
@@ -346,7 +347,7 @@ export function temple(parent,m){
  // mouldings independently per wheel, only rewriting a batch on a crossing.
  const tiers=[wheels,...[1,2].map(k=>new T.InstancedMesh(wheelShape(k),m.rock,24))];
  const fixed=wheels.instanceMatrix.array.slice(),local=v(),choice=new Int8Array(24).fill(-1);
- for(const mesh of tiers){mesh.castShadow=mesh.receiveShadow=true;group.add(mesh)}
+ for(const mesh of tiers){mesh.castShadow=mesh.receiveShadow=true;group.add(clipBatch(mesh))}
  wheels.selectInstances=(camera,playing,bias)=>{
    group.worldToLocal(local.copy(camera.position));
    let changed=false;

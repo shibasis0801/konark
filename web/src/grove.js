@@ -1,4 +1,5 @@
 import {inBoatyard,huts} from './moorings.js';
+import {clipBatch} from './visibility.js';
 import {levels} from './detail.js';
 import {nearHome,homes} from './plan.js';
 import * as T from 'three';
@@ -149,7 +150,7 @@ export function dunes(group,height,tree,clock,m){
      const bounds=branch.boundingBox.expandByScalar(j===2?1.6:.7);
      branch.boundingSphere=bounds.getBoundingSphere(new T.Sphere());
      levels(branch,bounds,fern?[[10,fern[1]],[22,fern[2]],[52,far]]:j===2?[[44,mid],[115,far]]:[[22,mid],[68,far]]);
-     group.add(branch)
+     group.add(clipBatch(branch,j===2?1.6:.7))
    }
  }
  // A local bound keeps a nearby trunk from forcing distant fronds to full detail.

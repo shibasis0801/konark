@@ -47,9 +47,17 @@ try{
  // A phone is given the game in a frame the page keeps on its side.
  const within=phone?(await hands(page)).view:page;
  await within.waitForFunction(()=>!!window.probe,null,{timeout:30000});
- await within.evaluate(async initial=>{
+ await within.evaluate(async ([initial,stream])=>{
    const p=window.probe;
-   await p.load();
+   if(stream){
+     p.originals.upgrade(p.game.g);
+     const deadline=performance.now()+90000;
+     while(!p.originals.complete){
+       if(performance.now()>deadline)throw Error('Loading textures timed out');
+       await new Promise(done=>setTimeout(done,50))
+     }
+     if(document.body.dataset.textures!=='original')throw Error('Missing original texture')
+   }else await p.load();
    document.getElementById('gameSound').click();
    document.getElementById('begin').click();
    p.renderer.info.autoReset=false;
@@ -146,7 +154,7 @@ try{
         ...(metrics?{groups,meshes:Object.entries(count).sort((a,b)=>b[1].tris-a[1].tris)}:{})}
    };
    p.run('sea',initial,innerWidth>3000?26:100);
- },flag('native')?'native':flag('auto')?'auto':'high');
+ },[flag('native')?'native':flag('auto')?'auto':'high',flag('stream')]);
  // Diagnostic only. Omit one stage at a time to bound the potential
  // gain. Interleave the trials so load changes affect the modes together.
  if(flag('breakdown')){

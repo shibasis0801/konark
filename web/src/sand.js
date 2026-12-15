@@ -114,12 +114,21 @@ export function sand(m){
        float underfoot=1.-smoothstep(6.,38.,length(vViewPosition));
        vec2 lie=vec2(p.x,-p.y);
        const mat2 askew=mat2(.8,.6,-.6,.8);
-       vec3 trod=texture2D(sandFine,lie/1.5).rgb,other=texture2D(sandFine,askew*lie/2.07+.37).rgb;
-       float swap=smoothstep(.1,.2,drift);
-       vec3 swept=texture2D(sandDamp,lie*.5).rgb;
-       // The second scan lies turned, so its slope is turned back.
-       vec2 lumps=mix(mix(trod.xy*2.-1.,(other.xy*2.-1.)*askew,swap),swept.xy*2.-1.,wet);
-       base*=mix(1.,2.*mix(mix(trod.b,other.b,swap),swept.b,wet),underfoot*.86);
+       // Only fetch scans with nonzero weight. Evaluate the gradients
+       // outside the branches to keep the mip footprint on the waterline.
+       vec2 dx=dFdx(lie),dy=dFdy(lie),lumps=vec2(0.);
+       if(underfoot>0.){
+         float swap=smoothstep(.1,.2,drift);
+         vec3 trod=vec3(0.),other=vec3(0.),swept=vec3(0.);
+         if(wet<1.){
+           if(swap<1.)trod=textureGrad(sandFine,lie/1.5,dx/1.5,dy/1.5).rgb;
+           if(swap>0.)other=textureGrad(sandFine,askew*lie/2.07+.37,askew*dx/2.07,askew*dy/2.07).rgb;
+         }
+         if(wet>0.)swept=textureGrad(sandDamp,lie*.5,dx*.5,dy*.5).rgb;
+         // The second scan lies turned, so its slope is turned back.
+         lumps=mix(mix(trod.xy*2.-1.,(other.xy*2.-1.)*askew,swap),swept.xy*2.-1.,wet);
+         base*=mix(1.,2.*mix(mix(trod.b,other.b,swap),swept.b,wet),underfoot*.86);
+       }
        diffuseColor.rgb*=base;
      `).replace('#include <roughnessmap_fragment>',`
        #include <roughnessmap_fragment>

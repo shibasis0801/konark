@@ -39,6 +39,8 @@ export function hand(palm,brass,m,clock={value:0},glow={value:1}){
  // Note: actorMaterial(m) returns a fresh Material with portrait() onBeforeCompile;
  // never call .clone() on it because Three.js Material.clone() drops onBeforeCompile!
  const handMat=actorMaterial(m);
+ // This mesh contains skin only. Fold away cloth, eyes and hair at link time.
+ handMat.defines.SKIN_ONLY=1;
  const prevCompile=handMat.onBeforeCompile,prevKey=handMat.customProgramCacheKey();
  handMat.customProgramCacheKey=()=>prevKey+'-hand-sss';
  handMat.onBeforeCompile=function(s,r){

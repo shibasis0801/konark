@@ -16,11 +16,12 @@ export function trails(renderer,camera){
    for(;listed<followed.length;listed++)stage.add(followed[listed].ghost);
    let visible=0;
    for(const {mesh,ghost,proxy} of followed){
-     ghost.visible=shown.has(mesh)&&mesh.count!==0;
+     const count=mesh.eyeCount??mesh.count;
+     ghost.visible=shown.has(mesh)&&count!==0;
      if(!ghost.visible)continue;
      visible++;
      ghost.geometry=proxy||mesh.geometry;ghost.matrixWorld.copy(mesh.matrixWorld);
-     if(mesh.isInstancedMesh)ghost.count=mesh.count
+     if(mesh.isInstancedMesh)ghost.count=count
    }
    shown.clear();
    active=visible>0;

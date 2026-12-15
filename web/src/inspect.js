@@ -144,7 +144,7 @@ export function inspector({S,canvas,camera,precinct,ships,m,change,refresh,avail
    const [name,author,n]=references[reference];
    const ref=by('credit'),img=by('sourcePhoto');ref.textContent=name+' · '+(author||'Bernard Gagnon · CC BY-SA 3.0')+' ↗';
    ref.href=n?plate+n:commons(name);
-   img.src=m.tex[reference].image.src;img.alt=name;photo.classList.remove('zoom');photo.showModal()
+   img.src=m.tex[reference].userData.originalURL||m.tex[reference].image.src;img.alt=name;photo.classList.remove('zoom');photo.showModal()
  };
  by('closePhoto').onclick=()=>photo.close();
  by('enlarge').onclick=e=>{

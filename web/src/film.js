@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {visibleBatches} from './visibility.js';
 import {reconstruction} from './reconstruct.js';
 import {temporal} from './temporal.js';
 import {trails} from './trail.js';
@@ -10,6 +11,7 @@ import {bloomChain,hdrRGB} from './bloom.js';
 // and each surface, lens bloom and falloff. The mobile path uses the direct
 // antialiased renderer and the fog built into each material.
 export function finish(renderer,scene,camera,light){
+  const selectBatches=visibleBatches(scene,camera);
   const key=light.key,air=light.air;
   // The scene itself. Every placement in it is worked out once, here, for
   // whatever is drawn ahead of the picture (the water's mirror, see
@@ -17,7 +19,11 @@ export function finish(renderer,scene,camera,light){
   const view=run=>{
     const own=scene.matrixWorldAutoUpdate;
     if(own){scene.updateMatrixWorld();scene.matrixWorldAutoUpdate=false}
-    try{run.before?.(renderer,scene,camera);renderer.render(scene,camera)}
+    try{
+      if(!camera.parent&&camera.matrixWorldAutoUpdate)camera.updateMatrixWorld();
+      selectBatches();
+      run.before?.(renderer,scene,camera);renderer.render(scene,camera)
+    }
     finally{scene.matrixWorldAutoUpdate=own}
   };
   if(!renderer.extensions.has('EXT_color_buffer_float')||slim){

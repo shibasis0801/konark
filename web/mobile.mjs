@@ -310,6 +310,11 @@ async function handheld(name){
    const near=await pin(d);
    assert.ok(off(near)>off(again)*1.15,name+': a pinch brought the view nearer ('+again+' to '+near+')');
    await tap2();
+   // Undo the earlier rightward swipe. At different frame rates the walker
+   // travels different distances during the two-thumb check. A further turn
+   // can move the keeper offscreen and leave a stale transform on the pin.
+   await finger.down(2,lx,ly);await finger.move(2,lx-120,ly,6);await finger.up(2);
+   await until(d,'Keeper out of view before tilt',()=>shown(d,'#targets .pin'));
    // Turning the device looks around: to the right, then up.
    const angle=await turnedBy(d);
    // A phone's readings never stop, so the turn begins from one a moment old.
@@ -321,6 +326,7 @@ async function handheld(name){
    assert.ok(abs(round-.2)<.03,name+': turning the device a fifth of a radian turned the view '+round);
    for(let i=1;i<=10;i++){await d.sense(angle,{heading:.2,back:.4-.012*i});await page.waitForTimeout(25)}
    await page.waitForTimeout(150);
+   assert.ok(await shown(d,'#targets .pin'),name+': keeper in view after tilt');
    assert.ok((await pin(d))[1]>level[1]+25,name+': tipping the device back looked up');
    await shot(d,'foot');
    await d.context.close()

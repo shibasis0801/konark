@@ -42,7 +42,7 @@ export function atmosphere(scene,m,renderer,clock){
       vec3 D=normalize(ray);
       float alt=asin(clamp(D.y,-1.,1.));
       vec2 p=highCloud(D,skyTime);
-      vec3 c=texture2D(sky,p).rgb;
+      vec3 c;
       vec2 veilUV=vec2(p.x+.000112*skyTime,clamp(alt*.637,.003,.995));
       vec3 vapour=texture2D(veil,veilUV).rgb-.5;
       // Optical-thickness step toward the sun for realistic silver-gold cloud rims
@@ -56,16 +56,17 @@ export function atmosphere(scene,m,renderer,clock){
         float streak=skyFbm(domeUV*vec2(1.4,3.1)+vec2(skyFbm(domeUV*1.9)*.65));
         cirrus=smoothstep(.54,.84,streak)*smoothstep(.025,.2,D.y)*(1.-smoothstep(.88,1.,D.y));
       }
-      c*=1.+cover*(.39*vapour.x+.12*vapour.z);
       float glare=max(0.,dot(D,star));
       // Silver lining on sunlit daytime cumulus rims + delicate cirrus streaks
       if(lightLevel<=.5){
+        c=texture2D(sky,p).rgb;
+        c*=1.+cover*(.39*vapour.x+.12*vapour.z);
         float rim=max(0.,vapour.x-vapourSun.x)*cover*(.35+1.1*pow(glare,4.));
         c+=vec3(1.,.96,.88)*(rim*.24+cirrus*.085*(.6+.6*pow(glare,3.)));
-      }
-      c=mix(vec3(.831,.738,.604),c,smoothstep(-.006,.145,alt));
-      c*=mix(vec3(1.),vec3(.76,.93,1.11),smoothstep(.035,.376,alt));
-      if(lightLevel>.5){
+        c=mix(vec3(.831,.738,.604),c,smoothstep(-.006,.145,alt));
+        c*=mix(vec3(1.),vec3(.76,.93,1.11),smoothstep(.035,.376,alt));
+        c+=vec3(1.,.82,.63)*(.27*pow(glare,46.)+.53*pow(glare,410.)+12.*smoothstep(.99996,.999988,glare));
+      }else{
         float az=.60046+atan(D.z*star.x-D.x*star.z,dot(D.xz,star.xz))*.15915494;
         az-=.000029*(skyTime-1.)*smoothstep(.046,.35,alt);
         float lookup=alt+(.10431-asin(star.y))*(1.-smoothstep(.25,1.5,alt));
@@ -111,16 +112,19 @@ export function atmosphere(scene,m,renderer,clock){
           float moonRad=.0096;
           float edge=max(.00038,min(.0035,fwidth(r)));
           float sphere=1.-smoothstep(moonRad-edge,moonRad+edge,r);
-          // Detailed Kartika Purnima full moon: tangent-plane lunar maria + spherical limb darkening
-          vec3 mRight=normalize(cross(vec3(0.,1.,0.),lunar));
-          vec3 mUp=cross(lunar,mRight);
-          vec2 mUV=vec2(dot(D-lunar,mRight),dot(D-lunar,mUp))/moonRad;
-          float r2=clamp(dot(mUV,mUV),0.,1.);
-          float limb=pow(max(0.,1.-r2),.32);
-          float maria=skyFbm(mUV*2.35+vec2(1.4,-.7))*.68+skyFbm(mUV*5.8+vec2(-2.1,1.3))*.32;
-          float darkBasalt=smoothstep(.42,.74,maria);
-          float craters=skyNoise(mUV*14.5)*.14;
-          vec3 moonSurf=mix(vec3(.56,.60,.69),vec3(1.06,1.03,.96),1.-darkBasalt*.52+craters)*(.58+.42*limb);
+          // Only the lunar disc needs the two four-octave noise fields.
+          vec3 moonSurf=vec3(0.);
+          if(sphere>0.){
+            vec3 mRight=normalize(cross(vec3(0.,1.,0.),lunar));
+            vec3 mUp=cross(lunar,mRight);
+            vec2 mUV=vec2(dot(D-lunar,mRight),dot(D-lunar,mUp))/moonRad;
+            float r2=clamp(dot(mUV,mUV),0.,1.);
+            float limb=pow(max(0.,1.-r2),.32);
+            float maria=skyFbm(mUV*2.35+vec2(1.4,-.7))*.68+skyFbm(mUV*5.8+vec2(-2.1,1.3))*.32;
+            float darkBasalt=smoothstep(.42,.74,maria);
+            float craters=skyNoise(mUV*14.5)*.14;
+            moonSurf=mix(vec3(.56,.60,.69),vec3(1.06,1.03,.96),1.-darkBasalt*.52+craters)*(.58+.42*limb);
+          }
           // Luminous atmospheric corona + subtle iridescent ice-crystal ring around the full moon
           float corona=pow(g,24.)*.085+pow(g,420.)*.18+pow(g,4800.)*.34;
           float haloRing=exp(-pow((r-.044)/.014,2.))*.026;
@@ -129,11 +133,13 @@ export function atmosphere(scene,m,renderer,clock){
           // Moonlit silver glow on wisps near the moon
           c+=phase*cover*max(wisps,0.)*pow(g,5.)*vec3(.11,.15,.22);
           // Gossamer Kartika night Milky Way stardust band away from lunar glare
-          vec3 mwAxis=normalize(vec3(.42,.68,-.60));
-          float band=exp(-pow(dot(D,mwAxis)*4.4,2.));
-          float mwCloud=skyFbm(vec2(atan(D.z,D.x)*2.4,D.y*5.2)+vec2(1.7,.9));
-          float dustRift=smoothstep(.46,.68,skyFbm(vec2(atan(D.z,D.x)*5.1,D.y*9.6)));
-          c+=phase*smoothstep(.16,.58,alt)*(1.-pow(g,3.))*band*(.018*mwCloud*(1.-.55*dustRift))*vec3(.68,.77,1.);
+          if(alt>.16){
+            vec3 mwAxis=normalize(vec3(.42,.68,-.60));
+            float band=exp(-pow(dot(D,mwAxis)*4.4,2.));
+            float mwCloud=skyFbm(vec2(atan(D.z,D.x)*2.4,D.y*5.2)+vec2(1.7,.9));
+            float dustRift=smoothstep(.46,.68,skyFbm(vec2(atan(D.z,D.x)*5.1,D.y*9.6)));
+            c+=phase*smoothstep(.16,.58,alt)*(1.-pow(g,3.))*band*(.018*mwCloud*(1.-.55*dustRift))*vec3(.68,.77,1.);
+          }
           // Two-scale twinkling spectral starfield (avoiding the moon disk)
           float noMoon=1.-smoothstep(moonRad,moonRad*2.2,r);
           vec2 s=vec2(az*2590.,alt*432.);
@@ -154,8 +160,6 @@ export function atmosphere(scene,m,renderer,clock){
           float d2=length(fract(s2)-.5);
           c+=noMoon*smoothstep(.22,.82,alt)*phase*step(.9968,st2)*vec3(.86,.91,1.)*(1.-smoothstep(.04,.22,d2))*(.07+.22*h2.x);
         }
-      }else{
-        c+=vec3(1.,.82,.63)*(.27*pow(glare,46.)+.53*pow(glare,410.)+12.*smoothstep(.99996,.999988,glare));
       }
       gl_FragColor=vec4(c,1.);
       #include <tonemapping_fragment>
@@ -340,8 +344,13 @@ export function ocean(scene,m,boats,clock){
    float birdEye=smoothstep(55.,200.,eye.y);
    vec3 deep=mix(vec3(.004,.058,.086),vec3(.006,.038,.054),amber);
    vec3 shallow=vec3(.024,.134,.118);
-   vec2 spread=texture2D(normalSampler,warped*.00275+time*.0007).xy-.5;
-   vec3 water=mix(shallow,deep,smoothstep(-2.,66.,shore+spread.x*14.+g3.x*7.));
+   // Both perturbations together are bounded by 14 metres. Beyond
+   // the blend band even the strongest ripple has the deep-water colour.
+   vec3 water=deep;
+   if(shore<80.){
+     vec2 spread=texture2D(normalSampler,warped*.00275+time*.0007).xy-.5;
+     water=mix(shallow,deep,smoothstep(-2.,66.,shore+spread.x*14.+g3.x*7.));
+   }
    water*=(.82+.22*dot(sunDirection,norm)+.09*g3.z+.28*height+.23*ripple.z)*(1.-.09*ruffle);
    // Backlit emerald-jade subsurface scattering confined tightly to thin sunlit wave crests
    vec3 sunDirN=normalize(sunDirection);
@@ -358,11 +367,13 @@ export function ocean(scene,m,boats,clock){
    float bed=5.*smoothstep(-3.,30.,bank)-.65*(1.-smoothstep(1.,20.,bank));
    float depth=worldPosition.y-bed+landShift*.2;
    float clearWater=exp(-max(depth,0.)*2.15)*(1.-smoothstep(5.,11.,shore));
+   // Use the same shadow sample for bottom caustics and surface glints.
+   bool sunlit=late<.68 && dist<=165. && shore<=195.;
+   float dry=late<.68 && (sunlit || clearWater>.004)?mix(getShadowMask(),1.,smoothstep(.19,.68,late)):1.;
    if(clearWater>.004){
      vec2 q=p+.22*norm.xz;
      float mottle=cloud(q*2.7)*.55+cloud(q*.37)*.5+cloud(q*11.)*.22;
      vec3 skyFill=getHemisphereLightIrradiance(hemisphereLights[0],hemisphereLights[0].direction);
-     float dry=late>=.68?1.:mix(getShadowMask(),1.,smoothstep(.19,.68,late));
      // Refraction gathers sunlight into a moving net on the bottom.
      float net=texture2D(spectrum,q/3.1+vec2(.031,.047)*time).b+texture2D(spectrum,q.yx/2.3-vec2(.043,.021)*time).b;
      float caustic=smoothstep(1.02,1.31,net)*smoothstep(.03,.3,depth);
@@ -387,7 +398,7 @@ export function ocean(scene,m,boats,clock){
       glint+=smoothstep(.42,.87,late)*vec3(.56,.72,1.)*(.068*pow(fMoon,140.)+.68*pow(fMoon,1320.)+2.8*pow(fMoonMicro,3400.));
    }
    // Skip costly PCF shadow lookups on distant open ocean far from all casters
-   float shadow=(late>=.68||dist>165.||shore>195.)?1.:mix(getShadowMask(),1.,smoothstep(.19,.68,late));
+   float shadow=sunlit?dry:1.;
    float rip=g2.x+.42*g1.z+.46*g3.x;
    float turbulence=g1.x*1.62+g3.z*1.93+g2.z;
    float froth=0.,pierShade=0.,slip=0.;

@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {clipBatch} from './visibility.js';
 import {spill,lamps} from './firelight.js';
 import bytes from './cast.bin';
 import profiles from './profiles.bin';
@@ -78,7 +79,11 @@ export function portrait(s,m){
  `+s.fragmentShader
   .replace('#include <lights_physical_pars_fragment>',lighting)
   .replace('#include <map_fragment>',`
-    float part=max(0.,floor(vMapUv.x/64.+.008));
+    #ifdef SKIN_ONLY
+      const float part=1.;
+    #else
+      float part=max(0.,floor(vMapUv.x/64.+.008));
+    #endif
     bool exposed=part==1.,ocular=part==2.,tress=part==3.;
     vec2 st=vMapUv-vec2(64.*part,0.);
     bool gilt=part==4.,printCloth=part==5.,border=part==6.;
@@ -534,12 +539,12 @@ function uniform(k,c){
 // Each crowd shares its body with every other crowd of the same dress, and
 // adds one number a person: the seed of the loop they play. A sixth entry in
 // an actor's row names that seed, to choose the loop by hand.
-const seeded=(template,list)=>{
+const seeded=(template,list,seeds)=>{
  const shape=new T.BufferGeometry();
  shape.setIndex(template.index);
  for(const name in template.attributes)shape.setAttribute(name,template.attributes[name]);
  shape.boundingBox=template.boundingBox;shape.boundingSphere=template.boundingSphere;
- shape.setAttribute('rigSeed',new T.InstancedBufferAttribute(Float32Array.from(list,([x,,z,,,seed])=>seed??Math.abs(x*5.31+z*.93)),1));
+ shape.setAttribute('rigSeed',seeds??new T.InstancedBufferAttribute(Float32Array.from(list,([x,,z,,,seed])=>seed??Math.abs(x*5.31+z*.93)),1));
  return shape
 };
 // `lead` names one movement the whole group can be drawn into, and how far:
@@ -568,14 +573,18 @@ export function company(parent,m,time,actors,call=null,id=0,lead=null){
    lod.position.copy(origin.divideScalar(list.length));
    // 3-tier character LOD: detailed expressive close-up (0-16m), mid silhouette
    // (16-42m), ultra-light distant crowd (>42m, ~1.2k tris, no motion-trail cost).
-   const coarse=seeded(templates[1],list),distant=seeded(templates[2],list);
    for(let level=0;level<3;level++){
      const {mat,depth}=actorsAt[level?1:0];
-     const geo=level===0?seeded(templates[0],list):level===1?coarse:distant;
+     const geo=seeded(templates[level],list);
      const actor=new T.InstancedMesh(geo,mat,list.length);
      actor.castShadow=level<2;actor.receiveShadow=true;actor.customDepthMaterial=depth;
      if(level===2)actor.userData.noMirror=true;
-     if(level<2)follow(actor,actorsAt[1].path,level===0?coarse:distant,call?75:46);
+     if(level<2){
+       // Each tier has its own order. Share its rig seeds with its motion proxy.
+       const proxy=seeded(templates[level+1],list,geo.attributes.rigSeed);
+       follow(actor,actorsAt[1].path,proxy,call?75:46);
+       clipBatch(actor,.85)
+     }
      list.forEach(([x,y,z,angle,size],j)=>{
        candidate.position.set(x,y,z).sub(lod.position);
        candidate.rotation.y=angle;candidate.scale.setScalar(size);candidate.updateMatrix();

@@ -89,7 +89,7 @@ async function start(){
  const paced=()=>!!thin&&S.quality==='auto';
  let last=0,previous,anim=null,drag=false,rendered=false,manual=false,dirty=true;
  const due=cadence();
- const originals=stream(m.tex,()=>{dirty=true});
+ const originals=stream(m.tex,()=>{dirty=true},renderer);
  let streamAfter=Infinity;
  const motion=matchMedia('(prefers-reduced-motion: reduce)');
  let interfaceAPI,study,game;

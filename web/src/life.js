@@ -1,4 +1,5 @@
 import {translucent} from './thin.js';
+import {clipBatch} from './visibility.js';
 import {basket} from './citrus.js';
 import * as T from 'three';
 import {Batch,grid,at,mesh,v,dice,col,TAU,PI,mix,clamp,smooth,sin,cos} from './geometry.js';
@@ -48,7 +49,7 @@ export function travellers(world,m,time){
      mesh.castShadow=idx<2;mesh.receiveShadow=true;mesh.customDepthMaterial=material.rigShadow;
      if(idx===2)mesh.userData.noMirror=true;
      mesh.boundingSphere=new T.Sphere();
-     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);world.add(mesh);
+     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);world.add(clipBatch(mesh,1.1));
      // Motion-vector pass uses the simplified skeletal silhouette; distant walkers (>42m) skip trails.
      if(idx<2){
        const src=idx===0?coarseGeo:farGeo;
@@ -65,7 +66,7 @@ export function travellers(world,m,time){
    const pots=(k===1||k===2?basket(m,k===1):[]).map(([g,mat],i)=>{
      const obj=new T.InstancedMesh(g,mat,count),old=new T.InstancedBufferAttribute(new Float32Array(count*16),16);
      obj.castShadow=i!==1;obj.receiveShadow=true;
-     obj.instanceMatrix.setUsage(T.DynamicDrawUsage);world.add(obj);
+     obj.instanceMatrix.setUsage(T.DynamicDrawUsage);world.add(clipBatch(obj));
      old.setUsage(T.DynamicDrawUsage);g.setAttribute('instanceOld',old);follow(obj,borne);
      return obj
    });

@@ -48,7 +48,7 @@ export function mouseLook(canvas,{active,turn,interact,center,pause,pinch}){
    if(now&&(held||wanted))release();else show()
  },true);
  function clear(){
-    focus=false;
+    focus=false;tapped=-1e9;
     if(drag&&canvas.hasPointerCapture(drag.id))canvas.releasePointerCapture(drag.id);
     drag=null;
     for(const id of touches.keys())if(canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);
@@ -99,7 +99,7 @@ export function mouseLook(canvas,{active,turn,interact,center,pause,pinch}){
        if(touches.size>=2)return;
        touches.set(e.pointerId,{x:e.clientX,y:e.clientY});
        canvas.setPointerCapture(e.pointerId);
-       if(touches.size===1){pressed=e.timeStamp;strayed=0}else{span=apart();tapped=-1e9}
+       if(touches.size===1){pressed=e.timeStamp;strayed=0}else{span=apart();strayed=Infinity;tapped=-1e9}
        return
     }
     if(e.button===2){focus=true;return}
@@ -134,9 +134,10 @@ export function mouseLook(canvas,{active,turn,interact,center,pause,pinch}){
     if(drag?.id===e.pointerId)drag=null;
     if(!touches.delete(e.pointerId))return;
     span=0;
-    if(touches.size||e.type!=='pointerup'||strayed>14||e.timeStamp-pressed>260)return;
-    // Two quick taps in one place level the view.
-    if(e.timeStamp-tapped<360&&Math.hypot(e.clientX-tapX,e.clientY-tapY)<40){tapped=-1e9;if(active())center()}
+    if(touches.size||e.type!=='pointerup'||strayed>14||e.timeStamp-pressed>260){tapped=-1e9;return}
+    // Measure the gap between taps. The second finger may already be
+    // down while a slow frame delays its release.
+    if(pressed-tapped<360&&Math.hypot(e.clientX-tapX,e.clientY-tapY)<40){tapped=-1e9;if(active())center()}
     else{tapped=e.timeStamp;tapX=e.clientX;tapY=e.clientY}
  }
  canvas.addEventListener('lostpointercapture',end);

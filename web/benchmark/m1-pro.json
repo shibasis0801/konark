@@ -1,0 +1,249 @@
+{
+  "date": "2026-12-15",
+  "device": "Apple M1 Pro",
+  "browser": "Chrome 159.0.8154.59, Metal via ANGLE, headless",
+  "viewport": [
+    1920,
+    1080
+  ],
+  "output": [
+    7680,
+    4320
+  ],
+  "settledSamples": [
+    2304,
+    1296
+  ],
+  "sailing": [
+    {
+      "before": {
+        "readyMs": 6995,
+        "launchIntervals": 188,
+        "over100": 20,
+        "launchP95Ms": 130.2,
+        "launchMaxMs": 277.8,
+        "settledIntervals": 319,
+        "settledFPS": 39.51,
+        "settledP95Ms": 32.4
+      },
+      "after": {
+        "readyMs": 7997.5,
+        "launchIntervals": 277,
+        "over100": 1,
+        "launchP95Ms": 67.7,
+        "launchMaxMs": 108.8,
+        "settledIntervals": 319,
+        "settledFPS": 38.06,
+        "settledP95Ms": 35.5
+      }
+    },
+    {
+      "before": {
+        "readyMs": 6826.5,
+        "launchIntervals": 189,
+        "over100": 19,
+        "launchP95Ms": 137.1,
+        "launchMaxMs": 278.9,
+        "settledIntervals": 320,
+        "settledFPS": 39.41,
+        "settledP95Ms": 32.6
+      },
+      "after": {
+        "readyMs": 8038.6,
+        "launchIntervals": 281,
+        "over100": 0,
+        "launchP95Ms": 70.7,
+        "launchMaxMs": 90.4,
+        "settledIntervals": 320,
+        "settledFPS": 38.23,
+        "settledP95Ms": 35.8
+      }
+    }
+  ],
+  "fixedSamples": [
+    2662,
+    1498
+  ],
+  "fixed": [
+    {
+      "view": "sea",
+      "before": {
+        "runsMs": [
+          19.89,
+          20.03,
+          19.85
+        ],
+        "medianMs": 19.89,
+        "draws": 803,
+        "triangles": 2758855
+      },
+      "after": {
+        "runsMs": [
+          19.89,
+          20.27,
+          19.85
+        ],
+        "medianMs": 19.89,
+        "draws": 803,
+        "triangles": 2758567
+      },
+      "rgb": {
+        "channels": 2764800,
+        "max": 0,
+        "sum": 0,
+        "changed": 0,
+        "above4": 0
+      }
+    },
+    {
+      "view": "landing",
+      "before": {
+        "runsMs": [
+          26.45,
+          26.6,
+          26.21
+        ],
+        "medianMs": 26.45,
+        "draws": 588,
+        "triangles": 3920357
+      },
+      "after": {
+        "runsMs": [
+          26.25,
+          26.23,
+          25.95
+        ],
+        "medianMs": 26.23,
+        "draws": 943,
+        "triangles": 5402286
+      },
+      "rgb": {
+        "channels": 2764800,
+        "max": 45,
+        "sum": 1631,
+        "changed": 1383,
+        "above4": 13
+      }
+    },
+    {
+      "view": "market",
+      "before": {
+        "runsMs": [
+          28.83,
+          28.6,
+          28.57
+        ],
+        "medianMs": 28.6,
+        "draws": 441,
+        "triangles": 4475584
+      },
+      "after": {
+        "runsMs": [
+          28.27,
+          28.17,
+          28.15
+        ],
+        "medianMs": 28.17,
+        "draws": 424,
+        "triangles": 3400217
+      },
+      "rgb": {
+        "channels": 2764800,
+        "max": 10,
+        "sum": 5274,
+        "changed": 5168,
+        "above4": 4
+      }
+    },
+    {
+      "view": "court",
+      "before": {
+        "runsMs": [
+          34.14,
+          34.13,
+          34.11
+        ],
+        "medianMs": 34.13,
+        "draws": 409,
+        "triangles": 4659074
+      },
+      "after": {
+        "runsMs": [
+          32.94,
+          32.85,
+          32.95
+        ],
+        "medianMs": 32.94,
+        "draws": 396,
+        "triangles": 3659025
+      },
+      "rgb": {
+        "channels": 2764800,
+        "max": 1,
+        "sum": 1,
+        "changed": 1,
+        "above4": 0
+      }
+    },
+    {
+      "view": "hall",
+      "before": {
+        "runsMs": [
+          18.8,
+          18.78,
+          18.73
+        ],
+        "medianMs": 18.78,
+        "draws": 235,
+        "triangles": 1973521
+      },
+      "after": {
+        "runsMs": [
+          18.71,
+          18.67,
+          18.58
+        ],
+        "medianMs": 18.67,
+        "draws": 226,
+        "triangles": 1697318
+      },
+      "rgb": {
+        "channels": 2764800,
+        "max": 0,
+        "sum": 0,
+        "changed": 0,
+        "above4": 0
+      }
+    },
+    {
+      "view": "sanctum",
+      "before": {
+        "runsMs": [
+          16.05,
+          16.01,
+          15.99
+        ],
+        "medianMs": 16.01,
+        "draws": 37,
+        "triangles": 327730
+      },
+      "after": {
+        "runsMs": [
+          16.01,
+          15.99,
+          15.92
+        ],
+        "medianMs": 15.99,
+        "draws": 37,
+        "triangles": 327730
+      },
+      "rgb": {
+        "channels": 2764800,
+        "max": 0,
+        "sum": 0,
+        "changed": 0,
+        "above4": 0
+      }
+    }
+  ]
+}

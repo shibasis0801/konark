@@ -18,8 +18,9 @@ const panel=process.argv.includes('--panel');
 if(panel)gpu.push('--window-position=0,25','--window-size=3352,1530','--mute-audio');
 const browser=await chromium.launch({headless:!panel,args:gpu,...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{channel:'chrome'})});
 try{
+ const loading=process.argv.includes('--stream');
  const sample=process.argv.includes('--sample'),wide=process.argv.includes('--wide'),retina=wide||process.argv.includes('--retina');
- const narrow=process.argv.includes('--phone'),max=sample||process.argv.includes('--max'),pace=sample||process.argv.includes('--pace');
+ const narrow=process.argv.includes('--phone'),max=sample||process.argv.includes('--max'),pace=loading||sample||process.argv.includes('--pace');
  const page=await browser.newPage(panel?{viewport:null}:narrow?{viewport:{width:393,height:852},isMobile:true,hasTouch:true,deviceScaleFactor:2}:retina?{viewport:wide?{width:3304,height:1418}:{width:1920,height:1080},deviceScaleFactor:2}:{viewport:max&&!sample?{width:1280,height:720}:pace?{width:1920,height:1080}:{width:1360,height:795}});
  page.setDefaultTimeout(16000);
  const errors=[];
@@ -105,7 +106,18 @@ try{
  }
  // Start both high-refresh runs at sea, independent of download speed.
  if(panel)await view.locator('body[data-textures="original"]').waitFor({state:'attached',timeout:90000});
- await ss('ready');
+ if(loading){
+   // Screenshot capture stalls the animation clock. Observe the game's
+   // actual HUD updates from launch through a settled stretch at sea.
+   await view.evaluate(()=>{
+     const t0=performance.now(),frames=window.launchFrames=[];
+     const observer=new MutationObserver(()=>{
+       frames.push([performance.now()-t0,document.body.dataset.textures==='original']);
+       if(frames.at(-1)[1])observer.disconnect()
+     });
+     observer.observe(document.querySelector('#windNeedle'),{attributes:true,attributeFilter:['transform']})
+   })
+ }else await ss('ready');
  if(process.argv.includes('--fleet')){
     const names=['Bali','Champa','Malay Peninsula','Java','Sumatra','Sri Lanka','Nicobars'];
     for(let i=1;i<8;i++){
@@ -120,7 +132,13 @@ try{
     assert.deepEqual(errors,[]);console.log('All seven selections reached the helm and returned to title.')
  }
  await click('#begin');await stage('sail');
- await page.waitForTimeout(2050);await ss('driving');
+ if(loading){
+   await view.waitForFunction(()=>window.launchFrames.at(-1)?.[1],null,{timeout:90000});
+   const ticks=await view.evaluate(()=>window.launchFrames.map(([time])=>time));
+   const gaps=ticks.slice(2).map((t,i)=>t-ticks[i+1]).sort((a,b)=>a-b);
+   console.log('Streaming originals',{frames:gaps.length,readyMs:ticks.at(-1),over100:gaps.filter(t=>t>100).length,
+     p95Ms:gaps[Math.ceil(.95*gaps.length)-1],maxMs:gaps.at(-1)});
+ }else{await page.waitForTimeout(2050);await ss('driving')}
  if(panel){
     const stats=await measure(540,24);
     record('Full textures on primary display',stats);
@@ -138,7 +156,7 @@ try{
     fs.writeFileSync('review/'+(wide?'wide':'retina')+'-'+(local?'local':'live')+'.json',JSON.stringify(stats,null,2)+'\n')
  }
  if(pace){
-    const result=sample?await measure(360,20):await measure(240);
+    const result=sample?await measure(360,20):loading?await measure(320,20):await measure(240);
     assert.deepEqual(result.sizes,[x+'×'+y]);
     record(narrow?'Temporal 8K on a phone':'Temporal 8K',result)
  }
@@ -204,7 +222,7 @@ try{
  await click('#resume');await toggleView();
  await ss('prow');await toggleView();
  if(narrow)await click('#use');else await press('e');
- if(panel||retina||sample||process.argv.includes('--check')){
+ if(panel||retina||sample||loading||process.argv.includes('--check')){
    if(process.argv.includes('--turn')){
      await down('d');await page.waitForTimeout(2420);await up('d');await ss('turning');
      await down('a');await page.waitForTimeout(3190);await up('a');await ss('wake');

@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {clipBatch} from './visibility.js';
 import {cutStone,floorFinish} from './flags.js';
 import {v,grid,mesh,clamp,mix,col,dice,at,PI} from './geometry.js';
 
@@ -87,7 +88,7 @@ export function paving(parent,m){
      }
      for(let i=0;i<near.length;i++){
        const items=batch.filter(it=>it.type===i);
-       if(items.length)nearGroup.add(sheet(near[i],items));
+       if(items.length)nearGroup.add(clipBatch(sheet(near[i],items),.01,16));
      }
      lod.addLevel(nearGroup,0);lod.addLevel(closeGroup,9.5,.05);lod.addLevel(sheet(lo,batch),22,.065);deck.add(lod)
    }
