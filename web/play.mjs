@@ -35,9 +35,11 @@ try{
  await view.locator('body.ready').waitFor({state:'attached',timeout:70000});
  console.log(local?'Local web build':'Live HTTPS site','interactive in',Date.now()-t,'ms',await page.title());
 
- const {width,height}=page.viewportSize(),{x,y}=output8k(width,height);
- assert.equal(await view.locator('#resolution').inputValue(),narrow?'auto':'8k');
- if(!narrow){
+ // The game's own window: on a phone, the picture on its side in the shell's frame.
+ const [width,height]=await view.evaluate(()=>[innerWidth,innerHeight]),{x,y}=output8k(width,height);
+ // The highest settings are the default on every device, a phone too.
+ assert.equal(await view.locator('#resolution').inputValue(),'8k');
+ {
    const actual=await view.locator('#sea').evaluate(c=>{
      const gl=c.getContext('webgl2');return [gl.drawingBufferWidth,gl.drawingBufferHeight,gl.isContextLost()]
    });
@@ -116,8 +118,8 @@ try{
  }
  if(pace){
     const result=sample?await measure(360,20):await measure(240);
-    if(!narrow)assert.deepEqual(result.sizes,[x+'×'+y]);
-    record(narrow?'Auto':'Temporal 8K',result)
+    assert.deepEqual(result.sizes,[x+'×'+y]);
+    record(narrow?'Temporal 8K on a phone':'Temporal 8K',result)
  }
  await pauseGame();await ss('menu');
  const first=await view.locator('#progressText').textContent();

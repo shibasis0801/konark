@@ -2,13 +2,18 @@
 // becomes a shell (the script at the top of page.html) that holds this
 // document in a frame and keeps it in landscape, turning it a quarter when
 // the device is held upright. On a desk nothing here changes anything.
+//
+// Every device opens at the highest settings it can make: Graphics · 8K,
+// the original maps and every detail, as a desk does. The owner, 15 Dec
+// 2026: "highest settings needs to be the default on all platforms". What
+// follows only holds the hands' own way of playing, and the lighter ways a
+// player can choose (Graphics · Auto, Picture · Light).
 export const handheld=document.documentElement.classList.contains('handheld');
-// A phone, by the shorter side of its screen. A tablet keeps the full picture.
-export const pocket=handheld&&Math.min(screen.width,screen.height)<=700;
 // The lighter picture: drawn straight to the screen, with no film pass.
 // On a desk it is for a window as narrow as a phone. A phone or tablet
-// takes it only when it cannot draw the full picture, or once it has
-// shown that it cannot keep up with it (see weary below).
+// takes it only when it cannot draw the full picture, when the player
+// chooses it, or once it has shown on Auto that it cannot keep up with it
+// (see weary below).
 const floats=()=>{
  try{
    const gl=document.createElement('canvas').getContext('webgl2'),ok=!!gl?.getExtension('EXT_color_buffer_float');
@@ -16,23 +21,21 @@ const floats=()=>{
    return ok
  }catch{return false}
 };
-const tired='konark.v3.light';
+// v4 since 15 Dec 2026, when the highest settings became the default in the
+// hands too: what a device was given before that is forgotten.
+const tired='konark.v4.light';
 const recall=()=>{try{return localStorage.getItem(tired)==='1'}catch{return false}};
 // Whether the full picture can be drawn here at all.
 export const able=!handheld||floats();
 export const slim=handheld?recall()||!able:matchMedia('(max-width:700px)').matches;
 // Room, and strength, for the full picture.
 export const roomy=()=>handheld?!slim:innerWidth>700;
-// The full-size maps come to over a gigabyte on the graphics card, which
-// closes the page on a phone. A phone keeps the smaller ones, and so does a
-// tablet unless it says it has the memory.
-export const thrifty=handheld&&(pocket||!(navigator.deviceMemory>=8));
 // Remember that this device could not hold the full picture, or forget it.
 export function weary(on=true){try{on?localStorage.setItem(tired,'1'):localStorage.removeItem(tired)}catch{}}
 // How far this device had to thin what it draws to keep its pace (see
 // detail.js). Told a level, it keeps it; asked, it gives one step short of
 // that, to open nearly there and still find out whether it can do better.
-const lean='konark.v3.thin';
+const lean='konark.v4.thin';
 export function thinned(level){
  try{
    if(level===undefined)return Math.max(0,Math.min(3,(+localStorage.getItem(lean)||0)-1));

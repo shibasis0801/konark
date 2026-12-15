@@ -103,7 +103,6 @@ html.shell,html.shell body{position:fixed;inset:0;background:#000;touch-action:n
 html.handheld,html.handheld body{overscroll-behavior:none;-webkit-text-size-adjust:100%;text-size-adjust:100%}
 html.handheld *{-webkit-tap-highlight-color:transparent}
 html.handheld:not(.shell) body{touch-action:pan-x pan-y}
-html.handheld :is(#save8k,#ultra8,#refineHint){display:none}
 html.shell body>:not(#stage,#stageEdge){display:none!important}
 #stage{position:absolute;left:0;top:0;border:0;transform-origin:0 0;background:var(--deep)}
 #stageEdge{position:fixed;left:0;top:0;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
@@ -414,7 +413,6 @@ html.handheld #pauseMenu>#walkList{order:2}
 html.handheld #pauseMenu>#handOptions{order:3;padding:8px 0}
 html.handheld #pauseMenu>#keyMap{order:3}
 html.handheld #pauseMenu p{font-size:12.5px}html.handheld #commands{padding:0;line-height:1.55}
-html.handheld #gameCapture{display:none}
 @media(max-width:560px){html.handheld #pauseMenu>button{flex-basis:49.2%}}
 #voyage:not([data-stage=ready]) #shipsAtSea{display:none}
 #shipsAtSea{display:flex;position:absolute;bottom:max(var(--safe-bottom),9.6vh);right:5vw;align-items:center;text-align:center;text-shadow:0 1px 5px #000b}

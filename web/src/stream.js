@@ -1,10 +1,9 @@
 // Give the first interactive frame priority. Upgrade maps in place so materials
 // keep their existing wrapping, UV transforms, colour space and normal scales.
-import {thrifty} from './stage.js';
 export function stream(textures,onChange){
  const info=document.getElementById('textureInfo');
- // A phone keeps the maps it opened with (see thrifty in stage.js).
- const pending=thrifty?[]:Object.entries(window.ORIGINAL_TEXTURES);
+ // Every device is given the originals, a phone too.
+ const pending=Object.entries(window.ORIGINAL_TEXTURES);
  const count=pending.length;
  // Queue in travel order. Auto only requests the regions reached so far.
  // The temporal 8K path spreads uploads of the full set across frames.
@@ -19,9 +18,9 @@ export function stream(textures,onChange){
  let resolve;
  const complete=new Promise(done=>{resolve=done});
  function report(){
-    info.textContent=remaining?'Loading original textures · '+Math.floor((count-remaining)*100/count)+'%':failed?'Some textures are using the smaller version.':thrifty?'Textures sized for this device':'Original textures ready';
+    info.textContent=remaining?'Loading original textures · '+Math.floor((count-remaining)*100/count)+'%':failed?'Some textures are using the smaller version.':'Original textures ready';
     if(!remaining){
-      document.body.dataset.textures=thrifty?'fitted':failed?'partial':'original';resolve()
+      document.body.dataset.textures=failed?'partial':'original';resolve()
     }
  }
  if(!count)report();

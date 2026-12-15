@@ -71,11 +71,12 @@ export function panels(batch,root,material,cast=true){
 // replace the geometry that is about to be drawn in the main pass.
 //
 // A device held in the hands pays several times what a desk does for every
-// draw, and shows the picture on far fewer pixels. There (`handheld`) the
-// tiers change by the size of the picture with no floor to it, things too
-// small on the glass to matter are left out (see sieve below), and `thin`
-// (0 to 3, see main.js) asks for more of both when the device still cannot
-// keep its pace.
+// draw, and shows the picture on far fewer pixels. There (`handheld`), and
+// only while it is played on Auto (`paced`), the tiers change by the size of
+// the picture with no floor to it, things too small on the glass to matter
+// are left out (see sieve below), and `thin` (0 to 3, see main.js) asks for
+// more of both when the device still cannot keep its pace. On any other
+// setting a device in the hands draws what a desk draws.
 const nothing=g=>g.index?g.index.count===0:!(g.attributes.position?.count>0);
 const reach=[1,.8,.64,.5];
 export function detailControl(scene,camera,handheld=false){
@@ -106,9 +107,11 @@ export function detailControl(scene,camera,handheld=false){
    }
    sift?.mirror(on)
  };
- return Object.assign((game,height,thin=0)=>{
+ let sifted=false;
+ return Object.assign((game,height,thin=0,paced=false)=>{
+   paced=handheld&&paced;
    const focal=height/(2*Math.tan(camera.fov*Math.PI/360));
-   const bias=Math.max(handheld?.5:.79,Math.min(2.5,focal/1030))*(handheld?reach[thin]:1);
+   const bias=Math.max(paced?.5:.79,Math.min(2.5,focal/1030))*(paced?reach[thin]:1);
    for(const o of animated)o.selectInstances(camera,game,bias);
    // Half of them each frame while playing: a tier changes over metres.
    half^=1;
@@ -129,7 +132,8 @@ export function detailControl(scene,camera,handheld=false){
       d.level=level;
       show(o,d,level)
    }
-   sift?.choose(game,focal,thin)
+   // Left once it is no longer wanted, everything it left out comes back.
+   if(sift&&(game&&paced||sifted)){sifted=game&&paced;sift.choose(sifted,focal,thin)}
  },{coarse})
 }
 

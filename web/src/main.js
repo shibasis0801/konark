@@ -30,7 +30,10 @@ import {photograph} from './photograph.js';
 
 async function start(){
  const canvas=document.getElementById('sea');
- const renderer=new T.WebGLRenderer({canvas,antialias:slim||handheld,alpha:false,powerPreference:'high-performance',preserveDrawingBuffer:false});
+ // Only the light picture, drawn straight to the screen, is multisampled
+ // there. The 8K picture's drawing buffer is some 28 megapixels, and four
+ // samples of each would be more than a phone can hold.
+ const renderer=new T.WebGLRenderer({canvas,antialias:slim,alpha:false,powerPreference:'high-performance',preserveDrawingBuffer:false});
  renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap;
  renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;
  renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.01;
@@ -70,8 +73,11 @@ async function start(){
  // reconstruction shades between 30% and 67% of the output grid per axis.
  const rate=governor({min:.587,max:2,start:1,crawl:handheld}),eightRate=governor({min:.6,max:1.34,start:.86}),fluidRate=governor({min:.66,max:2,start:1});
  const screenRate=refreshRate();
- const S={quality:'auto',view:'landfall',index:0,progress:.695,playing:!matchMedia('(prefers-reduced-motion: reduce)').matches,hidden:false,ultra:innerWidth>760&&!slim&&!handheld,busy:false,refine:false,frame:0,thin:handheld?thinned():0,half:false};
+ const S={quality:'auto',view:'landfall',index:0,progress:.695,playing:!matchMedia('(prefers-reduced-motion: reduce)').matches,hidden:false,ultra:innerWidth>760&&!slim,busy:false,refine:false,frame:0,thin:handheld?thinned():0,half:false};
  const thin=handheld?thinning({start:S.thin}):null;
+ // A device in the hands paces itself only on Auto. Every other setting draws
+ // what a desk draws.
+ const paced=()=>!!thin&&S.quality==='auto';
  let last=0,previous,anim=null,drag=false,rendered=false,manual=false,dirty=true;
  const due=cadence();
  const originals=stream(m.tex,()=>{dirty=true});
@@ -90,7 +96,9 @@ async function start(){
  const maxSurface=Math.min(renderer.capabilities.maxTextureSize,gl.getParameter(gl.MAX_RENDERBUFFER_SIZE),...gl.getParameter(gl.MAX_VIEWPORT_DIMS));
  const inputSize=new T.Vector2();
  const capable=roomy()&&renderer.extensions.has('EXT_color_buffer_float');
- const default8k=capable&&maxSurface>=7680&&!handheld&&!navigator.connection?.saveData;
+ // The highest settings are the default on every device that can draw them,
+ // in the hands as at a desk (see stage.js). Data Saver still opens on Auto.
+ const default8k=capable&&maxSurface>=7680&&!navigator.connection?.saveData;
  if(default8k)S.quality='8k';
  S.photo8k=default8k;
  if(S.photo8k)S.ultra=true;
@@ -305,7 +313,7 @@ async function start(){
    playShadows.value=S.game;
    playShadows.bias.value=eight()?Math.max(-.91,.74*Math.log2(inputSize.x/canvas.width)):0;
    water.material.uniforms.waterBias.value=playShadows.bias.value*.61;
-   selectDetail(S.game,S.quality==='8k'?Math.min(canvas.height,inputSize.y*1.21):canvas.height,S.thin);
+   selectDetail(S.game,S.quality==='8k'?Math.min(canvas.height,inputSize.y*1.21):canvas.height,paced()?S.thin:0,paced());
    light.update(S,camera,controls.target,ships,dip,clock.value);
    const activeShip=S.game&&game.sailing()?ships[game.g.ship]:null;
    draw((S.game||eight())&&!S.busy,temporalAA||S.game&&(S.quality==='auto'||S.quality==='smooth'),temporalAA?inputSize:null,eight(),activeShip);
@@ -423,7 +431,7 @@ async function start(){
      if(anim)anim.t+=performance.now()-start;
      S.busy=false;controls.enabled=!S.game&&!anim&&S.view!=='court';size();last=performance.now();status.hidden=true;
      playShadows.value=S.game;
-     selectDetail(S.game,S.quality==='8k'?Math.min(canvas.height,inputSize.y*1.21):canvas.height,S.thin);
+     selectDetail(S.game,S.quality==='8k'?Math.min(canvas.height,inputSize.y*1.21):canvas.height,paced()?S.thin:0,paced());
      draw(S.game||eight(),temporalAA,temporalAA?inputSize:null,eight(),S.game&&game.sailing()?ships[game.g.ship]:null);
    }
  }

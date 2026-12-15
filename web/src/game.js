@@ -6,7 +6,7 @@ import {navigation} from './navigation.js';
 import {ground} from './harbour.js';
 import {voices} from './sound.js';
 import {mouseLook} from './mouselook.js';
-import {handheld,pocket,able,shell,owner,android,fullscreen,mark,awake,buzz,weary} from './stage.js';
+import {handheld,able,shell,owner,android,fullscreen,mark,awake,buzz,weary} from './stage.js';
 import {thumbs} from './touch.js';
 import {motion} from './sensors.js';
 
@@ -294,7 +294,6 @@ export function gameplay(S,api){
  showSense();
  id('flipScreen').onclick=()=>shell?.flip();
  // The full picture or the light one. The choice takes a fresh start to apply.
- if(pocket)id('game4').hidden=true;
  const picture=id('pictureMode');
  picture.hidden=!handheld||!able;
  picture.onclick=()=>{save();weary(!api.light());location.reload()};
@@ -336,13 +335,14 @@ export function gameplay(S,api){
  };
  const graphics=id('resolution');
  for(const opt of Array.from(graphics.options)){
-   if((opt.value==='8k'&&(!api.capable||handheld||api.maxSurface<7680))||(Number(opt.value)&&(handheld||Number(opt.value)>api.maxSurface))||(opt.value==='native'&&handheld))opt.remove()
+   // Every device is offered every choice it can draw, the hands too.
+   if((opt.value==='8k'&&(!api.capable||api.maxSurface<7680))||(Number(opt.value)&&Number(opt.value)>api.maxSurface))opt.remove()
  }
  graphics.value=S.quality;
  graphics.onchange=()=>{S.quality=graphics.value;api.size()};
  // The fast mode is offered once a display quicker than 60 Hz is measured.
  const fluid=Array.from(graphics.options).find(opt=>opt.value==='fluid');
- if(fluid&&(!api.capable||handheld))fluid.remove();
+ if(fluid&&!api.capable)fluid.remove();
  try{S.showRate=localStorage.getItem('konark.rate')==='1'}catch{}
  const rate=id('showRate');
  const rateLabel=()=>{copy(rate,'Frame rate · '+(S.showRate?'Shown':'Hidden'));rate.setAttribute('aria-pressed',S.showRate);id('frameRate').hidden=!S.showRate};

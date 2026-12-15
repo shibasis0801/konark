@@ -162,6 +162,11 @@ async function handheld(name){
    assert.ok(await page.evaluate(()=>document.documentElement.classList.contains('shell')&&document.body.children.length===2));
    await d.touch('#begin');await stage(d,'sail');
    assert.equal(await view.evaluate(()=>document.getElementById('voyage').dataset.mouse),'touch');
+   // The highest settings, as at a desk (owner, 15 Dec 2026: "highest
+   // settings needs to be the default on all platforms").
+   assert.equal(await view.evaluate(()=>document.getElementById('resolution').value),'8k',name+': opens on Graphics \u00b7 8K');
+   assert.match(await text(view,'renderSize'),/Temporal 8K/,name+': draws the 8K picture');
+   assert.deepEqual(await view.evaluate(()=>['8k','native','7680','3840'].filter(v=>[...document.getElementById('resolution').options].some(o=>o.value===v))),['8k','native','7680','3840'],name+': is offered every choice a desk is');
    await until(d,'No sail lever at sea',()=>shown(d,'#sailLever'));
    assert.ok(await shown(d,'#stick')&&!await shown(d,'#leap')&&!await shown(d,'#duck')&&!await shown(d,'#walkZone'));
    await until(d,'The sail never filled',async()=>await sail(d)===100,9000);
@@ -211,12 +216,13 @@ async function handheld(name){
    assert.ok(await shown(d,'#resume')&&await shown(d,'#handOptions')&&await shown(d,'#resolutionStep')&&!await shown(d,'#resolution')&&!await shown(d,'#lookOptions'));
    const resume=await d.box('#resume');
    assert.ok(resume.y+resume.h<inner[1],name+': Resume is on the first screen of the menu');
-   assert.equal(await text(view,'resolutionStep'),'Graphics · Auto');
+   assert.equal(await text(view,'resolutionStep'),'Graphics · 8K');
    await d.touch('#resolutionStep');
-   assert.notEqual(await text(view,'resolutionStep'),'Graphics · Auto');
+   assert.notEqual(await text(view,'resolutionStep'),'Graphics · 8K');
    assert.equal(await view.evaluate(()=>document.getElementById('resolution').value),await view.evaluate(()=>[...document.getElementById('resolution').options].find(o=>o.textContent===document.getElementById('resolutionStep').textContent).value));
-   await view.evaluate(()=>{const s=document.getElementById('resolution');s.value='auto';s.dispatchEvent(new Event('change'))});
+   await view.evaluate(()=>{const s=document.getElementById('resolution');s.value='8k';s.dispatchEvent(new Event('change'))});
    assert.equal(await text(view,'pictureMode'),'Picture · Full');
+   assert.ok(await shown(d,'#gameCapture')&&await shown(d,'#game4'),name+': the 8K and 4K frames can be saved');
    await view.locator('#tiltSteer').scrollIntoViewIfNeeded();
    await d.touch('#tiltSteer');
    assert.equal(await view.evaluate(()=>JSON.parse(localStorage.getItem('konark.motion.v1')).steer),false);
@@ -373,20 +379,28 @@ if(!only||only.includes('odd')){
    await shot(d,'title');
    await d.context.close()
  }
- // A phone with a slow processor draws less, and keeps the full picture and its pace.
+ // A slow processor does not take the highest settings away: they are the
+ // default, and only the player chooses less. On Graphics · Auto, the paced
+ // picture, a phone with a slow processor draws less, and keeps the full
+ // picture and its pace.
  {
-   const d=await open('wide'),{view,session}=d;
+   const d=await open('wide'),{page,view,session}=d;
    await d.touch('#begin');await stage(d,'sail');
    await session.send('Emulation.setCPUThrottlingRate',{rate:4});
-   await until(d,'A slow processor did not thin what is drawn',()=>view.evaluate(()=>+localStorage.getItem('konark.v3.thin')>=1),45000);
+   await page.waitForTimeout(6000);
+   assert.equal(await view.evaluate(()=>document.getElementById('resolution').value),'8k','A slow processor keeps Graphics \u00b7 8K');
+   assert.match(await text(view,'renderSize'),/Temporal 8K/);
+   assert.equal(await view.evaluate(()=>localStorage.getItem('konark.v4.thin')),null,'Nothing is thinned on 8K');
+   await view.evaluate(()=>{const s=document.getElementById('resolution');s.value='auto';s.dispatchEvent(new Event('change'))});
+   await until(d,'A slow processor did not thin what is drawn on Auto',()=>view.evaluate(()=>+localStorage.getItem('konark.v4.thin')>=1),45000);
    await session.send('Emulation.setCPUThrottlingRate',{rate:1});
-   assert.equal(await view.evaluate(()=>localStorage.getItem('konark.v3.light')),null,'A slow processor is no reason for the light picture');
+   assert.equal(await view.evaluate(()=>localStorage.getItem('konark.v4.light')),null,'A slow processor is no reason for the light picture');
    assert.match(await text(view,'renderSize'),/samples/);
    await d.context.close()
  }
  // A device that has shown it cannot hold the full picture opens with the light one, and can be asked to try again.
  {
-   const d=await open('wide',{'konark.v3.light':'1','konark.v3.checkpoint':voyage()}),{page,view}=d;
+   const d=await open('wide',{'konark.v4.light':'1','konark.v3.checkpoint':voyage()}),{page,view}=d;
    await d.touch('#resumeVoyage');await stage(d,'sail');
    await d.touch('#pauseGame');await view.waitForSelector('#pauseMenu[open]');
    assert.equal(await text(view,'pictureMode'),'Picture · Light');
@@ -394,16 +408,25 @@ if(!only||only.includes('odd')){
    await Promise.all([page.waitForEvent('framenavigated',{timeout:20000}),d.touch('#pictureMode')]);
    const fresh=page.frames().find(f=>f!==page.mainFrame());
    await fresh.waitForSelector('#resumeVoyage',{state:'visible',timeout:45000});
-   assert.equal(await fresh.evaluate(()=>localStorage.getItem('konark.v3.light')),null);
+   assert.equal(await fresh.evaluate(()=>localStorage.getItem('konark.v4.light')),null);
+   // And opens at the highest settings again.
+   await fresh.evaluate(()=>document.getElementById('resumeVoyage').click());
+   await until(d,'The full picture did not come back at 8K',()=>fresh.evaluate(()=>document.getElementById('resolution').value==='8k'&&/Temporal 8K/.test(document.getElementById('renderSize').textContent)),20000);
    await d.context.close()
  }
- // A device far too slow for the full picture is given the light one within seconds, and told so.
+ // On Auto, a device far too slow for the full picture is given the light one within seconds, and told so.
+ // Every device is given the original textures. They arrive first here: forty
+ // times slower, their arrival, not the picture, would be what is measured.
  {
    const d=await open('wide'),{page,view,session}=d;
    await d.touch('#begin');await stage(d,'sail');
+   await until(d,'The original textures did not arrive',()=>view.evaluate(()=>!!document.body.dataset.textures),90000);
+   await view.evaluate(()=>{const s=document.getElementById('resolution');s.value='auto';s.dispatchEvent(new Event('change'))});
    assert.match(await text(view,'renderSize'),/samples/);
    await session.send('Emulation.setCPUThrottlingRate',{rate:40});
-   await until(d,'A slow phone was not given the lighter picture',()=>view.evaluate(()=>localStorage.getItem('konark.v3.light')==='1'&&/A lighter picture/.test(document.getElementById('notify').textContent)),60000);
+   const slowed=Date.now();
+   await until(d,'A slow phone was not given the lighter picture',()=>view.evaluate(()=>localStorage.getItem('konark.v4.light')==='1'&&/A lighter picture/.test(document.getElementById('notify').textContent)),60000);
+   console.log(d.name+': the lighter picture after '+Math.round((Date.now()-slowed)/1000)+' s at forty times slower');
    await session.send('Emulation.setCPUThrottlingRate',{rate:1});
    assert.doesNotMatch(await text(view,'renderSize'),/samples/);
    await d.touch('#pauseGame');await view.waitForSelector('#pauseMenu[open]');
@@ -556,8 +579,8 @@ if(!only||only.includes('pen')){
    await until(d,what+': no thumbs at sea',async()=>await shown(d,'#stick')&&await shown(d,'#sailLever'));
    assert.ok(!await shown(d,'#keys'),what+': no keyboard hints');
    assert.equal(await view.evaluate(()=>document.getElementById('voyage').dataset.mouse),'touch');
-   assert.doesNotMatch(await text(view,'renderSize'),/Temporal 8K/,what+': not the desk\u2019s picture');
-   assert.ok(await view.evaluate(()=>![...document.getElementById('resolution').options].some(o=>o.value==='8k'||o.value==='native')),what+': nor its choices of picture');
+   assert.match(await text(view,'renderSize'),/Temporal 8K/,what+': the highest settings, as at a desk');
+   assert.ok(await view.evaluate(()=>['8k','native'].every(v=>[...document.getElementById('resolution').options].some(o=>o.value===v))),what+': and every choice a desk has');
    await shot(d,byName?'fine-by-name':'fine');
    await d.context.close()
  }
