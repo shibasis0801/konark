@@ -3,7 +3,7 @@ import {v,Batch,TAU,cos,sin,dice,col} from './geometry.js';
 import {lightLevel} from './firelight.js';
 
 export function bellMetal(m){
- const metal=new T.MeshStandardMaterial({vertexColors:true,metalness:.69,roughness:.391,side:T.DoubleSide});
+ const metal=new T.MeshStandardMaterial({vertexColors:true,metalness:.84,roughness:.31,side:T.DoubleSide});
  metal.onBeforeCompile=s=>{
    s.uniforms.patina={value:m.tex.patina};
    s.uniforms.castgrain={value:m.tex.grain};
@@ -19,20 +19,27 @@ export function bellMetal(m){
      float rubbed=texture2D(castgrain,pos*.799).g;
      float pit=texture2D(castgrain,pos*12.52).g;
      float turn=cos(1539.*bell.y+dross*7.9)*(1.-smoothstep(.00064,.0031,fwidth(bell.y)));
-     float tarnish=(1.-smoothstep(.083,.142,rubbed*.71+dross*.29))*.73;
-     diffuseColor.rgb*=.759+1.26*dross+.57*pit+.062*turn;
-     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.045,.071,.049)*(.53+2.*pit),tarnish);
+     // Deep verdigris & temple-soot patina settling in hammered recesses
+     float tarnish=(1.-smoothstep(.085,.175,rubbed*.68+dross*.32))*.82;
+     float soot=smoothstep(.45,.88,pit)*tarnish;
+     diffuseColor.rgb*=.72+1.08*dross+.48*pit+.075*turn;
+     vec3 verdigris=mix(vec3(.038,.062,.042),vec3(.06,.042,.022),soot)*(.55+1.8*pit);
+     diffuseColor.rgb=mix(diffuseColor.rgb,verdigris,tarnish);
    `).replace('#include <roughnessmap_fragment>',`
      #include <roughnessmap_fragment>
-     roughnessFactor=clamp(.237+pit*.5-.09*dross+.42*tarnish+.054*turn,.221,.828);
+     // Burnished lathe rims gleam smoothly (~0.15), while recessed patina stays matte (~0.78)
+     roughnessFactor=clamp(.16+pit*.42-.07*dross+.54*tarnish+.05*turn,.14,.84);
+   `).replace('#include <metalnessmap_fragment>',`
+     #include <metalnessmap_fragment>
+     metalnessFactor=mix(.88,.24,tarnish);
    `).replace('#include <normal_fragment_maps>',`
      #include <normal_fragment_maps>
      vec2 scuff=texture2D(patina,pos*5.42).xy-.5;
      vec2 striae=texture2D(patina,ring).xy-.5;
-     vec3 dev=mat3(viewMatrix)*vec3(scuff.x,turn*.018+striae.y*.69,scuff.y);
-     normal=normalize(normal+.58*(dev-normal*dot(normal,dev)));
+     vec3 dev=mat3(viewMatrix)*vec3(scuff.x,turn*.024+striae.y*.74,scuff.y);
+     normal=normalize(normal+.62*(dev-normal*dot(normal,dev)));
    `).replace('#include <opaque_fragment>',`
-     outgoingLight+=diffuseColor.rgb*vec3(.091,.069,.041)*(1.-.37*max(0.,dusk-1.));
+     outgoingLight+=diffuseColor.rgb*vec3(.072,.052,.028)*(1.-.42*max(0.,dusk-1.));
      #include <opaque_fragment>
    `)
  };
@@ -85,7 +92,7 @@ export function clayLamp(b,x,y,z,r){
  b.beam(v(0,.141,0),v(.009,.188,0),.008,0x281a14,.005,7);
  b.frame()
 }
-export function oilBowl(parent,brass,m){
+export function oilBowl(parent,brass,m,clock={value:0}){
  const cup=new Batch(),oil=new Batch();
  turned(cup,[[0,-.034],[.038,-.034],[.056,-.031],[.066,-.023],[.097,.004],[.109,.018],[.116,.031],[.121,.035],[.121,.04],[.115,.042],[.109,.037],[.105,.026],[.092,.009],[.063,-.016],[0,-.026]],0xba752c,112);
  for(const [y,r,t] of [[-.027,.061,.0028],[.011,.103,.0019],[.023,.113,.0022],[.028,.116,.0012],[.039,.12,.0024]])ring(cup,y,r,t,0xeeb969,112);
@@ -93,7 +100,7 @@ export function oilBowl(parent,brass,m){
     const a=TAU*j/91;
     cup.egg(.108*sin(a),.017,.108*cos(a),.0029,.0047,.0023,j%3?0xd2a453:0xd7a152,[.538,a,.02,'YXZ'],7)
  }
- turned(oil,[[0,.033],[.097,.033],[.108,.0336],[.111,.0354]],0x593012,96);
+ turned(oil,[[0,.033],[.097,.033],[.108,.0336],[.111,.0354]],0x361907,96);
  const rng=dice(3509);
  for(let j=0;j<9;j++){
     const a=rng()*TAU,d=.037+rng()*.064;
@@ -103,13 +110,34 @@ export function oilBowl(parent,brass,m){
    const at=t=>v(.012+.0041*sin(k*2.094+t*6),.033+.0041*t,.029-.00171*t+.0041*cos(k*2.094+t*6));
    cup.beam(at(j),at(j+1),.0039,j>6?0x2c150a:0x88623c,.0038,8)
  }
- const mat=new T.MeshStandardMaterial({roughness:.244,vertexColors:true,side:T.DoubleSide,metalness:.22});
+ // Glossy dark sesame oil with concentric capillary ripples, amber meniscus and live flame mirror reflection
+ const mat=new T.MeshStandardMaterial({roughness:.048,vertexColors:true,side:T.DoubleSide,metalness:.06});
  mat.onBeforeCompile=s=>{
     s.uniforms.beaten={value:m.tex.patina};
-    s.fragmentShader='uniform sampler2D beaten;\n'+s.fragmentShader.replace('#include <normal_fragment_maps>',`
+    s.uniforms.oilTime=clock;
+    s.vertexShader='varying vec3 oilPos;\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+      oilPos=position;
+    `);
+    s.fragmentShader='varying vec3 oilPos; uniform sampler2D beaten; uniform float oilTime;\n'+s.fragmentShader
+    .replace('#include <normal_fragment_maps>',`
       #include <normal_fragment_maps>
-      vec2 q=texture2D(beaten,vViewPosition.xy*2.).xy-.5;
-      normal=normalize(normal+vec3(q*.194,0.));
+      vec2 fromWick=oilPos.xz-vec2(.012,.024);
+      float wr=length(fromWick);
+      vec2 wDir=fromWick/max(wr,.0005);
+      float ripple=cos(wr*195.-oilTime*5.8)*exp(-wr*16.)*.065+sin(oilPos.x*110.+oilTime*2.4)*cos(oilPos.z*125.-oilTime*1.9)*.018;
+      vec2 q=texture2D(beaten,oilPos.xz*9.+oilTime*.04).xy-.5;
+      normal=normalize(normal+vec3(wDir.x*ripple+q.x*.045,0.,wDir.y*ripple+q.y*.045));
+    `).replace('#include <opaque_fragment>',`
+      vec2 fw=oilPos.xz-vec2(.012,.024);
+      float rW=length(fw);
+      float flick=.92+.08*sin(oilTime*11.3)+.05*cos(oilTime*19.7);
+      // Warm glowing amber oil meniscus hugging the wick & rim + crisp dancing flame reflection
+      float meniscus=exp(-rW*26.)*.85+smoothstep(.085,.11,length(oilPos.xz))*.28;
+      vec3 reflDir=reflect(-normalize(vViewPosition),normal);
+      float mirrorFlame=exp(-rW*13.)*(.45+.55*smoothstep(.2,.92,abs(reflDir.y)));
+      float ringSpark=pow(max(0.,sin(rW*195.-oilTime*5.8)),6.)*exp(-rW*18.);
+      outgoingLight+=flick*(vec3(1.15,.46,.07)*meniscus+vec3(1.9,.86,.22)*(mirrorFlame*.38+ringSpark*.35));
+      #include <opaque_fragment>
     `)
  };
  oil.put(parent,mat,false,false);cup.put(parent,brass,false,false)

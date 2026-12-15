@@ -16,10 +16,10 @@ export function reflections(water,state){
    if(ahead===c){ahead=null;return}
    const now=u.time.value,s=state();
    const fast=s.game&&!s.busy&&(s.quality==='auto'||s.quality==='smooth'||s.quality==='fluid');
-   // Broad, rippled highlights need less resolution than the eye buffer.
-   // Stills and fixed High/4K/8K reuse the full-resolution reflection.
+   // Rippled live reflections blur across waves; 1024 px wide is visually
+   // identical in motion while halving mirror fill cost. Stills keep full 2048.
    const play=s.game&&!s.busy&&s.playing;
-   const width=fast?(r.domElement.width*r.domElement.height<1150000?960:1280):play&&s.quality==='8k'?1408:2048;
+   const width=fast?(r.domElement.width*r.domElement.height<1150000?896:1024):play&&s.quality==='8k'?1024:2048;
    if(width!==mirror.width){mirror.setSize(width,width*9/16);last=-1}
    if(s.game&&!s.busy&&s.playing&&now>=last&&now-last<.0501&&Math.abs(fov-c.fov)<.21&&aspect===c.aspect&&
       Math.abs(phase-u.lightLevel.value)<.018&&Math.abs(orientation.dot(c.quaternion))>.99996&&
@@ -27,11 +27,9 @@ export function reflections(water,state){
       u.eye.value.copy(c.position);
       return
    }
-   // The near shadows are redrawn on odd frames. Keep to even ones, so
-   // that no frame pays for both. A device that is thinning what it draws
-   // (see detail.js) redraws the mirror half as often again.
-   const every=s.thin>=2?4:2;
-   if(play&&last>=0&&now-last<.055*every&&(s.frame%every)){u.eye.value.copy(c.position);return}
+   // Stagger mirror updates against odd-frame shadows (~30-40 Hz at 120 fps).
+   const every=s.thin>=2?4:3;
+   if(play&&last>=0&&now-last<.036*every&&((s.frame%every)||((s.frame&1)===1))){u.eye.value.copy(c.position);return}
    if(play)s.mirrorDetail?.(true);
    u.mirrorSampler.value=damp;
    try{render.call(this,r,scene,c,...args)}
@@ -58,9 +56,9 @@ export function reflections(water,state){
  return Object.assign((camera,target)=>{
    const p=camera.position;
    if(p.z>=83.1)return true;
-   // The sanctuary has one opening, into a long enclosed passage due east.
-   // Even the most oblique sightline through it terminates on temple land.
-   if(p.x> -23&&p.x< -12.93&&Math.abs(p.z)<5&&p.y<14){last=-1;return false}
+   // The sanctuary and enclosed interior of the Great Hall (except right inside
+   // the open south doorway) cannot see the sea through 2 m stone walls.
+   if(p.x>-24&&p.x<27&&Math.abs(p.z)<15.5&&p.y>8.5&&p.y<23&&(p.z<11.5||Math.abs(p.x-12)>3.6)){last=-1;return false}
    // The complete coast is seaward of z=83. Test the extremal corner of
    // the camera cone in that direction before scheduling either sea pass.
    camera.updateMatrixWorld();

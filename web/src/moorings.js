@@ -1,6 +1,6 @@
 // x, z, heading, scale, on sand. Only the hauled boats enter foot collision.
 export const skiffs=[
- [4.62,100.74,-.711,1,false],[-7.08,101.69,1.23,1.07,false],
+ [-1.23,99.87,-.711,1,false],[-23.17,101.69,1.23,1.07,false],
  [20.16,102.63,.412,.877,false],[34.2,98.28,-.69,1.17,false],
  [-33.1,100.3,-1.086,.99,false],[52.81,102.8,.712,.923,false],
  [-2.183,81.66,1.282,.946,true],[25.128,83,-1.38,1.032,true],

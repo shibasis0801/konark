@@ -47,7 +47,7 @@ export function bloomChain(renderer,post,quad,screen){
  }
  // Returns a quarter-resolution texture holding every level of the glow.
  return function render(source,width,height){
-   const count=Math.max(4,Math.min(8,Math.round(Math.log2(Math.max(64,height)/18))));
+   const count=Math.max(4,Math.min(5,Math.round(Math.log2(Math.max(64,height)/28))));
    while(down.length<=count){down.push(make());up.push(make())}
    let w=width,h=height;
    for(let i=0;i<=count;i++){

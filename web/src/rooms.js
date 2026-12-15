@@ -1,10 +1,12 @@
 import * as T from 'three';
 import {at,v,mesh,grid,Batch,dice,col,PI,TAU,mix,clamp,cos,sin} from './geometry.js';
 import {field} from './field.js';
+import {strew} from './props.js';
+import {stonePanels} from './stone-depth.js';
 import {cutStone} from './flags.js';
 import {flowers} from './life.js';
-import {palette,dust} from './roomlight.js';
-import {shrines,instruments,bays} from './plan.js';
+import {palette,dust,votive} from './roomlight.js';
+import {shrines,instruments,bays,offering} from './plan.js';
 import {incense} from './incense.js';
 
 const gold=0xc88737,rim=0xf4bc62,coal=0x423832,cream=0xffecd1,iron=0x382e26,ash=0x7f8182,earth=0xb98762;
@@ -110,12 +112,16 @@ function lay(room){
    mesh.receiveShadow=true;room.parent.add(mesh)
  }
 }
-function chamber(world,m,x,y,z,type,range){
+function chamber(world,m,x,y,z,type,range,cull){
  const parent=at(world,x,y,z),paint=palette(m,x,y,z,type);
  // Resolve close opaque walls before the landscape and distant sculpture.
  parent.renderOrder=-6;
  const room={parent,paint,type,points:[],joints:[[],[],[],[]],stone:new Batch(3.29),plaster:new Batch(2.49),bronze:new Batch(.79),tint:new Batch(1.3),carvings:{}};
- parent.selectInstances=c=>parent.visible=(c.position.x-x)**2+(c.position.z-z)**2<range*range;
+ parent.selectInstances=c=>{
+   const p=c.position;
+   const near=(p.x-x)**2+(p.z-z)**2<range*range;
+   parent.visible=near&&(!cull||cull(p));
+ };
  return room
 }
 function finish(o,fire,clock){
@@ -532,24 +538,57 @@ function bell(room,i,height,ceiling,size){
 }
 export function interiors(world,m,clock,fire){
  const pivots=[];
- const hall=chamber(world,m,12,9.768,0,1,69);
+ // Exact doorway/sector visibility culling prevents walled-off interior
+ // chambers from burning GPU cycles while outdoors, at sea or in the market.
+ const hall=chamber(world,m,12,9.768,0,1,62,p=>{
+   if(p.x>-26&&p.x<31&&Math.abs(p.z)<18.5&&p.y<26)return true;
+   if(p.z>=18.5)return p.z<42&&Math.abs(p.x-12)<4.2+(p.z-16)*.88;
+   if(p.z<=-18.5)return p.z>-42&&Math.abs(p.x-12)<4.2+(-16-p.z)*.88;
+   if(p.x>=31)return p.x<68&&Math.abs(p.z)<4.5+(p.x-28)*.88;
+   return false
+ });
  greatHall(hall,clock);
+ hall.stone.frame();
+ stonePanels(hall);
+ const gifts=[];
+ for(const side of [-1,1]){
+   const x=side*(offering[0]-12),z=offering[1];
+   hall.stone.frame().box(x,.273,z,1.38,.541,.66,0xc99772);
+   hall.stone.box(x,.55,z,1.49,.09,.754,0xe5c7a5);
+   gifts.push({kind:'ewer',x:x+.462*side,y:.595,z,span:.71,turn:side*.81},
+     {kind:'cup',x:x-.395*side,y:.595,z:z+.092,span:.289},
+     {kind:'jar',x:x-.412*side,y:.595,z:z-.15,span:.247,turn:.18});
+ }
+ gifts.push({kind:'elephant',x:-3.28,y:.595,z:offering[1],span:.289,turn:-.45});
+ const plinth=at(hall.parent,offering[0]-12,.595,offering[1]),token=at(plinth);
+ strew(token,m,[{kind:'elephant',x:0,y:0,z:0,span:.18,turn:-.57}],{far:24,material:hall.paint.goods(),shadow:false});
+ const wicks=[];
+ for(let j=0;j<5;j++){
+    const x=(j-2)*.133,z=.203+.028*Math.cos(j*PI/2);
+    hall.bronze.frame().cyl(offering[0]-12+x,.612,offering[1]+z,.05,.031,.034,0xb17b36,14);
+    wicks.push([x,.043,z,.27,Math.abs(j-2)*.236])
+ }
+ fire(plinth,wicks,clock,votive);
+ strew(hall.parent,m,gifts,{near:6,mid:17,far:32,cell:0,shadow:false,material:hall.paint.goods()});
  pivots[0]=bell(hall,0,2.89,10.5,1.28);
  pivots[1]=bell(hall,1,2.48,5.96,.86);
  finish(hall,fire,clock);
- const sanctum=chamber(world,m,-18,9.768,0,2,52);
+ // The inner sanctuary opens only eastward into the enclosed corridor of the Great Hall.
+ const sanctum=chamber(world,m,-18,9.768,0,2,48,p=>p.x>-26&&p.x<27&&Math.abs(p.z)<11.5&&p.y>7.2&&p.y<23);
  sanctuary(sanctum,clock);finish(sanctum,fire,clock);
- const dance=chamber(world,m,60,8.578,0,4,103);
+ const dance=chamber(world,m,60,8.578,0,4,85);
  pivots[2]=pavilion(dance,m);
  finish(dance,fire,clock);
  for(const [x,z,s] of shrines){
-   const y=5.059+1.8*s,minorRoom=chamber(world,m,x,y,z,s>.6?2.7:3.1,62);
+   const y=5.059+1.8*s,minorRoom=chamber(world,m,x,y,z,s>.6?2.7:3.1,48,p=>p.x>x-9);
    minor(minorRoom,world,m,x,y,z,s);
    const i=s>.6?3:4;
    pivots[i]=bell(minorRoom,i,i===3?2.34:2.035,4.19*s,.77*s);
    finish(minorRoom,fire,clock)
  }
  return g=>{
+   token.visible=g?.offered!=null;
+   votive.value=token.visible?g.run-g.offered:-1;
    for(let i=0;i<pivots.length;i++){
      const t=g?.ring?.i===i?g.run-g.ring.time:100;
      pivots[i].rotation.z=i===2?.057*sin(t*34)*Math.exp(-t*4):.521*sin(t*5.12)*Math.exp(-t*1.36);

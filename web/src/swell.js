@@ -42,27 +42,41 @@ export function spray(scene,boats,time,speed,motion,lightLevel){
    vertexShader:`
      uniform vec4 boats[7];
      uniform float time,speed,motion[7],lightLevel;
-     varying float opacity;
+     varying float opacity,vAge,vSeed;
      ${swellShader}
      void main(){
        vec4 vessel=boats[gl_VertexID/320];
-       float age=fract(position.x+time*(.88+.42*position.z));
-       float z=-13.81+position.y*position.y*9.3+age*3.2;
+       float age=fract(position.x+time*(.86+.44*position.z));
+       vAge=age;vSeed=position.y*17.3+position.z*31.7;
+       float z=-13.81+position.y*position.y*9.4+age*3.5;
        float keel=clamp(1.-z*z/196.,0.,1.);
-       float x=(2.58*pow(keel,.7)+.28+age*position.z*1.56)*((gl_VertexID%2)==0?1.:-1.);
+       float x=(2.58*pow(keel,.7)+.26+age*position.z*1.72)*((gl_VertexID%2)==0?1.:-1.);
        float s=sin(vessel.z),c=cos(vessel.z);
        vec2 at=vessel.xy+vec2(x*c+z*s,z*c-x*s)*vessel.w;
-       float y=swell(at)+.068+age*(1.-age)*speed*position.z*(1.74-position.y);
+       float y=swell(at)+.075+age*(1.-age)*speed*position.z*(1.88-position.y);
        vec4 p=viewMatrix*vec4(at.x,y,at.y,1.);
        gl_Position=projectionMatrix*p;
-       gl_PointSize=clamp((40.+78.*position.z)/max(1.,-p.z),1.2,7.);
-       opacity=(1.-age)*(.48+.23*position.z)*speed*motion[gl_VertexID/320]*(1.-.33*lightLevel)*(1.-smoothstep(64.,180.,-p.z));
+       // Spray starts as dense droplets and atomises into wider sunlit mist puffs
+       float puff=mix(1.,2.15,age);
+       gl_PointSize=clamp((44.+86.*position.z)*puff/max(1.,-p.z),1.5,14.);
+       opacity=smoothstep(0.,.12,age)*(1.-age)*(.46+.24*position.z)*speed*motion[gl_VertexID/320]*(1.-.38*max(0.,lightLevel-1.))*(1.-smoothstep(68.,195.,-p.z));
      }`,
    fragmentShader:`
-     varying float opacity;
+     uniform float lightLevel;
+     varying float opacity,vAge,vSeed;
      void main(){
-       float d=length(gl_PointCoord-.5);
-       gl_FragColor=vec4(.91,.97,.99,(1.-smoothstep(.12,.49,d))*opacity);
+       vec2 q=gl_PointCoord-.5;
+       float r=length(q);
+       if(r>.5)discard;
+       float ang=atan(q.y,q.x)+vSeed;
+       float wisp=.78+.22*sin(ang*3.+vSeed)*cos(r*11.-vAge*4.);
+       float droplets=1.-smoothstep(.08,.48,r/wisp);
+       float mist=exp(-r*r*9.5);
+       float mask=mix(droplets,mist,smoothstep(.15,.75,vAge));
+       float amber=clamp(lightLevel,0.,1.),night=clamp(lightLevel-1.,0.,1.);
+       vec3 col=mix(vec3(.92,.96,.99),vec3(1.,.86,.69),amber);
+       col=mix(col,vec3(.42,.52,.66),night);
+       gl_FragColor=vec4(col,mask*opacity);
        #include <tonemapping_fragment>
        #include <colorspace_fragment>
      }`

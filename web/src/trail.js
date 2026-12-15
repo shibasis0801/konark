@@ -9,17 +9,25 @@ export function trails(renderer,camera){
  const target=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,minFilter:T.NearestFilter,magFilter:T.NearestFilter});
  const stage=new T.Scene(),colour=new T.Color();
  stage.matrixWorldAutoUpdate=false;course.eye=camera;
- let listed=0;
+ let listed=0,active=false;
  return {texture:target.texture,
+  get active(){return active},
   draw(size){
    for(;listed<followed.length;listed++)stage.add(followed[listed].ghost);
-   for(const {mesh,ghost} of followed){
+   let visible=0;
+   for(const {mesh,ghost,proxy} of followed){
      ghost.visible=shown.has(mesh)&&mesh.count!==0;
      if(!ghost.visible)continue;
-     ghost.geometry=mesh.geometry;ghost.matrixWorld.copy(mesh.matrixWorld);
+     visible++;
+     ghost.geometry=proxy||mesh.geometry;ghost.matrixWorld.copy(mesh.matrixWorld);
      if(mesh.isInstancedMesh)ghost.count=mesh.count
    }
    shown.clear();
+   active=visible>0;
+   if(!active){
+     for(const f of followed)f.before.copy(f.mesh.matrixWorld);
+     return
+   }
    target.setSize(size.x,size.y);
    const alpha=renderer.getClearAlpha();renderer.getClearColor(colour);
    renderer.setClearColor(0,0);renderer.setRenderTarget(target);renderer.clear();
@@ -27,6 +35,6 @@ export function trails(renderer,camera){
    renderer.setClearColor(colour,alpha);
    for(const f of followed)f.before.copy(f.mesh.matrixWorld)
   },
-  reset(){shown.clear();target.setSize(1,1)}
+  reset(){shown.clear();active=false;target.setSize(1,1)}
  }
 }

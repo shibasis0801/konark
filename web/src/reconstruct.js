@@ -11,7 +11,7 @@ export function reconstruction(renderer,camera,post,quad,screen,trail){
  const last=new T.Matrix4(),prevModel=new T.Matrix4(),eye=new T.Vector3(),look=new T.Quaternion();
  const u={frame:{value:surface.texture},depth:{value:null},lastFrame:{value:null},trail:{value:trail},
    previous:{value:new T.Matrix4()},localFromEye:{value:new T.Matrix4()},deckToClip:{value:new T.Matrix4()},
-   waterPlane:{value:new T.Vector4()},travel:{value:false},valid:{value:false},size:{value:new T.Vector2()},offset:{value:new T.Vector2()},
+   waterPlane:{value:new T.Vector4()},travel:{value:false},valid:{value:false},hasMovers:{value:false},size:{value:new T.Vector2()},offset:{value:new T.Vector2()},
    frustum:{value:new T.Vector4()}};
  const settings={toneMapped:false,depthTest:false,depthWrite:false,
    vertexShader:'varying vec2 st;void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}'};
@@ -20,11 +20,11 @@ export function reconstruction(renderer,camera,post,quad,screen,trail){
     varying vec2 st;
     uniform sampler2D frame,depth,lastFrame,trail;
     uniform mat4 previous,localFromEye,deckToClip;
-    uniform bool travel,valid;
+    uniform bool travel,valid,hasMovers;
     uniform vec4 frustum,waterPlane;
     uniform vec2 size,offset;
     // Alpha preserves the distance of the visible surface in logarithmic
-    // metres. Reprojection rejects the old background at an uncovered edge.
+    // metres (matches rig.js trail depth encoding identically).
     float encode(float z){return log2(max(.05,z))*.058+.262;}
     float tone(vec3 c){return dot(c,vec3(.299,.587,.114));}
     // A figure in motion leaves no useful past behind its outline, so the
@@ -51,10 +51,10 @@ export function reconstruction(renderer,camera,post,quad,screen,trail){
       float back=1.,ahead=1.;
       float e1=tone(texture2D(frame,start-along).rgb)-mean,e2=tone(texture2D(frame,start+along).rgb)-mean;
       bool end1=abs(e1)>=limit,end2=abs(e2)>=limit;
-      for(int i=0;i<8;i++){
+      for(int i=0;i<4;i++){
         if(end1&&end2)break;
-        if(!end1){back+=1.5;e1=tone(texture2D(frame,start-along*back).rgb)-mean;end1=abs(e1)>=limit;}
-        if(!end2){ahead+=1.5;e2=tone(texture2D(frame,start+along*ahead).rgb)-mean;end2=abs(e2)>=limit;}
+        if(!end1){back+=2.0;e1=tone(texture2D(frame,start-along*back).rgb)-mean;end1=abs(e1)>=limit;}
+        if(!end2){ahead+=2.0;e2=tone(texture2D(frame,start+along*ahead).rgb)-mean;end2=abs(e2)>=limit;}
       }
       // Where the step ends by this cell's row changing, the outline has
       // come half way into the cell. Where the row beyond changes, it has
@@ -79,6 +79,18 @@ export function reconstruction(renderer,camera,post,quad,screen,trail){
       if(!valid){gl_FragColor=vec4(now,zCode);return;}
       vec4 point=vec4(((st*2.-1.)*frustum.xy)*z,-z,1.);
       vec4 prev=previous*point;
+      vec2 uv=prev.xy/prev.w*.5+.5;
+      // Fast-path sky pixels before waterPlane/ship-deck transforms & trail fetches
+      if(value>=1.){
+        bool lostSky=prev.w<=0.||min(uv.x,uv.y)<0.||max(uv.x,uv.y)>1.;
+        vec4 oldSky=texture2D(lastFrame,clamp(uv,vec2(0.),vec2(1.)));
+        float skyGap=abs(encode(prev.w)-oldSky.a);
+        float keepSky=lostSky?0.:.86*(1.-smoothstep(.0031,.0104,skyGap));
+        vec3 deltaSky=oldSky.rgb-now;
+        keepSky*=1.-.84*smoothstep(.029,.172,abs(dot(deltaSky,vec3(.21,.69,.10))));
+        gl_FragColor=vec4(now+keepSky*clamp(deltaSky,-.069,.069),zCode);
+        return;
+      }
       // The sea glints move with the wave normals. At a moving water
       // surface spatial coverage matters more than old reflected light.
       float surf=1.-smoothstep(.68,1.28,abs(dot(waterPlane,point)));
@@ -86,34 +98,47 @@ export function reconstruction(renderer,camera,post,quad,screen,trail){
         // Hull, mast and sail translate and roll independently of land.
         vec4 deck=localFromEye*point;
         if(deck.y>.27 && deck.y<29. && abs(deck.x)<(deck.y>5.2?10.8:4.2) && abs(deck.z)<15.6)
-          {prev=deckToClip*deck;surf=0.;}
+          {prev=deckToClip*deck;uv=prev.xy/prev.w*.5+.5;surf=0.;}
       }
-      vec2 uv=prev.xy/prev.w*.5+.5;
       float wasCode=encode(prev.w);
       bool lost=prev.w<=0.;
-      // A person brings their own path across the screen. It counts where
-      // the person is what this cell shows, and nothing nearer hides them.
-      vec4 mover=texelFetch(trail,cell,0);
-      if(mover.a>0.&&abs(mover.b-zCode)<.0012){uv=st+mover.rg;wasCode=mover.a;lost=false;surf=0.;}
+      // A person brings their own path across the screen. Skip the 8K lookup
+      // completely when no moving actors are in view (sailing, sanctuaries, stills).
+      if(hasMovers){
+        vec4 mover=texelFetch(trail,cell,0);
+        if(mover.a>0.&&abs(mover.b-zCode)<.0012){uv=st+mover.rg;wasCode=mover.a;lost=false;surf=0.;}
+      }
       vec4 old=texture2D(lastFrame,uv);
       float gap=abs(wasCode-old.a);
       float reject=smoothstep(.0031,.0104,gap);
       if(lost||min(uv.x,uv.y)<0.||max(uv.x,uv.y)>1.)reject=1.;
-      // The sky and open water have no sharp stationary detail. Retire
-      // changing glints early and skip the five-tap neighbourhood here.
-      if(surf>.995||value>=1.){
+      // Open water has no sharp stationary detail. Retire changing glints early
+      // and skip the five-tap neighbourhood here.
+      if(surf>.995){
         vec3 delta=old.rgb-now;
         float change=smoothstep(.029,.172,abs(dot(delta,vec3(.21,.69,.10))));
-        float keep=(value>=1.?.86:.61)*(1.-reject)*(1.-change*.84);
+        float keep=.61*(1.-reject)*(1.-change*.84);
         gl_FragColor=vec4(now+keep*clamp(delta,-.069,.069),zCode);
         return;
       }
+      // Fast-path converged static/smooth pixels: skip 5 neighbor fetches and
+      // edge-mending completely across ~85% of the 33.2M 8K output grid.
+      float hit=1.-smoothstep(.007,.26,dot(err,err));
+      vec3 dFast=abs(old.rgb-now);
+      float maxFast=max(dFast.r,max(dFast.g,dFast.b));
+      if(reject<.05&&maxFast<.036&&surf<.15){
+        float wFast=mix(.022,.42,hit);
+        gl_FragColor=vec4(mix(old.rgb,now,wFast),zCode);
+        return;
+      }
       // Current centre and its nearest neighbours bound the colour of a
-      // moving edge. This prevents trails on ropes, hands and flames.
-      vec2 x=vec2(px.x,0.),y=vec2(0.,px.y);
+      // moving edge via fast integer texelFetch (zero bilinear filter cost at 8K).
+      ivec2 hiCell=ivec2(size)-1;
       vec3 c=texelFetch(frame,cell,0).rgb;
-      vec3 a=texture2D(frame,centre-x).rgb,b=texture2D(frame,centre+x).rgb;
-      vec3 d=texture2D(frame,centre-y).rgb,e=texture2D(frame,centre+y).rgb;
+      vec3 a=texelFetch(frame,max(cell-ivec2(1,0),ivec2(0)),0).rgb;
+      vec3 b=texelFetch(frame,min(cell+ivec2(1,0),hiCell),0).rgb;
+      vec3 d=texelFetch(frame,max(cell-ivec2(0,1),ivec2(0)),0).rgb;
+      vec3 e=texelFetch(frame,min(cell+ivec2(0,1),hiCell),0).rgb;
       vec3 lo=min(c,min(min(a,b),min(d,e))),hi=max(c,max(max(a,b),max(d,e)));
       vec3 margin=(hi-lo)*.043+.004;
       vec3 prior=clamp(old.rgb,lo-margin,hi+margin);
@@ -122,9 +147,8 @@ export function reconstruction(renderer,camera,post,quad,screen,trail){
       float moving=min(1.,length((uv-st)*size)*.14);
       float diff=abs(dot(c-prior,vec3(.21,.69,.10)));
       float react=smoothstep(.076,.34,diff);
-      float hit=1.-smoothstep(.007,.26,dot(err,err));
       float w=mix(.017,.423,hit)+(.036+.098*react)*moving;
-      if(reject>.3)now=mend(samplePos*px,centre,px,fine,c,a,b,d,e);
+      if(reject>.52||(reject>.3&&moving>.08))now=mend(samplePos*px,centre,px,fine,c,a,b,d,e);
       vec3 sampleRGB=mix(c,now,clamp(.075+.25*moving+.23*react+reject,.0,1.));
       sampleRGB=mix(sampleRGB,now,surf*.94);
       w=mix(w,.39+.27*react,surf);
@@ -189,12 +213,32 @@ export function reconstruction(renderer,camera,post,quad,screen,trail){
    projection.elements[9]-=2*u.offset.value.y/raw.y;
    camera.projectionMatrixInverse.copy(projection).invert()
  }
- function resolve(){
+ function resolve(hasMovers=true){
+   const gl=renderer.getContext();
+   u.hasMovers.value=hasMovers;
    renderer.setRenderTarget(surface);renderer.render(post,quad);
    camera.updateProjectionMatrix();
    u.lastFrame.value=history[1-index].texture;
    const target=history[index];index=1-index;
    screen.material=accumulate;renderer.setRenderTarget(target);renderer.render(post,quad);
+   // Fast hardware GPU blit from the 8K temporal history directly to the display
+   // backbuffer, then force backbuffer alpha=1.0 via hardware colorMask fast-clear
+   // so the depth code stored in history.a never composites as transparency.
+   const fbo=renderer.properties.get(target)?.__webglFramebuffer;
+   if(fbo&&gl.blitFramebuffer){
+     const w=target.width,h=target.height,prevClear=gl.getParameter(gl.COLOR_CLEAR_VALUE);
+     renderer.setRenderTarget(null);
+     gl.bindFramebuffer(gl.READ_FRAMEBUFFER,fbo);
+     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,null);
+     gl.blitFramebuffer(0,0,w,h,0,0,w,h,gl.COLOR_BUFFER_BIT,gl.NEAREST);
+     gl.bindFramebuffer(gl.READ_FRAMEBUFFER,null);
+     gl.colorMask(false,false,false,true);
+     gl.clearColor(0,0,0,1);
+     gl.clear(gl.COLOR_BUFFER_BIT);
+     gl.colorMask(true,true,true,true);
+     gl.clearColor(prevClear[0],prevClear[1],prevClear[2],prevClear[3]);
+     return
+   }
    tex.value=target.texture;screen.material=present;
    renderer.setRenderTarget(null);renderer.render(post,quad)
  }

@@ -297,6 +297,34 @@ kbd{display:inline-flex;align-items:center;justify-content:center;min-width:22px
 #touchPad{display:none}
 #pauseMenu{border:1px solid #e2b47861;border-radius:6px;padding:24px 28px 28px;width:min(467px,94vw);color:var(--ivory);background:linear-gradient(162deg,#263634fa,#09161efc);max-height:92dvh;overflow-y:auto}
 #pauseMenu::backdrop{background:#0007;backdrop-filter:blur(9px)}
+#credits{margin-left:auto;margin-right:11px;font:550 13px system-ui;color:#ffe1ad;border:1px solid #e2b47870;border-radius:24px;padding:0 17px}
+#credits:hover,#backCredits:hover{background:#ffdda021}
+#gameCredits{width:min(780px,95vw);height:min(758px,92dvh);max-height:94dvh;overflow:hidden;padding:0;border:1px solid #efd39b66;border-radius:10px;background:radial-gradient(ellipse at 5% -20%,#364843 0,transparent 60%),#10232a;color:#fff3da}
+#gameCredits[open]{display:flex;flex-direction:column}
+#gameCredits::backdrop{background:#040e13a3;backdrop-filter:blur(12px)}
+#gameCredits header{position:static;flex:none;display:flex;align-items:center;gap:16px;padding:23px 30px 12px}
+#creditMark svg{width:58px;height:58px;display:block;fill:none;stroke:#edc280;stroke-width:.93}
+#gameCredits #backCredits{margin-left:auto}
+#gameCredits h2{font:normal 38px/1.12 Georgia,serif;margin:6px 0 0}
+#gameCredits .eyebrow{color:#e6c892;font-size:10px}
+#backCredits{font:550 13px system-ui;border:1px solid #e2b4785c;border-radius:24px;padding:0 14px;min-height:42px}
+#creditNav{display:flex;flex-shrink:0;border-bottom:1px solid #efd39b40;padding:0 20px;gap:5px;overflow:auto;touch-action:pan-x pan-y}
+#creditNav button{font:550 13px system-ui;white-space:nowrap;min-height:46px;color:#c1d1d0;padding:0 11px;border-bottom:2px solid transparent}
+#creditNav button[aria-pressed="true"]{color:#ffe0a4;border-color:currentColor}
+#creditRoll{padding:0 30px 34px;overflow:auto;overscroll-behavior:contain;touch-action:pan-x pan-y;scrollbar-width:thin;scrollbar-color:#ebc88e75 transparent;user-select:text}
+#creditRoll h3{font:normal 23px/1.24 Georgia,serif;text-transform:none;letter-spacing:0;color:#ffdda6;margin:26px 0 10px}
+#creditRoll p,#creditRoll .sourcePair{font:400 14px/1.58 system-ui;color:#d0ddda;margin:0 0 12px;overflow-wrap:anywhere}
+#creditRoll a{color:#fff1d5;text-decoration:underline;text-decoration-color:#e3c28c66;text-underline-offset:3px}
+#creditRoll a:hover,#creditRoll a:focus-visible{color:#ffcf81;text-decoration-color:currentColor}
+#creditRoll .sourcePair{display:grid;grid-template-columns:1.4fr 1fr;gap:18px;margin:0;border-bottom:1px solid #e7faff1a;padding:11px 0}
+#creditRoll .sourcePair>div+div{color:#b6cac7;font-size:13px}
+#creditRoll pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#c8d8d4;font:12px/1.55 ui-monospace,monospace}
+@media(max-width:570px),(max-height:500px){
+ #gameCredits header{padding:10px 16px 4px;gap:9px}#gameCredits .eyebrow{display:none}#gameCredits h2{font-size:28px}#creditMark svg{width:33px;height:33px}
+ #creditNav{padding:0 8px;gap:0}#creditNav button{font-size:12px;padding:0 7px;min-height:41px}
+ #creditRoll{padding:0 17px 24px}#creditRoll h3{font-size:21px;margin-top:15px}
+ #creditRoll .sourcePair{display:block}#creditRoll p,#creditRoll .sourcePair{font-size:13px}
+}
 .menuHead{display:flex;align-items:center;justify-content:space-between;color:var(--amber)}
 #pauseMenu h2,#victory b{font:normal 43px/1.2 Georgia,serif;margin:6px auto 12px;display:block}
 #pauseMenu p,#victory p{line-height:1.54;color:#fff5dfd6;font-size:14px}
@@ -407,7 +435,7 @@ html.handheld #pauseMenu[open]{display:flex;flex-wrap:wrap;align-content:flex-st
 html.handheld #pauseMenu>*{order:4;flex:0 0 100%;margin:0}
 html.handheld #pauseMenu>.menuHead{order:0;flex:1 0 100%}
 html.handheld #pauseMenu>h2{order:0;font-size:27px;line-height:1.2;margin:-48px 0 0;pointer-events:none}
-html.handheld #pauseMenu>.menuHead .eyebrow{visibility:hidden}
+html.handheld #pauseMenu>.menuHead .eyebrow{display:none}
 html.handheld #pauseMenu>button{order:1;flex:0 0 32.3%;width:auto;min-height:46px}
 html.handheld #pauseMenu>#walkList{order:2}
 html.handheld #pauseMenu>#handOptions{order:3;padding:8px 0}
@@ -418,6 +446,20 @@ html.handheld #pauseMenu p{font-size:12.5px}html.handheld #commands{padding:0;li
 #shipsAtSea{display:flex;position:absolute;bottom:max(var(--safe-bottom),9.6vh);right:5vw;align-items:center;text-align:center;text-shadow:0 1px 5px #000b}
 #shipsAtSea>span{min-width:151px;line-height:1}
 #courseName{display:block;font:23px/1.2 Georgia,serif}
+#shipName{display:block;margin-top:6px;font:italic 14px/1.25 Georgia,serif;color:#ffe6bf}
+#pulse{position:absolute;left:50%;width:min(335px,82vw);bottom:calc(var(--base) + 68px);transform:translateX(-50%);background:linear-gradient(95deg,#101b21d9,#1d1c19e6);padding:13px 17px 16px;border:1px solid #f4ca8755;border-radius:6px;font:550 13px/1.4 system-ui;color:#f5ead4}
+#pulse>div:first-child{display:flex;justify-content:space-between;gap:8px}
+#measures{white-space:nowrap;color:var(--gold);font-variant-numeric:tabular-nums}
+#beatTrack{margin-top:12px;position:relative;height:5px;background:#eee5;border-radius:3px}
+#beatTrack:before{content:"";position:absolute;left:50%;width:var(--zone);transform:translateX(-50%);height:100%;background:var(--gold);border-radius:4px}
+#beatTrack i{position:absolute;left:var(--needle);top:50%;width:11px;height:11px;transform:translate(-50%,-50%) rotate(45deg);background:#444;border:2px solid #fffbe6}
+#pulse.gold i{background:#ffeea0;box-shadow:0 0 12px #ffcb61}
+#voyage.atWork #updates{bottom:calc(var(--base) + 157px)}
+#voyage.atWork #keys{opacity:0}
+#voyage[data-mouse=touch] #pulse{bottom:auto;top:24%;width:min(340px,82vw)}
+#voyage[data-mouse=touch].atWork #updates{opacity:0!important}
+#victory{width:min(610px,96%)}
+@media(max-width:700px),(max-height:530px){#shipName{display:none}#pulse{font-size:12px}#victory .gameBtns{gap:0}#victory #wander,#victory #again{padding:0 9px}}
 #fleetLog{display:block;font:600 9px/1.4 system-ui;letter-spacing:.16em;text-transform:uppercase;color:var(--gold);margin-bottom:3px}
 #shipsAtSea button{width:43px;height:46px;border-radius:4px;color:#fff1d2}
 #shipsAtSea button:hover{background:#10182160}
@@ -483,7 +525,7 @@ html.handheld #pauseMenu p{font-size:12.5px}html.handheld #commands{padding:0;li
   </div>
   <div id="shipsAtSea" role="group" aria-label="Select a ship with left and right arrows">
      <button id="prevShip" aria-label="Previous ship" title="Previous ship (←)"><svg viewBox="0 0 24 24"><path d="m15 4-8 8 8 8"/></svg></button>
-     <span aria-live="polite"><span id="fleetLog">Returning from</span><span id="courseName">Bali</span><span id="fleetDots" aria-hidden="true"></span></span>
+     <span aria-live="polite"><span id="fleetLog">Returning from</span><span id="courseName">Bali</span><span id="shipName"></span><span id="fleetDots" aria-hidden="true"></span></span>
      <button id="nextShip" aria-label="Next ship" title="Next ship (→)"><svg viewBox="0 0 24 24"><path d="m9 4 8 8-8 8"/></svg></button>
   </div>
   <div class="inPlay" id="quest">
@@ -504,12 +546,13 @@ html.handheld #pauseMenu p{font-size:12.5px}html.handheld #commands{padding:0;li
   <div class="inPlay" id="touchPad"><div id="walkZone"></div><div id="stick"><span></span></div><div id="sailLever" role="slider" aria-label="Sail" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i><b></b></div><button class="round" id="duck" aria-label="Crouch" aria-pressed="false" hidden>Crouch</button><button class="round" id="leap" aria-label="Jump" hidden>Jump</button></div>
   <button class="inPlay" id="switchEye" aria-label="Switch view" title="Change view (V)"><svg viewBox="0 0 24 24"><path d="M2 12s7-14 20 0c-13 14-20 0-20 0Z"/><circle cx="12" cy="12" r="3.4"/></svg></button>
   <button id="use" class="inPlay"><span id="clickKey" aria-label="Left click or"><svg viewBox="0 0 16 22" aria-hidden="true"><rect x="1" y="1" width="14" height="20" rx="7"/><path d="M8 1v9H1V8a7 7 0 0 1 7-7Z" fill="currentColor"/></svg></span><kbd>E</kbd><span></span></button>
-  <div id="victory" hidden><span id="winTop"></span><b>Home at last</b><p></p><div class="gameBtns"><button id="wander" class="primary">Walk to the pier</button><button id="again">Sail again</button></div></div>
+  <div class="inPlay" id="pulse" hidden><div><span id="rhythm"></span><strong id="measures"></strong></div><div id="beatTrack"><i></i></div></div>
+  <div id="victory" hidden><span id="winTop"></span><b>Home at last</b><p></p><div class="gameBtns"><button id="wander" class="primary">Stay on shore</button><button id="again">Sail again</button></div></div>
   <div id="changeover"></div>
 </section>
 <dialog id="pauseMenu">
- <div class="menuHead"><span class="eyebrow">Konark &nbsp; / &nbsp; The homecoming</span><button class="round" id="dismissGame" aria-label="Close menu"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></svg></button></div>
- <h2>Paused</h2><p id="missionBrief"></p>
+ <div class="menuHead"><span class="eyebrow">Konark &nbsp; / &nbsp; The homecoming</span><button id="credits" aria-haspopup="dialog" aria-controls="gameCredits">Credits</button><button class="round" id="dismissGame" aria-label="Close menu"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></svg></button></div>
+ <h2>Paused</h2><p id="missionBrief"></p><button id="shortcut" hidden>Go straight to the lamp keeper</button>
  <div id="commands"></div>
  <div id="lookOptions" hidden>
    <label>Mouse sensitivity<input type="range" id="sensitivity" min="20" max="250" step="5" value="100"><output id="speedValue" for="sensitivity">100%</output></label>
@@ -526,11 +569,16 @@ html.handheld #pauseMenu p{font-size:12.5px}html.handheld #commands{padding:0;li
  <button class="primary" id="resume">Resume</button><button id="reset">Choose ship</button>
  <button id="checkpoint" hidden>Last checkpoint</button>
  <button id="gallery">Photo mode &amp; notes</button><select id="resolution" aria-label="Gameplay resolution"><option value="8k" selected>Graphics · 8K</option><option value="auto">Graphics · Auto</option><option value="fluid">Graphics · 120 fps</option><option value="native">Graphics · Native</option><option value="smooth">Graphics · Smooth</option><option value="high">Graphics · High</option><option value="3840">Graphics · 4K</option><option value="7680">8K · Fixed</option></select>
- <select hidden id="walkTo" aria-label="Travel on foot"><option value="">Travel to…</option><option value="hall">Great hall</option><option value="sanctum">Sanctum</option><option value="dance-hall">Dance pavilion</option><option value="mayadevi">Mayadevi</option><option value="vaishnava">Vaishnava</option><option value="village">Village</option><option value="boat-shed">Boat shed</option></select>
+ <select hidden id="walkTo" aria-label="Travel on foot"><option value="">Travel to…</option><option value="hall">Great hall</option><option value="sanctum">Sanctum</option><option value="dance-hall">Dance pavilion</option><option value="mayadevi">Mayadevi</option><option value="vaishnava">Vaishnava</option><option value="village">Village</option><option value="boat-shed">Boat shed</option><option value="market">Shore market</option><option value="quay">Brick quay</option><option value="aruna">Aruna pillar</option><option value="kitchen">Temple kitchen</option><option value="tapoi">Jetty · Tapoi</option></select>
  <button id="timeOfDay">Light · Natural</button><button id="expand">Fullscreen</button>
  <button id="gameCapture">Save 8K frame</button><button id="game4">Save 4K frame</button>
  <button id="showRate" aria-pressed="false">Frame rate · Hidden</button><button id="controls" aria-expanded="false" aria-controls="keyMap">Controls</button>
  <small id="renderSize" aria-live="polite" hidden></small><small id="record"></small>
+</dialog>
+<dialog id="gameCredits" aria-labelledby="creditHeading">
+ <header><span id="creditMark" aria-hidden="true"></span><div><div class="eyebrow">Konark &nbsp; / &nbsp; The homecoming</div><h2 id="creditHeading">Credits</h2></div><button id="backCredits" autofocus>‹ &nbsp; Back to pause</button></header>
+ <nav id="creditNav" aria-label="Credit sections"><!-- CREDIT NAV --></nav>
+ <div id="creditRoll" role="region" aria-label="Sources and licences" tabindex="0"><!-- CREDIT ROLL --></div>
 </dialog>
 <main id="control"><div class="grad"></div><button id="returnGame">Return to game</button>
 <div id="loupe" hidden aria-hidden="true"><canvas></canvas></div><svg id="survey" hidden aria-hidden="true"><polygon/><line/><circle r="5"/><circle r="5"/></svg>
@@ -604,13 +652,15 @@ html.handheld #pauseMenu p{font-size:12.5px}html.handheld #commands{padding:0;li
  <p>The fleet approaches an offshore anchorage. The excavated medieval port of Khalkattapatna lay several kilometres away. The shoreline, distances, horizon and sailing time are compressed for this scene.</p>
  <h3>What can be measured</h3>
  <p>The wheel model follows the 9 ft 8 in diameter in <em>Orissa and Her Remains</em>. Odisha Review gives 9 ft 9 in. The rim and hub profiles, placement of individual motifs and the carving depths are approximations. Some reliefs repeat.</p>
- <p>Conservation records document repairs to khondalite paving on the main path. The joints and sizes here are inferred. A rock texture supplies the grain. Neither the paving nor the sculpted surfaces come from an on-site 3D scan.</p>
+ <p>Conservation records document repairs to khondalite paving on the main path. The joints and sizes here are inferred. Scanned materials supply the grain. We aligned five photographs of a wheel and three of a sculpted wall to recover local relief. The depth scale, missing stone and placement are interpretive.</p>
  <h3>Inside the complex</h3>
  <p>Enter the <a href="#hall">assembly hall</a> and follow its western passage into the <a href="#sanctum">sanctum</a>. A <a href="https://granthaalayahpublication.org/Arts-Journal/ShodhKosh/article/download/2211/1995/17548#page=8" target="_blank" rel="noopener">study of the temple’s architecture</a> describes a ten-metre-square chlorite floor, a northern drain, plaster mouldings and a raised stone throne. The lost central image is imagined after a surviving Surya figure. The reconstructed forearms hold two lotuses, following <a href="https://www.rd.odisha.gov.in/en/odisha-tourism/important-tourist-pointskonark" target="_blank" rel="noopener">Odisha’s account of Surya</a>.</p>
  <p>The <a href="https://asi.nic.in/pages/WorldHeritageKonarak" target="_blank" rel="noopener">Archaeological Survey of India</a> describes the <a href="#dance-hall">dance pavilion</a> and the <a href="#mayadevi">Mayadevi</a> and <a href="#vaishnava">Vaishnava</a> remains. Roofs, colours, fittings, rituals and the nearby <a href="#village">homes</a> and <a href="#boat-shed">workshops</a> are interpretations. In free roam, pause to travel between places.</p>
- <p>To estimate how far the carvings project, I used <a href="https://huggingface.co/onnx-community/depth-anything-v2-small" target="_blank" rel="noopener">Depth Anything V2 Small</a> on individual photographs. The resulting surfaces follow reconstructed architectural profiles. Their fine contours are estimates, and the original lighting and later wear still affect them.</p>
+ <p>Some carvings use depth estimated from single photographs with <a href="https://huggingface.co/onnx-community/depth-anything-v2-small" target="_blank" rel="noopener">Depth Anything V2 Small</a>. Lighting and later wear still affect their contours.</p>
+ <p>In free roam, visit the <a href="#market">shore market</a> for a carved elephant. Take it up the south steps to the right-hand stand in the great hall. Press Esc during play and open Credits for the photographers, artists, sound recordists, historical sources and licences.</p>
  <h3>The homecoming</h3>
- <p>Choose one of seven ships, gather lost cargo and carry a flame from the south gate to the temple. You can finish after dark. The porters, pier, lamp keeper, recovered parcels, festive decorations and lighting ceremony are imagined for this story. The approach is compressed for play. The optional ending draws on <a target="_blank" rel="noopener" href="https://odishatourism.gov.in/en/bali-jatra">Boita Bandana</a>, when small boats are floated in memory of Odisha’s seafarers. Its placement on this shore in 1280 is an artistic choice. The mission has no connection to a magnetic legend.</p>
+ <p>Choose a ship and follow the tower home. Meet <a href="#tapoi">Tapoi at the jetty</a> or go straight to the lamp keeper at the south gate. Row to the <a href="#quay">brick quay</a>, trade a bowl for a water jar and bring it to the <a href="#kitchen">temple cooks</a>. Take jasmine to <a href="#aruna">Aruna</a>, answer the drum and ring the inner bell. Light the lamps and return to the boat shed.</p>
+ <p>One tide carries both the homecoming and the outward sailing of Kartika Purnima. In life these voyages depended on different seasonal winds. The family story draws on the tale of Tapoi and her seven brothers. Our ending draws on <a target="_blank" rel="noopener" href="https://odishatourism.gov.in/en/bali-jatra">Boita Bandana</a>, when small boats are floated in memory of Odisha’s seafarers. The meeting, the work ashore and a celebration at this spot in 1280 are imagined.</p>
  <p>When you set sail, move the mouse to look. Left click or press E for the action on screen. Hold the right button for a closer look. Press R to reset the camera. Esc releases the cursor and pauses play. Adjust sensitivity or disable mouse capture in the pause menu. On touchscreens, drag to look.</p>
  <p>On supported desktops, 8K keeps the output at up to 7,680 × 4,320, fitted to your window. The renderer combines samples across frames and adjusts how many new samples it draws to aim for 60 fps. Press Esc to see both sizes. Choose 8K · Fixed or 4K to draw every pixel each frame. Auto adapts to the display and GPU. Native follows the screen resolution up to 20.48 megapixels. High and Smooth reduce GPU load.</p>
  <p><a href="#gate">The south gate</a> · <a href="#doorway">The carved doorway</a> · <a href="#lanterns">The lamps at dusk</a> · <a href="#wishes">Boita Bandana</a></p>
@@ -642,7 +692,7 @@ html.handheld #pauseMenu p{font-size:12.5px}html.handheld #commands{padding:0;li
     <li>The figures and the player's hand use <a href="https://static.makehumancommunity.org/mpfb/faq/can_i_sell_models.html" target="_blank" rel="noopener">MakeHuman Community’s CC0 core assets</a>. Poses, clothing and the greeting at the gate are artistic interpretations.</li>
     <li>Carried fruit uses <a href="https://polyhaven.com/a/food_lime_01" target="_blank" rel="noopener">Food Lime 01</a> by Oliver Harries, Poly Haven, CC0. Mesh simplified for real-time rendering.</li>
     <li>Sunset lighting uses <a href="https://polyhaven.com/a/drackenstein_quarry_puresky" target="_blank" rel="noopener">Drackenstein Quarry (Pure Sky)</a> by Andreas Mischok and Jarod Guest, Poly Haven, CC0. The sky has been reoriented and colour graded.</li>
-    <li>Built with <a href="https://threejs.org/" target="_blank" rel="noopener">Three.js</a>, including the Water reflector and water normal map. Sky and surface textures from <a href="https://polyhaven.com/" target="_blank" rel="noopener">Poly Haven</a> under CC0, including <a href="https://polyhaven.com/a/weathered_brown_planks" target="_blank" rel="noopener">weathered brown planks</a>. Ambient sound synthesised in the browser.</li>
+    <li>Built with <a href="https://threejs.org/" target="_blank" rel="noopener">Three.js</a>, including the Water reflector and water normal map. Sky and surface textures from <a href="https://polyhaven.com/" target="_blank" rel="noopener">Poly Haven</a> under CC0, including <a href="https://polyhaven.com/a/weathered_brown_planks" target="_blank" rel="noopener">weathered brown planks</a>. Field recordings and synthesised sound. The pause menu lists the full credits.</li>
    </ul>
  </details>
 </dialog>

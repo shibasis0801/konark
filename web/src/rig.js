@@ -83,7 +83,7 @@ mat4 rigPose(float slot){
 // `earlier` also works out the pose of a frame ago, as `rigOld`, from the
 // `past` GLSL that declares `float rigSlotOld`, and keeps the vertex as it
 // was before the bones moved it, as `rigStill`.
-export function pose(shader,{declare='',slot,blend='',before='',pastDeclare='',past='',pastBlend=''},earlier=false){
+export function pose(shader,{declare='',slot,blend='',before='',pastDeclare='',past='',pastBlend='',previous=''},earlier=false){
  if(!texture)bake();
  shader.uniforms.rigPoses={value:texture};
  if(!shader.vertexShader.includes('void main() {')||!shader.vertexShader.includes('#include <begin_vertex>'))throw Error('Three.js vertex shader has changed');
@@ -91,7 +91,7 @@ export function pose(shader,{declare='',slot,blend='',before='',pastDeclare='',p
  shader.vertexShader=glsl+declare+(earlier?pastDeclare:'')+shader.vertexShader
    .replace('void main() {','void main() {\n'+slot+'\nmat4 rigNow=rigPose(rigSlot);\n'+blend+(earlier?'\n'+past+'\nmat4 rigOld=rigPose(rigSlotOld);\n'+pastBlend:''))
    .replace('#include <beginnormal_vertex>','#include <beginnormal_vertex>\nobjectNormal=mat3(rigNow)*objectNormal;')
-   .replace('#include <begin_vertex>','#include <begin_vertex>\n'+before+(earlier?'\nvec3 rigStill=transformed;':'')+'\ntransformed=(rigNow*vec4(transformed,1.)).xyz;')
+   .replace('#include <begin_vertex>','#include <begin_vertex>\n'+before+(earlier?'\nvec3 rigStill=transformed;'+previous:'')+'\ntransformed=(rigNow*vec4(transformed,1.)).xyz;')
 }
 // The same movement for the shadow pass.
 export function shadow(name,options,defines,uniforms){
@@ -150,14 +150,15 @@ export function trail(options,defines,uniforms,places=false){
 }
 // Has the main view's drawing of `mesh` repeated with `material` whenever the
 // main view shows it. The stand-in shares its shape and its places.
-export function follow(mesh,material){
- const ghost=mesh.isInstancedMesh?new T.InstancedMesh(mesh.geometry,material,0):new T.Mesh(mesh.geometry,material),before=new T.Matrix4();
+export function follow(mesh,material,proxy=null){
+ const geom=proxy||mesh.geometry;
+ const ghost=mesh.isInstancedMesh?new T.InstancedMesh(geom,material,0):new T.Mesh(geom,material),before=new T.Matrix4();
  if(mesh.isInstancedMesh)ghost.instanceMatrix=mesh.instanceMatrix;
  ghost.frustumCulled=false;
  ghost.matrixAutoUpdate=ghost.matrixWorldAutoUpdate=false;
  ghost.onBeforeRender=()=>{material.uniforms.wasPlace.value.copy(before);material.uniformsNeedUpdate=true};
  mesh.onBeforeRender=(_r,_s,camera)=>{if(camera===course.eye)shown.add(mesh)};
- followed.push({mesh,ghost,before})
+ followed.push({mesh,ghost,before,proxy})
 }
 // Standing loops for a crowd. Each person keeps one loop, chosen from where
 // they stand, and starts it at their own moment.

@@ -7,16 +7,26 @@ export const shrines=[[-56,19,.92],[-67,38,.53]],bays=[-7.65,-2.65,2.65,7.65];
 const roll=dice(6537);
 export const homes=Array.from({length:25},(_,i)=>[(127+i%6*13.4)*(i%2?1:-1),Math.floor(i/6)*16-7,3.52+roll()*.68,i%3]);
 export const market=[[18.88,62.93],[26.08,66.33],[3.39,64.26],[-5.42,63.95]];
+export const carving=[market[0][0]-1.52,market[0][1]+1.42],offering=[15.28,5.627];
+export function offerPrompt(g){
+ if(g.phase!=='lit'||g.offered!=null)return '';
+ const [x,z]=g.carrying?offering:carving,dx=x-g.x,dz=z-g.z;
+ if(Math.hypot(dx,dz)>1.96||dx*Math.sin(g.yaw)-dz*Math.cos(g.yaw)<-.08)return '';
+ return g.carrying?'Offer the elephant':'Take carved elephant'
+}
 // The fishers' baskets beside the skiffs drawn up on the sand: [x, z, turn].
 // An open one stands here with its lid on the sand, and a closed one beside
 // it (coast.js). The walker steps around the three of them.
 export const baskets=[[24.2,80.5,.4],[-3.1,79.2,2.1],[42.3,79.4,4.6]];
 const stood=baskets.map(([x,z,t])=>[x+(.46*Math.cos(t)-.7*Math.sin(t))/3,z+(.46*Math.sin(t)+.7*Math.cos(t))/3]);
 export const starts={
+ tapoi:[12,105.16,.381,-.14],quay:[-13.57,92.96,-.075,.113],
+ aruna:[96.434,1.07,-1.44,.423],kitchen:[69.64,39.44,1.268,-.06],
  hall:[12.93,8.73,-.279,.169],sanctum:[-13.04,.031,-PI/2-.006,.183],
  'dance-hall':[60,8.41,0,.179],mayadevi:[-44.16,19,-PI/2,.035],
  vaishnava:[-60.38,38,-PI/2,-.078],village:[-127,-4.26,-.029,-.162],
- 'boat-shed':[-19.704,72.91,1.366,-.163]
+ 'boat-shed':[-19.704,72.91,1.366,-.163],
+ market:[carving[0]-.16,carving[1]+1.56,.08,-.29]
 };
 export function settlement(x,z){
  return abs(x)>111&&abs(x)<208&&z>-20&&z<67;
@@ -49,6 +59,10 @@ export function place(x,z){
    for(const [a,b,r,k] of homes)if(hypot(x-a,z-b)<r)return ['Weaver’s home','Potter’s home','Fisher’s home'][k];
    return 'Coastal village'
  }
+ if(z>82&&x< -10)return 'Khalkattapatna';
+ if(hypot(x-68,z-34)<4.1)return 'Temple well';
+ if(hypot(x-79,z-37)<6)return 'Temple kitchen';
+ if(hypot(x-87,z)<9)return 'Aruna Stambha';
  if(z>84)return 'Jetty';
  if(z>60)return 'Shore market';
  return 'Temple court'
@@ -81,16 +95,26 @@ function village(x,z){
 export function allowed(x,z){
  const u=abs(x-12),w=abs(z),d=abs(x-60),p=abs(x+18);
  if(z<-53.7||z>110.45||x<-191||x>205)return false;
+ // The quay and its piles extend the walkable shore to the west of the jetty.
+ if(x< -11.95&&x> -17.05&&z>82&&z<95.9){
+   if(z>84.16&&abs(x+14.5)>1.91)return false;
+   if(abs(x+15.51)<.88&&abs(z-86.83)<1.21||x< -15.04&&z>89.5&&z<92.41)return false;
+   return true
+ }
+ if(hypot(x-68,z-34)<1.49||abs(x-79)<4.73&&abs(z-37)<2.4)return false;
+ if(abs(x-87)<1.73&&w<1.73||abs(x-79.98)<2.19&&abs(w-4.23)<1.48)return false;
  if(z>84.2){
    if(u>=1.65)return false;
    if(x>12.76&&(abs(z-87.96)<.608||abs(z-96.12)<1.09))return false;
    if(x<11.46&&(abs(z-89.42)<.927||abs(z-96.56)<.642))return false;
+   if(x<11.34&&abs(z-97.74)<.62)return false;
    if(u>.836){
      const line=x>12?91.22:94.71;
      if(abs(z-line)<.73||abs(z-line-8.46)<.73)return false
    }
    return true
  }
+ if(abs(u-3.28)<1.01&&abs(z-5.627)<.612)return false;
  if(x<-79||x>99){
    if(z<-16||z>65)return false;
    if(abs(x-(x>0?100:-80))<4.5&&w<6.3&&w>1.92)return false;
@@ -98,6 +122,7 @@ export function allowed(x,z){
    return village(x,z)
  }
  if(z>60.12){
+   if(abs(x+16.972)<.87&&abs(z-71.06)<.907)return false;
    if(inBoatyard(x,z,0,true)||u>42||hypot(x-13.51,z-60.42)<.594)return false;
    for(const [i,j] of stood)if(hypot(x-i,z-j)<.9)return false;
    for(let k=0;k<market.length;k++){

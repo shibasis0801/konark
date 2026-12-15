@@ -2,10 +2,10 @@
  {
   "view": "sea",
   "quality": "7680",
-  "ms": 32.87,
-  "submit": 3.41,
-  "calls": 593,
-  "triangles": 5819916,
+  "ms": 28.68,
+  "submit": 2.03,
+  "calls": 818,
+  "triangles": 5567364,
   "width": 7680,
   "height": 4320,
   "samples": [
@@ -13,18 +13,18 @@
    4320
   ],
   "runs": [
-   31.45,
-   32.87,
-   34.43
+   28.68,
+   29.41,
+   28.49
   ]
  },
  {
   "view": "sea",
   "quality": "8k",
-  "ms": 19.65,
-  "submit": 4.51,
-  "calls": 595,
-  "triangles": 5819920,
+  "ms": 16.55,
+  "submit": 2.12,
+  "calls": 856,
+  "triangles": 6158959,
   "width": 7680,
   "height": 4320,
   "samples": [
@@ -32,18 +32,18 @@
    2160
   ],
   "runs": [
-   18.87,
-   20.33,
-   19.65
+   16.47,
+   16.87,
+   16.55
   ]
  },
  {
   "view": "court",
   "quality": "7680",
-  "ms": 53.34,
-  "submit": 2.37,
-  "calls": 527,
-  "triangles": 6843792,
+  "ms": 46.99,
+  "submit": 1.86,
+  "calls": 756,
+  "triangles": 11860130,
   "width": 7680,
   "height": 4320,
   "samples": [
@@ -51,18 +51,18 @@
    4320
   ],
   "runs": [
-   52.25,
-   53.34,
-   54.49
+   46.99,
+   46.95,
+   47.46
   ]
  },
  {
   "view": "court",
   "quality": "8k",
-  "ms": 25.91,
-  "submit": 2.48,
-  "calls": 529,
-  "triangles": 6532936,
+  "ms": 25.3,
+  "submit": 1.91,
+  "calls": 566,
+  "triangles": 7575706,
   "width": 7680,
   "height": 4320,
   "samples": [
@@ -70,18 +70,18 @@
    2160
   ],
   "runs": [
-   25.81,
-   25.91,
-   28.34
+   25.3,
+   25.39,
+   25.28
   ]
  },
  {
   "view": "hall",
   "quality": "7680",
-  "ms": 29.28,
-  "submit": 1.16,
-  "calls": 245,
-  "triangles": 3249906,
+  "ms": 24.91,
+  "submit": 0.88,
+  "calls": 264,
+  "triangles": 3290134,
   "width": 7680,
   "height": 4320,
   "samples": [
@@ -89,18 +89,18 @@
    4320
   ],
   "runs": [
-   29.19,
-   29.3,
-   29.28
+   24.87,
+   24.95,
+   24.91
   ]
  },
  {
   "view": "hall",
   "quality": "8k",
-  "ms": 14.68,
-  "submit": 1.78,
-  "calls": 248,
-  "triangles": 3113652,
+  "ms": 13.32,
+  "submit": 1.17,
+  "calls": 272,
+  "triangles": 3702608,
   "width": 7680,
   "height": 4320,
   "samples": [
@@ -108,18 +108,18 @@
    2160
   ],
   "runs": [
-   15.29,
-   14.68,
-   14.42
+   13.32,
+   13.33,
+   13.3
   ]
  },
  {
   "view": "sanctum",
   "quality": "7680",
-  "ms": 30.59,
-  "submit": 1.51,
-  "calls": 179,
-  "triangles": 2486421,
+  "ms": 25.5,
+  "submit": 0.88,
+  "calls": 424,
+  "triangles": 7309831,
   "width": 7680,
   "height": 4320,
   "samples": [
@@ -127,18 +127,18 @@
    4320
   ],
   "runs": [
-   29.32,
-   30.59,
-   31.14
+   25.5,
+   25.38,
+   25.57
   ]
  },
  {
   "view": "sanctum",
   "quality": "8k",
-  "ms": 14.25,
-  "submit": 1.16,
-  "calls": 181,
-  "triangles": 2450223,
+  "ms": 12.83,
+  "submit": 0.85,
+  "calls": 199,
+  "triangles": 2801172,
   "width": 7680,
   "height": 4320,
   "samples": [
@@ -146,18 +146,18 @@
    2160
   ],
   "runs": [
-   13.93,
-   14.67,
-   14.25
+   12.67,
+   12.86,
+   12.83
   ]
  },
  {
   "view": "village",
   "quality": "7680",
-  "ms": 24.08,
-  "submit": 0.53,
-  "calls": 83,
-  "triangles": 917006,
+  "ms": 21.55,
+  "submit": 0.49,
+  "calls": 102,
+  "triangles": 919348,
   "width": 7680,
   "height": 4320,
   "samples": [
@@ -165,18 +165,18 @@
    4320
   ],
   "runs": [
-   23.13,
-   24.08,
-   25.23
+   21.54,
+   21.61,
+   21.55
   ]
  },
  {
   "view": "village",
   "quality": "8k",
   "ms": 11.79,
-  "submit": 1.24,
-  "calls": 85,
-  "triangles": 868626,
+  "submit": 0.49,
+  "calls": 102,
+  "triangles": 870964,
   "width": 7680,
   "height": 4320,
   "samples": [
@@ -184,9 +184,9 @@
    2160
   ],
   "runs": [
-   11.58,
+   11.75,
    11.79,
-   12.1
+   11.81
   ]
  }
 ]

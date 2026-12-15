@@ -36,6 +36,7 @@ try{
    assert.equal(await tab.locator('#paired tr').count(),5);
    assert.match(await tab.locator('#paired').textContent(),/Great hall/);
    assert.match(await tab.locator('#speeds').textContent(),/Temporal 8K · 7680×4320/);
+   assert.match(await tab.locator('#temporalSource').textContent(),/\d{4} × \d{4}/);
    assert.match(await tab.locator('#wide').textContent(),/7680×3296/);
    assert.match(await tab.locator('#wideRun').textContent(),/\d{4} × \d{4}/);
    assert.equal(await tab.locator('#wide b').count(),3);

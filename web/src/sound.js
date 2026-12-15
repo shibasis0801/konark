@@ -1,8 +1,24 @@
 import {sin,clamp} from './geometry.js';
+import waves from './sounds/surf.bin';
+import timber from './sounds/beam.bin';
+import temple from './sounds/bell.bin';
+import chime from './sounds/chime.bin';
 
 // Synthesised sound cues are scheduled in audio time, independently of frame rate.
 export function voices(){
  let c,master,surf,last=-4,lastFoot=-1,lastGull=3;
+ let shore,creak=3,nextBell=0,enabled=false;
+ const bank={};
+ function sample(name,volume,rate=1,pan=0,delay=0,loop=false){
+   if(!bank[name]||(!enabled&&!loop))return;
+   const node=c.createBufferSource(),gain=c.createGain(),stereo=c.createStereoPanner?.();
+   node.buffer=bank[name];node.playbackRate.value=rate;node.loop=loop;
+   gain.gain.value=volume;node.connect(gain);
+   if(stereo){stereo.pan.value=pan;gain.connect(stereo).connect(master)}else gain.connect(master);
+   node.onended=()=>{node.disconnect();gain.disconnect();stereo?.disconnect()};
+   node.start(c.currentTime+delay);
+   return gain
+ }
  function init(){
    if(c)return;
    c=new (window.AudioContext||window.webkitAudioContext)();
@@ -18,9 +34,16 @@ export function voices(){
    surf=c.createGain();surf.gain.value=0;surf.connect(master);
    const hiss=c.createBufferSource(),filter=c.createBiquadFilter();
    hiss.buffer=buffer;hiss.loop=true;
-   filter.type='lowpass';filter.frequency.value=930;hiss.connect(filter).connect(surf);hiss.start()
+   filter.type='lowpass';filter.frequency.value=930;hiss.connect(filter).connect(surf);hiss.start();
+   for(const [name,clip] of Object.entries({waves,timber,temple,chime})){
+     c.decodeAudioData(clip.slice().buffer).then(b=>{
+       bank[name]=b;
+       if(name==='waves')shore=sample('waves',0,1,0,0,true)
+     }).catch(()=>{}) // The original synthesised cues still work without an MP3 decoder.
+   }
  }
- function on(enabled){
+ function on(playing){
+   enabled=playing;
    if(!enabled&&!c)return;
    try{init();if(enabled)c.resume().catch(()=>{});master.gain.setTargetAtTime(enabled?.55:0,c.currentTime,.096)}catch{}
  }
@@ -46,7 +69,23 @@ export function voices(){
  function cue(what){
     if(!c)return;
     if(what==='conch'||what==='hoist'){horn();horn(2.42,.785)}
-    if(what==='bell'){bell(242,0,.28);bell(365,.066,.076);bell(244,.198,.033)}
+    if(what==='bell'&&c.currentTime>=nextBell){
+       nextBell=c.currentTime+.31;
+       const pitch=.9+Math.random()*.09;
+       if(sample('temple',.85,pitch)){
+         sample('temple',.15,pitch,-.59,.12);sample('chime',.22,.83,.62,.46);
+         bell(242,.02,.054);bell(365,.082,.022);bell(244,.21,.014)
+       }else{bell(242,0,.28);bell(365,.066,.076);bell(244,.198,.033)}
+    }
+    if(what==='beat'||what==='pulse'||what==='tap'){
+       const f=what==='beat'?143:what==='pulse'?266:73;
+       tone(f*1.42,what==='beat'?.42:.17,.31,0,f*.68,'sine',.005);
+       tone(f*3,.055,.09,0,f*1.5,'triangle',.002)
+    }
+    if(what==='water'||what==='oar'){
+       for(let j=0;j<7;j++)tone(332+j*48,.026,.13,.039*j,230+j*27,'sine',.013);
+       if(what==='oar')tone(124,.14,.24,0,54,'triangle',.006)
+    }
     if(what==='drum'){
        for(const [t,f,h] of [[0,128,.47],[.188,252,.22],[.37,207,.3],[.557,131,.38]]){
          tone(f*1.6,h,.42,t,f*.58,'sine',.003);
@@ -64,6 +103,7 @@ export function voices(){
     if(what==='part'){tone(1480,.13,.085,0,310,'triangle',.002);tone(118,.4,.5,.03,41,'triangle')}
     if(what==='spill'){tone(840,.07,.46,.1,170,'triangle',.02);tone(520,.05,.6,.22,120,'triangle',.05);tone(92,.33,.7,.08,38,'triangle')}
     if(what==='light'||what==='wish'){
+       sample('chime',.43,.9,-.32,.68);sample('temple',.27,.77,.31,2.4);
        for(const [f,t] of [[154,0],[231,.5],[308,.865],[387,1.62],[462,1.92],[615,2.11],[308,3.16],[154,4.82]])bell(f,t);
        horn(1.17,.8);horn(4.55,1.05)
     }
@@ -71,6 +111,14 @@ export function voices(){
  function step(g){
    if(!c)return;
    const enclosed=Math.abs(g.z)<9.5&&g.x>-23&&g.x<21.5;
+   const underway=g.phase==='sail',speed=clamp(g.speed/6)||0;
+   if(shore)shore.gain.setTargetAtTime(underway?.56+.38*speed:.95*clamp((g.z-48)/45),c.currentTime,.47);
+   if(g.run<last)creak=2;
+   if(underway&&g.run>creak){
+     const tension=clamp(.45*speed+.35*Math.abs(g.rudder||0)+.25*(g.gust||0));
+     sample('timber',.12+.31*tension,.78+.27*Math.random(),.63*sin(g.run*.47));
+     creak=g.run+10+Math.random()*7-4*tension
+   }
    surf.gain.setTargetAtTime((enclosed?.14:1)*(g.phase==='sail'?(.083+.025*g.speed)*(1+.5*(g.gust||0)):.021+.154*clamp((g.z-48)/49))*(1+.32*sin(g.run*1.36)),c.currentTime,.25);
    if(g.stride-lastFoot>.778){
       lastFoot=g.stride;const pitch=(g.z>83.8?143:g.z>56?69:112)+Math.random()*18;

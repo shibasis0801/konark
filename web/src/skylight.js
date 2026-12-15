@@ -38,10 +38,15 @@ const ambient=`
     vec3 a=atLayer(st,floor(slice)),b=atLayer(st,floor(slice)+1.);
     vec3 vis=mix(a,b,fract(slice));
     float hemisphere=clamp(vis.r+.622*dot(n.xz,vis.gb-vis.rr),0.,1.);
-    // Warm reflected light from the ground and cool fill on top-facing stone.
-    float access=1.-pow(1.-hemisphere,1.34);
-    vec3 cavity=mix(vec3(.228,.155,.117),vec3(.254,.221,.188),clamp(n.y,0.,1.));
-    vec3 irradiance=mix(cavity,vec3(1.052,1.03,1.026),access);
+    // Warm reflected light from the sunlit khondalite paving and sand on
+    // downward-facing overhangs and eaves; cooler zenith sky fill on top-facing stone.
+    float access=1.-pow(1.-hemisphere,1.32);
+    float night=clamp(skyPhase-1.,0.,1.);
+    vec3 warmUnder=mix(vec3(.335,.222,.138),vec3(.19,.155,.13),night);
+    vec3 coolOver=mix(vec3(.248,.224,.198),vec3(.18,.195,.235),night);
+    vec3 cavity=mix(warmUnder,coolOver,clamp(n.y*.5+.5,0.,1.));
+    vec3 bounceLift=vec3(.075,.042,.018)*clamp(-n.y*.65+.35,0.,1.)*(1.-night)*(1.-access*.6);
+    vec3 irradiance=mix(cavity,vec3(1.06,1.032,1.022),access)+bounceLift;
     return mix(irradiance,vec3(1.),smoothstep(.454,.5,bounds));
  }
 `;

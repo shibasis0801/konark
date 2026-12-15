@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {Batch,grid,v,mesh,at,dice,col,sin,cos,PI,TAU,smooth,clamp} from './geometry.js';
-import {panels} from './detail.js';
+import {panels,levels} from './detail.js';
 import {clayLamp} from './metal.js';
 import {market as stalls} from './plan.js';
 import {translucent} from './thin.js';
@@ -250,13 +250,13 @@ export function marketStall(stage,m,cotton,earthen,brass,seed,x,y,z,pots,wares){
    metal.cyl(pan.x,pan.y-.022,pan.z,.078,.18,.045,0xdc9c52,24);
    ring(metal,pan.x,pan.y,pan.z,.178,.006,0xe7b566)
  }
- // Leaf toran, knots, marigolds and seed heads follow the dip of the rope.
+ // Leaf toran, knots, jasmine and seed heads follow the dip of the rope.
  for(let i=0;i<2;i++){
    const x1=i?-3.23:.01;
    const curve=t=>v(x1+t*3.22,2.882+.46*(i?t:1-t)-.661*sin(PI*t),2.006);
    rope(reed,curve(0),curve(1),.012,.66,0xb48352,24);
    for(let j=1;j<64;j++){
-      const a=j/64,p=curve(a),tone=j%11<4?0xd88211:j%11<7?0xa9330d:0xe5af3b;
+      const a=j/64,p=curve(a),tone=j%11<4?0xffefc3:j%11<7?0xe593a5:0xfbf1d7;
       cargo.egg(p.x,p.y,p.z,.04,.052,.053,col(tone,.71+.68*rnd()),[0,.4,j*.8],6);
       if(j%3)continue;
       const len=.093+.203*rnd(),slope=(rnd()-.5)*.16;
@@ -278,6 +278,8 @@ export function marketStall(stage,m,cotton,earthen,brass,seed,x,y,z,pots,wares){
  post.put(root,m.wood);textile.put(root,cotton);
  panels(metal,root,brass);panels(cargo,root,earthen);
  const woven=reed.put(root,earthen);
- woven.castShadow=false;
+ woven.castShadow=false;woven.userData.noMirror=true;
+ woven.geometry.computeBoundingBox();
+ levels(woven,woven.geometry.boundingBox,[[68,new T.BufferGeometry()]]);
  return [x+hx,y+1.967,z+1.571,.538]
 }

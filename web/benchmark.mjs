@@ -62,6 +62,10 @@ try{
      const room=['hall','sanctum','dance-hall','village','boat-shed'].includes(view);
      if(room)game.explore(view);
      if(S.quality!==quality){S.quality=quality;p.size()}
+     // This paired experiment always compares a full 8K raster with a 4K
+     // raster reconstructed to 8K. Gameplay starts from a window-dependent
+     // sample count and is measured separately by play.mjs.
+     if(p.paired && quality==='8k')p.inputSize.set(3840,2160);
      const sea=view==='sea'||view==='bay'||view==='approach';
      S.view=sea?'sail':'foot';
      if(!room)Object.assign(game.g,{exploring:false,x:sea?76:12,z:sea?334:view==='gate'?69:36,yaw:sea?.298:0,phase:sea?'sail':view==='gate'?'foot':'flame',speed:sea?8:0,ashore:30,run:sea?8:47,power:1,throttle:1,signal:-50});
@@ -214,11 +218,13 @@ try{
     assert.deepEqual(errors,[])
  }else{
  const rows=[];
+ if(flag('paired'))await within.evaluate(()=>{window.probe.paired=true});
  const only=args.find(s=>s.startsWith('--only='))?.slice(7).split(',');
  const views=only||(flag('look')?['sea','bay','approach','landing','coast','market','gate','court','night','hall','sanctum','village']:null)||(flag('places')?['sea','court','hall','sanctum','village']:flag('route')?['sea','bay','approach']:flag('tour')?['sea','gate','court','landing','market','coast','night']:flag('sea')?['sea']:flag('court')?['court']:['sea','gate','court']);
  for(const view of views)for(const quality of flag('paired')?['7680','8k']:flag('output')?['8k']:flag('native')?['native']:flag('auto')?['auto']:phone||flag('high')?['high']:flag('ultra')?['7680']:flag('quick')?['high','7680']:['high','3840','7680']){
    const run=(frames,stats=false)=>within.evaluate(args=>window.probe.run(...args),[view,quality,frames,stats]);
    const stats=await run(5,true);
+   if(flag('paired'))assert.deepEqual(stats.samples,quality==='8k'?[3840,2160]:[7680,4320]);
    const file=view;
    write(base+'/'+file+'-'+quality+'.json',JSON.stringify(stats,null,1));
    if(flag('stats'))console.log(view,stats.groups,stats.meshes.slice(0,15).map(([k,v])=>k+' '+Math.round(v.tris/1000)+'k').join(', '));

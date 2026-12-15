@@ -142,11 +142,12 @@ export function dunes(group,height,tree,clock,m){
      const fern=ferns?.[list===all?0:all.indexOf(list[0])%2];
      const branch=new T.InstancedMesh(fern?fern[0]:geo,leaf,list.length);
      list.forEach(([matrix,tint],idx)=>{branch.setMatrixAt(idx,matrix);branch.setColorAt(idx,tint)});
-     branch.castShadow=branch.receiveShadow=true;
+     // Tall canopy trees cast shadows; centimetre grass tufts and low scrub receive shadows without burning shadow-map geometry.
+     branch.castShadow=j===2;branch.receiveShadow=true;
      branch.computeBoundingBox();
      const bounds=branch.boundingBox.expandByScalar(j===2?1.6:.7);
      branch.boundingSphere=bounds.getBoundingSphere(new T.Sphere());
-     levels(branch,bounds,fern?[[12,fern[1]],[30,fern[2]],[72,far]]:j===2?[[69,mid],[170,far]]:[[33,mid],[107,far]]);
+     levels(branch,bounds,fern?[[10,fern[1]],[22,fern[2]],[52,far]]:j===2?[[44,mid],[115,far]]:[[22,mid],[68,far]]);
      group.add(branch)
    }
  }
@@ -246,8 +247,8 @@ export function dunes(group,height,tree,clock,m){
    for(let i=0;i<n;i++){
      const a=sown()*TAU,d=.45+reach*Math.sqrt(sown()),k=sown();
      if(k<.4)grow('fern',x+d*cos(a),z+d*sin(a),1.05+.75*sown());
-     else if(k<.72)grow('anthurium',x+d*cos(a),z+d*sin(a),1+.7*sown());
-     else grow('calathea',x+d*cos(a),z+d*sin(a),1.7+1.1*sown())
+     else if(k<.72)grow('sorrel',x+d*cos(a),z+d*sin(a),1+.7*sown());
+     else grow('fern',x+d*cos(a),z+d*sin(a),1.7+1.1*sown())
    }
  };
  function shade(x,z){if(Math.abs(x-12)<150&&z>38)lush(x,z,1.7,2+Math.floor(3*sown()))}
@@ -256,7 +257,7 @@ export function dunes(group,height,tree,clock,m){
    if(q<.42)grow('weed',x,z,2.3+1.5*sown());
    else if(q<.7)grow('sorrel',x,z,5+4*sown());
    else if(q<.9)grow('fern',x,z,.9+.5*sown());
-   else grow('calathea',x,z,1.5+.8*sown())
+   else grow('fern',x,z,1.5+.8*sown())
  }
  for(const [a,b,w,d] of huts)for(let i=0;i<13;i++){
    const side=sown()<.5?-1:1,along=sown()<.6;

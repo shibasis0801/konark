@@ -1,15 +1,17 @@
+import {landing} from './landing.js';
 import {incense} from './incense.js';
 import {dyedCotton,marketStall,stalls} from './market.js';
-import {strew} from './props.js';
-import {panels} from './detail.js';
+import {strew,craft} from './props.js';
+import {surface} from './surface.js';
+import {panels,levels} from './detail.js';
 import * as T from 'three';
 import {v,Batch,grid,at,mesh,dice,col,TAU,PI,mix,smooth,clamp,cos,sin} from './geometry.js';
-import {floorRise} from './plan.js';
+import {floorRise,carving} from './plan.js';
 import {height} from './coast.js';
 import {citizen as sailor,company} from './cast.js';
 import {cloth,flowers,travellers,porters} from './life.js';
 import {parcels,hearth,shrine} from './navigation.js';
-import {lightLevel} from './sea.js';
+import {lightLevel,shore} from './sea.js';
 import {elder} from './keeper.js';
 import {hand} from './hand.js';
 import {lamps} from './firelight.js';
@@ -18,13 +20,14 @@ import {floatShip} from './swell.js';
 import {rescue} from './rescue.js';
 
 export function ground(x,z){
+ if(z>=82&&z<96.5&&Math.abs(x+14.5)<2.55)return Math.max(1.474,height(x,z)+.04);
  if(z>83.8&&Math.abs(x-12)<2.25)return Math.max(1.42,height(x,z)+.045);
  if(z>56&&Math.abs(x)<100)return height(x,z)+.04;
  return (Math.abs(x-10)>89?height(x,z):5)+.065+floorRise(x,z)
 }
 import {bellMetal,tallLamp as brazier,clayLamp,oilBowl} from './metal.js';
 export function fire(group,points,time,ignition){
- // Each flame and its scattering halo occupy the same depth-tested billboard.
+ // Multi-zone turbulent blackbody oil-lamp flame & scattering halo billboard.
  const geo=new T.InstancedBufferGeometry().copy(new T.PlaneGeometry(1,1));
  geo.instanceCount=points.length;
  geo.setAttribute('wick',new T.InstancedBufferAttribute(new Float32Array(points.flatMap(a=>a.slice(0,4))),4));
@@ -35,30 +38,56 @@ export function fire(group,points,time,ignition){
        attribute vec4 wick;
        attribute float delay;
        uniform float time,ignition;
-       varying float spark,phase;
+       varying float spark,phase,seed;
        varying vec2 tex;
        void main(){
          vec4 p=modelViewMatrix*vec4(wick.xyz,1.);
-         phase=wick.x*15.72+wick.z*11.3+time*9.42;
+         seed=fract(sin(wick.x*127.1+wick.z*311.7+wick.y*74.7)*43758.5453);
+         phase=seed*62.83+time*(7.4+3.2*seed);
          spark=smoothstep(delay,delay+.23,ignition);
-         float scale=wick.w*(1.+.063*sin(phase)+.087*cos(1.94*phase));
-         p.xy+=(position.xy+vec2(0.,.043))*scale*2.8;
+         float breath=1.+.075*sin(phase)+.055*cos(1.73*phase+seed*9.)+.032*sin(3.1*phase);
+         float scale=wick.w*breath;
+         p.xy+=(position.xy+vec2(0.,.055))*scale*2.9;
          gl_Position=projectionMatrix*p;tex=uv-.5;
        }`,
     fragmentShader:`
-       varying float spark,phase;
+       varying float spark,phase,seed;
        varying vec2 tex;
+       float fHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+       float fNoise(vec2 p){
+         vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+         return mix(mix(fHash(i),fHash(i+vec2(1.,0.)),f.x),mix(fHash(i+vec2(0.,1.)),fHash(i+1.),f.x),f.y);
+       }
        void main(){
           vec2 p=tex;
           float d=length(p);
-          p.x+=max(p.y+.015,0.)*(.185*sin(phase)+.14*sin(p.y*51.-phase)-.162);
-          p.x*=1.+max(0.,p.y*16.);
-          float f=length(p*vec2(3.4,.89));
-          float b=1.-smoothstep(.003,.031,length((p+vec2(0.,.021))*vec2(2.68,1.46)));
-          float rim=1.-smoothstep(.007,.03,length((p+vec2(.0,.029))*vec2(2.16,1.94)));
-          float tip=pow(1.-smoothstep(.0,.058,f),.77);
-          vec3 c=vec3(1.,.3,.039)*(2.89*tip+exp(-d*14.)*.448)+vec3(3.34,2.07,.662)*b;
-          c=mix(c,vec3(.11,.17,.48)+.46*c,rim*.917);
+          float h=clamp((p.y+.058)/.185,0.,1.5);
+          // Rising buoyant turbulence & gentle breeze curl unique to each lamp
+          float n1=fNoise(vec2(p.x*22.+seed*11.,p.y*28.-phase*1.15))-.5;
+          float n2=fNoise(vec2(p.x*46.-seed*7.,p.y*58.-phase*2.1))-.5;
+          float sway=(.145*sin(phase*.78+h*3.6)+.085*cos(phase*1.45-h*6.2)+(n1*.22+n2*.11))*max(0.,p.y+.035);
+          vec2 q=vec2(p.x+sway,p.y);
+          // Natural teardrop taper narrowing to licking turbulent tongues at the tip
+          float width=mix(1.,1.+max(0.,q.y)*17.5,.85)*(1.-.18*n1*smoothstep(.25,1.0,h));
+          float shape=length(vec2(q.x*3.35*width,(q.y-.006)*.84+n2*.008*h));
+          // Three physical blackbody combustion zones:
+          // 1) Oxygenated cobalt-blue reaction base right above the cotton wick
+          float blueBase=1.-smoothstep(.005,.029,length((q+vec2(0.,.033))*vec2(2.4,2.2)));
+          // 2) Incandescent white-gold inner core
+          float core=1.-smoothstep(.003,.030,length((q+vec2(0.,.018))*vec2(2.75,1.45)+vec2(n1*.004,0.)));
+          // 3) Turbulent glowing amber-orange mantle & crimson-gold licking tip
+          float mantle=pow(1.-smoothstep(.002,.064,shape+n1*.011*smoothstep(.15,.95,h)),.78);
+          float tipLick=smoothstep(.45,1.15,h)*(1.-smoothstep(.0,.052,shape+n2*.014));
+          // Soft atmospheric light scatter halo around the flame
+          float halo=exp(-d*11.5)*.38+exp(-d*26.)*.34;
+          vec3 c=vec3(1.18,.31,.032)*halo;
+          c+=vec3(1.95,.46,.042)*mantle*1.65;
+          c+=vec3(1.25,.16,.012)*tipLick*1.1;
+          c+=vec3(4.1,2.65,.98)*core;
+          c=mix(c,vec3(.14,.28,.96)+.42*c,blueBase*.82);
+          // Occasional tiny detached flame-tip spark dancing upward
+          float sparkDot=1.-smoothstep(.004,.014,length(q-vec2(n1*.025,.085+.04*fract(phase*.15+seed))));
+          c+=vec3(2.4,.85,.18)*sparkDot*smoothstep(.2,.8,sin(phase*1.7+seed*19.));
           gl_FragColor=vec4(c,spark*(1.-smoothstep(.34,.499,d)));
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -99,6 +128,25 @@ export function harbour(scene,world,ships,m,time,camera){
  const walk=travellers(world,m,time);
  const brass=bellMetal(m);
  const stage=at(world);
+ // Two low timber landings outside the marked approach. The legs continue
+ // below the trough. Keep the playable jetty and its original collision.
+ const abutments=new Batch(1.88),goods=[];
+ for(const x of [28]){
+   const start=shore(x)+2.5;
+   abutments.box(x,.057,start-2.38,2.63,1.84,2.36,0xf0daca);
+   for(let j=0;j<3;j++){
+     const z=start+2.21*j;
+     goods.push({kind:'posts',x,y:-2.35,z,squash:[.989,1,.715]},
+       {kind:'boards',x,y:.927,z,turn:PI*(j%2),squash:[1,1,1.006]});
+   }
+   goods.push({kind:'jar',x:x+.61,y:1.007,z:start+2.28,span:.573,turn:.36},
+     {kind:'jar',x:x+.59,y:1.007,z:start+1.715,span:.467,turn:-.25});
+ }
+ abutments.put(stage,surface(m,'seawall',1.72,.71));
+ goods.push({kind:'jar',x:10.62,y:1.42,z:97.41,span:.622,turn:1.15},
+   {kind:'ewer',x:10.53,y:1.42,z:97.98,span:.582,turn:1.58},
+   {kind:'cup',x:10.95,y:1.42,z:97.81,span:.303});
+ strew(stage,m,goods,{near:6,mid:20,far:118,cell:16});
  const rough=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.79,
     normalMap:m.tex.patina,normalScale:new T.Vector2(.65,.65)});
  rough.onBeforeCompile=s=>{
@@ -242,8 +290,14 @@ export function harbour(scene,world,ships,m,time,camera){
  bundle(details,10.565,1.416,96.562,.749,0x82522f);
  for(const [x,z,k] of [[10.68,89.1,1.09],[10.47,89.83,.84],[10.89,89.611,.611],[13.56,96.63,1.22],[13.15,96.05,.791],[13.65,95.85,.727]])pots(details,x,1.42,z,k);
  const dyed=dyedCotton(m,time),vendors=[],wares=[];
+ const toy=at(stage,carving[0],height(...stalls[0])+.751,carving[1]);
+ strew(toy,m,[{kind:'elephant',x:0,y:0,z:0,span:.18,turn:-.57}],{near:4,mid:9,far:29});
  for(let i=0;i<4;i++){
    const [x,z]=stalls[i],y=height(x,z);
+   strew(stage,m,[
+     {kind:'elephant',x:x+1.49,y:y+.751,z:z+.658,span:.238,turn:.39*i},
+     {kind:'jar',x:x-2.19,y,z:z-.74,span:.61,turn:-.41},
+     {kind:'ewer',x:x-1.71,y,z:z-.715,span:.639,turn:.16}],{near:5,mid:13,far:37,cell:0});
    const lamp=marketStall(stage,m,dyed,rough,brass,i,x,y,z,pots,wares);
    points.push(lamp);m.tentLights.value.push(v(lamp[0],lamp[1],lamp[2]))
    vendors.push([x-.35,y+.015,z-.107,PI+.26*sin(i+2.34),1.012])
@@ -295,8 +349,8 @@ export function harbour(scene,world,ships,m,time,camera){
    const wood=new Batch(2).frame(-px,0,-pz),metal=new Batch().frame(-px,0,-pz);
    for(let j=0;j<6;j++){
    const x=12+s*(.159+.266*j),z=15.986;
-   wood.box(x,12.81,z,.261,6.18,.126,col(0x956645,.844+.096*cos(x*39.73)));
-   for(const e of [-1,1])wood.box(x+e*.114,12.81,z+.061,.022,6.18,.025,0x915b35);
+   wood.box(x,13.13,z,.261,6.82,.126,col(0x956645,.844+.096*cos(x*39.73)));
+   for(const e of [-1,1])wood.box(x+e*.114,13.13,z+.061,.022,6.82,.025,0x915b35);
    for(let k=0;k<11;k++){
      if(j===0)metal.box(12+.806*s,10.043+k*.534,z+.076,1.602,.038,.039,0xc49a52);
      metal.egg(x,10.132+k*.535,z+.111,.048,.047,.04,0xb78535,null,8)
@@ -345,7 +399,7 @@ export function harbour(scene,world,ships,m,time,camera){
  // Hoist and crown pennant, visible even from the outer roadstead.
  wood.cyl(-18,74.37,0,.13,.081,3.56,0xe0b16b,12);
  cloth(stage,m,time,-18,75.41,0,7.16,1.564,.49,0xc33913,.215);
- // Loose marigold petals and leaf cups around the lower lamps.
+ // Loose lotus petals and leaf cups around the lower lamps.
  const bloom=dice(96411);
  for(let i=0;i<1422;i++){
     const s=i%2?1:-1,j=Math.floor(bloom()*21);
@@ -359,12 +413,14 @@ export function harbour(scene,world,ships,m,time,camera){
     if(Math.abs(x-12)>3.35&&z>29.6)continue;
     const scale=.007+.022*bloom(),y=step<0?5.061+.003*bloom():5.003+.188*(step+1)+.002*bloom();
     const u=v(cos(a)*scale,.003,sin(a)*scale),w=v(-sin(a)*scale*.51,.005,cos(a)*scale*.51),p=v(x,y,z);
-    const tint=col([0xe1a423,0xef7b10,0xbf3b0d,0xfbb220,0xf1df9a,0x687232][i%6],.72+.55*bloom());
+    const tint=col([0xfde5c7,0xffc7ca,0xc94662,0xf7a0b5,0xfff5eb,0x687232][i%6],.72+.55*bloom());
     const mid=p.clone();mid.y+=.002;
     for(const s of [-1,1])petals.face(p.clone().sub(u),mid.clone().addScaledVector(w,s),p.clone().add(u),mid,tint)
  }
  wood.put(stage,pier);panels(details,stage,rough);panels(metal,stage,brass);
- petals.put(stage,m.plain,false);
+ const petalMesh=petals.put(stage,m.plain,false);
+ petalMesh.geometry.computeBoundingBox();
+ levels(petalMesh,petalMesh.geometry.boundingBox,[[38,new T.BufferGeometry()]]);
  fire(stage,points,time,lit);incense(stage,points,time,lit);
  const unload=porters(stage,m,bundle,ground);
  const skiff=rescue(scene,stage,ships,m,time,ground);
@@ -384,8 +440,14 @@ export function harbour(scene,world,ships,m,time,camera){
  // The carried lamp is a three dimensional oil bowl, fixed in camera space.
  scene.add(camera);
  const palm=at(camera);
- const bowl=at(palm);bowl.scale.setScalar(.701);
- oilBowl(bowl,brass,m);hand(palm,brass,m);fire(palm,[[.008,.053,.01,.311]],time,lit);
+ const home=landing(world,m,time,ground,fire,palm);
+ const oil=at(palm),bowl=at(oil),gift=at(palm);
+ bowl.scale.setScalar(.701);
+ const handGlow={value:1};
+ oilBowl(bowl,brass,m,time);hand(palm,brass,m,time,handGlow);fire(oil,[[.008,.053,.01,.311]],time,lit);
+ const carved=craft(m).clone();
+ carved.color.setRGB(1.68,1.55,1.43);
+ strew(gift,m,[{kind:'elephant',x:0,y:-.021,z:0,turn:-.53,span:.18}],{far:0,shadow:false,material:carved});
  const ember=new T.PointLight(0xff8229,2.3,5.79,1.78),beaconLight=new T.PointLight(0xffaa4b,0,8.1,1.74);
  scene.add(ember,beaconLight);beaconLight.position.set(12,beacon+1.73,17.62);
  const keeperLight=new T.PointLight(0xff8e30,2.25,5,1.76);stage.add(keeperLight);keeperLight.position.set(hx-.29,hy+1.25,hz+.699);
@@ -403,12 +465,15 @@ export function harbour(scene,world,ships,m,time,camera){
    keeper.rotation.y=near?Math.atan2(hx-g.x,hz-g.z):2.688+.043*sin(t*1.7);
    keeper.rotation.x=near?-.018-.005*sin(t*3.6):.009*sin(t*1.66);
    keeperLight.intensity=1.883+.238*sin(t*11.68);
-   const flame=live&&g.phase==='flame';
-   palm.visible=!!flame;
+   const goodsInHand=home(live?g:null,t);
+   const flame=live&&g.phase==='flame',carry=live&&g.carrying&&!goodsInHand;
+   toy.visible=!live||!g.carrying&&g.offered==null;
+   palm.visible=!!(flame||carry||goodsInHand);oil.visible=!!flame;gift.visible=!!carry;handGlow.value=flame?1:0;
    ember.intensity=flame?1.026+.095*cos(t*24):0;
-   if(flame){
+   if(flame||carry||goodsInHand){
       palm.position.set(Math.min(.257,.195*camera.aspect)+.007*sin(g.stride*3),-.137+.006*sin(g.stride*6),-.463);
       palm.rotation.set(.11+.041*cos(t*1.65),.13,.035*sin(t*2.14));
+      if(carry||goodsInHand){palm.position.y-=.051;palm.position.z-=.106}
       ember.position.copy(palm.position).add(v(0,.128,-.163)).applyMatrix4(camera.matrixWorld)
    }
    beaconLight.intensity=lit.value<0?0:(10.9+.965*sin(11*t))*smooth(0,.52,lit.value);

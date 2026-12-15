@@ -10,6 +10,9 @@ export function stream(textures,onChange){
  const sea=['amber','spectrum','timber','grooves','linen','linenform','faces','sky'];
  const beach=['beach','sandfine','sanddamp','bark','palmbark','thatch','blocks','patina','grain','door','gallery','palmbarkform','thatchform','props','propsform','propsarm'];
  const temple=['stone','relief','carved','wall','elephants','procession','shrine','surya','court'];
+ sea.push('teak','teakform','sack','sackform','coir','coirform','trade','tradeform','tradearm','skyveil');
+ beach.push('bamboo','bambooform','saltwood','saltwoodform','laterite','lateriteform','seawall','seawallform');
+ temple.push('granite','graniteform','redstone','redstoneform');
  const order=[...sea,...beach,...temple];
  const rank=name=>order.includes(name)?order.indexOf(name):100;
  const stages=[sea.length,sea.length+beach.length,order.length,Infinity];

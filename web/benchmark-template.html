@@ -118,7 +118,7 @@ p{max-width:85ch}
 <use href="#spoke" transform="rotate(45)"/><use href="#spoke" transform="rotate(90)"/><use href="#spoke" transform="rotate(135)"/><use href="#spoke" transform="rotate(180)"/><use href="#spoke" transform="rotate(225)"/><use href="#spoke" transform="rotate(270)"/><use href="#spoke" transform="rotate(315)"/></svg>
 <b>KONARK</b><small>The first sign of home</small></a>
 <a class="play" href="https://konark.shibasis.dev/">Play Konark <span aria-hidden="true">↗</span></a></header>
-<div class="title"><h1>A visual benchmark</h1><span>Seven viewpoints &nbsp; / &nbsp; Five game references &nbsp; / &nbsp; 1920 × 1080</span></div>
+<div class="title"><h1>A visual benchmark</h1><span>15 Dec 2026 &nbsp; / &nbsp; Seven viewpoints &nbsp; / &nbsp; Five game references &nbsp; / &nbsp; 1920 × 1080</span></div>
 <nav aria-label="Konark viewpoints"><div id="tabs"></div></nav>
 <main>
 <figure>
@@ -143,19 +143,20 @@ p{max-width:85ch}
 </aside>
 </main>
 <section class="details">
-<div class="line"><h3>Live sailing performance</h3><span class="caption" id="machine"></span></div>
+<div class="line"><h3 id="sailingLabel">Sailing performance</h3><span class="caption" id="machine"></span></div>
 <div class="grid" id="speeds"></div>
+<p class="note" id="temporalSource"></p>
 <p class="note" id="conditions">One continuous Bali approach in a headless browser. Each preset ran for 360 measured updates after 20 warm-up frames. The default temporal 8K ran offshore, fixed 4K in the bay and fixed 8K closest to the pier. The route changes between settings. Use the five matched views below to compare render cost directly. The longest interval at fixed 8K was <span id="slowest"></span>.</p>
 <button id="download" style="color:var(--gold);font-size:14px">Download the 1,080 frame intervals ↓</button>
 </section>
 <section class="details">
-<div class="line"><h3>Ultrawide sailing</h3><span class="caption">3,304 × 1,418 browser window · 2× scale</span></div>
+<div class="line"><h3 id="wideLabel">Ultrawide sailing</h3><span class="caption">3,304 × 1,418 browser window · 2× scale</span></div>
 <div class="grid" id="wide"></div>
 <p class="note" id="wideRun"></p>
 </section>
 <section class="details">
 <div class="line"><h3>8K at five locations</h3><span class="caption">7,680 × 4,320 · time per frame</span></div>
-<p class="note">Both modes use the same camera and simulation steps at each location. Fixed draws 7,680 × 4,320 new samples per frame. Temporal starts with 3,840 × 2,160 and combines detail across frames. Faster results appear as smaller times.</p>
+<p class="note">Both modes use the same camera and simulation steps at each location. Fixed draws 7,680 × 4,320 new samples per frame. This test holds temporal mode at 3,840 × 2,160 samples and combines detail across frames. In play, the sample count varies with the window and frame time.</p>
 <div class="tablewrap"><table>
 <thead><tr><th>Location</th><th>Fixed 8K</th><th>Temporal 8K</th><th>Time saved</th></tr></thead>
 <tbody id="paired"></tbody></table></div>
@@ -170,13 +171,14 @@ p{max-width:85ch}
 <h3>1080p scene comparison</h3>
 <div class="grid">
 <div><b id="range"></b><p>Per frame across seven repeatable camera tests, with full textures loaded and the frame cap off.</p></div>
-<div><b id="delta"></b><p id="deltaCopy">Change in frame time for the fleet view with the new coastal detail and lighting.</p></div>
-<div><b id="exposure"></b><p>Share of near-white pixels in the fleet view. More of the cloud and wake detail survives the bright sky.</p></div>
+<div><b id="delta"></b><p id="deltaCopy">Change in frame time for the fleet view with the new materials, cargo and lighting.</p></div>
+<div><b id="exposure"></b><p>Share of near-white pixels in the fleet view. Look at the cloud edges and wakes to judge how much detail survives the glare.</p></div>
 </div>
 <div class="tablewrap"><table>
 <thead><tr><th>Viewpoint</th><th>Previous</th><th>Current</th><th>Change</th><th>Draw calls</th><th>Triangles</th><th>Previous Y′ &gt; 245</th><th>Current Y′ &gt; 245</th></tr></thead><tbody id="table"></tbody></table></div>
 </section>
 <details><summary>How to read these measurements</summary>
+<p>The seven scene captures and five matched 8K tests preceded the last facial animation changes. Both sailing tests include those changes.</p>
 <p>Both sides of each divider show Konark. The camera, time step, graphics setting and viewport match across builds. The browser drew the original frames with WebGL 2. The viewer uses full-size WebP previews. Measurements use the original PNG captures before compression.</p>
 <p>The five linked game images are individual public frames, including trailer stills and compressed screenshots. Their framing, lighting, resolution, display processing and source hardware differ. Use the links to compare concrete details in each composition. The luma bars describe a frame’s tonal range. A closer number alone cannot establish realism or quality. No commercial game assets appear in Konark.</p>
 <p>For each image, compute Y′ = 0.2126 R′ + 0.7152 G′ + 0.0722 B′ on 8-bit RGB values. Remove paired outer rows while both are almost black (maximum below 13). The bar spans the 5th to 95th percentiles, and the tick marks the median. Near-white pixels have Y′ above 245. This measures encoded brightness, without estimating scene radiance or HDR display brightness.</p>
@@ -189,13 +191,13 @@ p{max-width:85ch}
 <script>
 const data=/* BENCHMARK */;
 const observations={
-  sea:'Wakes and rigging give the two frames a similar share of high-contrast edges. Konark has a brighter sky and much more open sea, which lift the median.',
-  market:'The woven baskets and scalloped cloth add edges. The stall is brighter than the fish market through the middle and upper part of its tonal range.',
-  coast:'The median is close to the boat reference. The darker wood, bright sky and fine rigging give the Konark view a wider tonal span and more sharp transitions.',
-  landing:'The ropes, cargo and birds raise local contrast to just above the street reference. A large patch of bright sky still draws attention away from the beach.',
-  night:'The night scene still has fewer strong edges than the city frame. The ground catches broad pools of amber light. The city frame concentrates its brightest points into smaller areas.',
-  gate:'Edges are more distinct between the shaded doorway and the lit stone. Compare the moving figure with the sand immediately beneath the feet.',
-  court:'The mortar seams and relief around the gate now separate more clearly. Follow the rows of unlit lamps to check the shadow detail.'
+  sea:'The new sails stand out against the sunlit water. Near-white pixels fell from 1.17% to 0.35%. The trailer frame still has more high-contrast edges and much deeper shadows.',
+  market:'Look at the carving on the counter and the grain beneath it. The two market frames have similar local contrast. Sunlight through the awning makes the brightest areas of the Konark stall lighter.',
+  coast:'Konark spans a wider tonal range than the boat reference. Compare the dark timber, fine rigging and reflection of the bright sky.',
+  landing:'The ropes, cargo and birds bring local contrast close to the street reference. Follow the grain along the new boards and look beside the jetty for the timber landings.',
+  night:'The night scene has fewer strong edges than the city frame. The ground catches broad pools of amber light. The city frame concentrates its brightest points into smaller areas.',
+  gate:'The two views have similar local contrast. Look for changes under the market awnings, especially around the posts and roof line.',
+  court:'The brighter upper tones leave more detail visible above the shadowed paving. Follow the seam between two stones towards the stair treads.'
 };
 const shots=[
 {key:'coast',tab:'Shoreline',name:'Along the waterline',
@@ -204,8 +206,8 @@ const shots=[
  gap:'The foam along the beach is still too even. The surf does not yet break independently against each hull.'},
 {key:'sea',tab:'Fleet at sea',name:'Sailing into the sun',
  title:'Grand Theft Auto VI',cue:'Look at the dark waterfront silhouettes under the sunset in the second trailer. The path of light is much narrower than the sky above it.',
- reading:'Follow the pale strip of light from the clouds to the wakes. Softer highlights keep the ships’ rigging visible against the glare. Moving birds give the distant shoreline a sense of scale.',
- gap:'The ships still share a common hull and sail design. More variety in the flotilla would help at this distance.'},
+ reading:'Follow the pale strip of light from the clouds to the wakes. Softer highlights keep the ships’ rigging visible against the glare. Look for the dyed lotus on the nearest sail, then follow its outline through the folds.',
+ gap:'The sail prints and prows vary. The shared hull silhouette and rigging still make the fleet look unusually uniform.'},
 {key:'market',tab:'Market',name:'Under the awnings',title:'The Witcher 3: Wild Hunt',source:'https://witcher.fandom.com/wiki/Fish_Market',cue:'Study the layers of blue cloth, timber, baskets and neighbouring stalls in the Novigrad fish market.',
  reading:'The weighted fabric dips between supports. Look under its edge for the scales, the strands of the baskets, and the overlap of cloth, jars and produce.',
  gap:'Faces, hands and repeated poses are the clearest limits here. The people still read as animated models at close range.'},
@@ -272,16 +274,20 @@ for(const s of shots){
 }
 const times=Object.values(data.scenes).map(t=>t.after.ms);
 $('range').textContent=dec(Math.min(...times))+'–'+ms(Math.max(...times));
-$('machine').textContent=data.machine;
+$('machine').textContent=data.machine.replace(/Chrome \d+/,'Chrome '+data.sailing.browser.split('.')[0]);
+$('sailingLabel').textContent=data.currentTiming?'Live sailing performance':'Earlier build · Sailing performance';
+$('wideLabel').textContent=data.currentTiming?'Ultrawide sailing':'Earlier build · Ultrawide sailing';
 for(const row of data.sailing.samples){
   const box=document.createElement('div');
   box.innerHTML='<span class="caption">'+row.mode+' · '+row.sizes.join(', ')+'</span><b>'+row.fps.toFixed(2)+' fps</b><p>Median '+row.medianMs.toFixed(1)+' ms &nbsp; · &nbsp; P95 '+row.p95Ms.toFixed(1)+' ms</p>';
   $('speeds').append(box);
 }
 $('slowest').textContent=Math.max(...data.sailing.samples[2].intervalsMs).toFixed(1)+' ms';
+const grids=sample=>[...new Set(sample.sampling.map(line=>line.split(' · ')[1]?.replace(' samples','')).filter(Boolean))];
+$('temporalSource').textContent='Temporal 8K kept the output at 7,680 × 4,320. The renderer sampled these resolutions as the ship moved — '+grids(data.sailing.samples[0]).join(', ')+'. Another browser test shared the GPU during the 16:9 run.';
 const wide=data.wide;
 const first=wide.sizes[0];
-const sampleSizes=[...new Set(wide.sampling.map(line=>line.split(' · ')[1]?.replace(' samples','')).filter(Boolean))];
+const sampleSizes=grids(wide);
 for(const [name,headline,caption] of [
    ['Temporal 8K',wide.fps.toFixed(2)+' fps','P95 '+wide.p95Ms.toFixed(1)+' ms over '+wide.count+' intervals'],
    ['Output',first,'Constant throughout the run'],

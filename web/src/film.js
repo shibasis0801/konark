@@ -34,21 +34,21 @@ export function finish(renderer,scene,camera,light){
   // rigging and stone. Filter that lighting separately in motion. The main
   // surface, visibility test, sharpening and display transform stay native.
   const illumination=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,depthBuffer:false});
+  const bounce=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,depthBuffer:false});
   const options={
-    depthWrite:false,depthTest:false,
-    uniforms:{sceneSize:{value:new T.Vector2()},edgeFilter:{value:false},lighting:{value:illumination.texture},lightSize:{value:new T.Vector2()},star:{value:sun},lightLevel,shadowAtlas:{value:null},sunView:{value:key.shadow.matrix},
+    depthWrite:false,depthTest:false,toneMapped:false,
+    uniforms:{sceneSize:{value:new T.Vector2()},edgeFilter:{value:false},lighting:{value:illumination.texture},bounceMap:{value:bounce.texture},lightSize:{value:new T.Vector2()},giSize:{value:new T.Vector2()},star:{value:sun},lightLevel,shadowAtlas:{value:null},sunView:{value:key.shadow.matrix},
       bloom:{value:null},bloomGain:{value:.05},frame:{value:0},skyGlow:air.probe,airBeam:air.beam,airShape:air.shape,airDust:air.dust,
+      toneMappingExposure:{value:renderer.toneMappingExposure},
       unproject:{value:camera.projectionMatrixInverse},eyeWorld:{value:camera.matrixWorld},crop:{value:crop},image:{value:rt.texture},depthMap:{value:rt.depthTexture},res:{value:resolution},nearFar:{value:new T.Vector2(camera.near,camera.far)}},
     vertexShader:`varying vec2 screenUV;
       void main(){screenUV=uv;gl_Position=vec4(position.xy,0.,1.);}`,
     fragmentShader:`
       #include <packing>
-      #ifdef PERCEPTUAL
-        #include <tonemapping_pars_fragment>
-      #endif
-      uniform sampler2D image,depthMap,shadowAtlas,lighting,bloom;
+      #include <tonemapping_pars_fragment>
+      uniform sampler2D image,depthMap,shadowAtlas,lighting,bounceMap,bloom;
       uniform samplerCube skyGlow;
-      uniform vec2 lightSize,sceneSize;
+      uniform vec2 lightSize,giSize,sceneSize;
       uniform mat4 sunView,unproject,eyeWorld;
       uniform vec3 star,airBeam;
       uniform vec4 airShape;
@@ -60,6 +60,25 @@ export function finish(renderer,scene,camera,light){
       vec2 coord;
       float metres(float depth){return nearFar.x*nearFar.y/(nearFar.y-depth*(nearFar.y-nearFar.x));}
       float zAt(vec2 st){return metres(texture2D(depthMap,st).r);}
+      // Jimenez et al. (SIGGRAPH 2016) multi-bounce coloured ambient occlusion:
+      // light reflecting repeatedly inside sandstone carvings and cloth folds
+      // warms and saturates the cavity instead of extinguishing it to neutral grey.
+      vec3 multiBounceAO(float vis,vec3 albedo){
+        vec3 a=2.0404*albedo-.3324;
+        vec3 b=-4.7951*albedo+.6417;
+        vec3 c=2.7552*albedo+.6903;
+        return max(vec3(vis),((vis*a+b)*vis+c)*vis);
+      }
+      // Reference Rec.2020 AgX (Three.js tonemapping_pars_fragment) + Punchy filmic look.
+      // Calibrated for deep cinematic contrast, crisp sunrise amber gradients, rich
+      // velvety Kartika Purnima skies and incandescent oil flames without neon shift.
+      vec3 agxPunchy(vec3 hdr){
+        vec3 c=AgXToneMapping(max(hdr,vec3(0.))*1.19);
+        c=pow(max(c,vec3(0.)),vec3(1.135));
+        float y=dot(c,vec3(.2126,.7152,.0722));
+        c=max(vec3(0.),mix(vec3(y),c,1.15));
+        return clamp(c,0.,1.);
+      }
       // Sea mist lies against the ground and a thinner haze reaches far
       // higher. Both thin exponentially with height, so the amount of air
       // along any ray has a closed form. Nothing is added below the sea.
@@ -86,9 +105,30 @@ export function finish(renderer,scene,camera,light){
         float angle=max(0.,dot(n,d)*inversesqrt(max(r2,.0000001))-.102);
         return angle*(1.-smoothstep(.14,1.,r2/(extent*extent)));
       }
+      // Cosine-weighted screen-space indirect radiance bounce. Samples nearby
+      // visible lit geometry (khondalite walls, sunlit sand, brass/fire glow)
+      // and rejects sky/silhouettes so bounce never leaks across edges.
+      vec3 sampleBounce(vec2 px,vec3 sight,vec3 n,float z,vec2 pixel,float reach){
+        vec2 uvTap=coord+px/res;
+        if(min(uvTap.x,uvTap.y)<.004||max(uvTap.x,uvTap.y)>.996)return vec3(0.);
+        float dRaw=texture2D(depthMap,uvTap).r;
+        if(dRaw>=.99998)return vec3(0.);
+        float depth=metres(dRaw);
+        vec3 d=sight*(depth-z)+vec3(pixel*px*depth,0.);
+        float r2=dot(d,d);
+        if(r2<.0004||r2>reach*reach)return vec3(0.);
+        float invR=inversesqrt(r2);
+        float facing=max(0.,dot(n,d*invR)-.08);
+        if(facing<=0.)return vec3(0.);
+        float atten=(1.-smoothstep(.12,1.,r2/(reach*reach)))/(1.+.28*r2);
+        vec3 rad=texture2D(image,uvTap).rgb;
+        float peak=max(rad.r,max(rad.g,rad.b));
+        if(peak>2.8)rad*=2.8/peak;
+        return rad*(facing*atten);
+      }
       void main(){
         coord=screenUV;
-        #ifdef LIGHTING
+        #if defined(LIGHTING) || defined(BOUNCE)
           // Centring the depth taps prevents horizontal seams when the
           // lighting grid lands exactly between a pair of depth texels.
           coord=(floor(coord*res)+.5)/res;
@@ -102,10 +142,33 @@ export function finish(renderer,scene,camera,light){
         // The sky has no surface. Its light crosses the whole atmosphere.
         float reach=depth<1.?z*length(ray):200000.;
         ray=normalize(ray);
+        #ifdef BOUNCE
+          vec3 indirect=vec3(0.);
+          if(depth<.99998&&z<145.){
+            vec2 pixel=2.*vec2(unproject[0][0],unproject[1][1])/res;
+            float scale=clamp(res.y*crop.w/900.,.84,2.63);
+            vec3 t=tangent(vec2(1.,0.),sight,z),b=tangent(vec2(0.,1.),sight,z);
+            vec3 n=normalize(cross(t,b));
+            float giReach=clamp(.78+.072*z,.85,6.8);
+            float giRad=clamp(giReach/(z*pixel.y),5.,44.*scale);
+            float phase=6.2831853*fract(52.9829189*fract(dot(floor(coord*giSize)+frame*vec2(19.,37.),vec2(.06711056,.00583715))));
+            vec2 dir=vec2(cos(phase),sin(phase));
+            mat2 turn=mat2(-.73737,.67549,-.67549,-.73737);
+            for(int i=0;i<6;i++){
+              float k=(float(i)+.45)/6.;
+              vec2 pos=round(dir*(2.2+k*k*(giRad-2.2)));
+              dir=turn*dir;
+              indirect+=sampleBounce(pos,sight,n,z,pixel,giReach);
+            }
+            indirect*=.23*(1.-smoothstep(65.,145.,z));
+          }
+          gl_FragColor=vec4(indirect,z);
+          return;
+        #endif
         #ifdef RESOLVE
           // Each lighting sample carries its own distance. Blend only the
-          // neighbours on this side of a silhouette, so neither shade nor
-          // a sunbeam leaks across a mast, a sail or a figure.
+          // neighbours on this side of a silhouette, so neither shade, bounce
+          // nor a sunbeam leaks across a mast, a sail or a figure.
           vec2 cell=coord*lightSize-.5,f=fract(cell);
           ivec2 corner=ivec2(floor(cell)),top=ivec2(lightSize)-1;
           vec4 s00=texelFetch(lighting,clamp(corner,ivec2(0),top),0);
@@ -116,37 +179,71 @@ export function finish(renderer,scene,camera,light){
           vec4 w=vec4((1.-f.x)*(1.-f.y),f.x*(1.-f.y),(1.-f.x)*f.y,f.x*f.y)*same;
           float found=w.x+w.y+w.z+w.w;
           float visibility=1.,deficit=0.,dust=0.;
+          vec3 giBounce=vec3(0.);
           if(found>.0001){
             visibility=mix(1.,dot(w,vec4(s00.r,s10.r,s01.r,s11.r))/found,smoothstep(0.,.2,found));
             deficit=dot(w,vec4(s00.g,s10.g,s01.g,s11.g))/found;
             dust=dot(w,vec4(s00.a,s10.a,s01.a,s11.a))/found;
+            // Low-frequency indirect bounce uses single hardware bilinear tap
+            giBounce=texture2D(bounceMap,coord).rgb*smoothstep(0.,.2,found);
           }
         #else
         vec2 pixel=2.*vec2(unproject[0][0],unproject[1][1])/res;
         float scale=clamp(res.y*crop.w/900.,.84,2.63);
         float visibility=1.;
+        vec3 giBounce=vec3(0.);
         if(z<255.){
           vec3 t=tangent(vec2(1.,0.),sight,z),b=tangent(vec2(0.,1.),sight,z);
           vec3 n=normalize(cross(t,b));
           float extent=clamp(.169+.0174*z,.175,1.74);
           float radius=clamp(extent/(z*pixel.y),3.,18.*scale);
           float occ=0.;
-          vec2 offset=vec2(.579,.815);
+          #ifdef LIGHTING
+            float aoPhase=6.2831853*fract(52.9829189*fract(dot(floor(coord*lightSize)+frame*vec2(13.,29.),vec2(.06711056,.00583715))));
+            vec2 offset=vec2(cos(aoPhase),sin(aoPhase));
+            const int AO_DIRS=6;
+            const float AO_SCALE=.198;
+          #else
+            vec2 offset=vec2(.579,.815);
+            const int AO_DIRS=9;
+            const float AO_SCALE=.134;
+          #endif
           mat2 turn=mat2(-.73737,.67549,-.67549,-.73737);
-          for(int i=0;i<9;i++){
-            float k=(float(i)+.381)/9.;
+          for(int i=0;i<AO_DIRS;i++){
+            float k=(float(i)+.381)/float(AO_DIRS);
             vec2 pos=round(offset*(1.1+k*k*(radius-1.1)));
             offset=turn*offset;
             occ+=horizon(pos,sight,n,z,pixel,extent)+horizon(-pos,sight,n,z,pixel,extent);
           }
-          visibility=1.-min(.54,occ*.131)*(1.-smoothstep(112.,255.,z));
+          visibility=1.-min(.56,occ*AO_SCALE)*(1.-smoothstep(112.,255.,z));
+          #ifndef LIGHTING
+          if(depth<.99998&&z<145.){
+            float giReach=clamp(.82+.074*z,.9,7.0);
+            float giRad=clamp(giReach/(z*pixel.y),5.,48.*scale);
+            vec2 dir=vec2(.731,.682);
+            for(int i=0;i<12;i++){
+              float k=(float(i)+.4)/12.;
+              vec2 pos=round(dir*(2.4+k*k*(giRad-2.4)));
+              dir=turn*dir;
+              giBounce+=sampleBounce(pos,sight,n,z,pixel,giReach);
+            }
+            giBounce*=.125*(1.-smoothstep(65.,145.,z));
+          }
+          #endif
         }
         // Estimate broad local contrast from a ring of samples. Reject
         // large ratios so a thin mast never picks up a halo from the sky.
         const vec3 luma=vec3(.213,.715,.072);
         float hereL=dot(texture2D(image,coord).rgb,luma);
         float structure=0.;
-        for(int i=0;i<9;i++){
+        #ifdef LIGHTING
+          const int RING_TAPS=6;
+          const float RING_GAIN=.108;
+        #else
+          const int RING_TAPS=9;
+          const float RING_GAIN=.073;
+        #endif
+        for(int i=0;i<RING_TAPS;i++){
           float a=float(i)*2.4;
           vec2 d=vec2(cos(a),sin(a));
           vec3 c=texture2D(image,coord+d*(1.5+float(i)*1.82)*scale/res).rgb;
@@ -154,7 +251,7 @@ export function finish(renderer,scene,camera,light){
           float relative=(hereL-intensity)/(.053+hereL+intensity);
           structure+=relative*(1.-smoothstep(.38,.822,abs(relative)));
         }
-        visibility*=1.+.073*structure*(1.-smoothstep(.47,1.49,hereL));
+        visibility*=1.+RING_GAIN*structure*(1.-smoothstep(.47,1.49,hereL));
         // Sunlight reaches the eye from lit air only. March the stretch
         // of the ray inside the shadow atlas and total the mist that the
         // temple, the trees and the ships leave in shade.
@@ -171,8 +268,15 @@ export function finish(renderer,scene,camera,light){
           float path=b-a;
           if(path>.01){
             float jitter=fract(52.9829189*fract(dot(floor(st*res*crop.zw)+frame*vec2(47.,17.),vec2(.06711056,.00583715))));
-            float dt=path/18.,tau=opticalDepth(eye.y,ray.y,a);
-            for(int i=0;i<18;i++){
+            #ifdef LIGHTING
+              const int VOL_STEPS=10;
+              float dt=path/10.;
+            #else
+              const int VOL_STEPS=24;
+              float dt=path/24.;
+            #endif
+            float tau=opticalDepth(eye.y,ray.y,a);
+            for(int i=0;i<VOL_STEPS;i++){
               float t=a+(float(i)+jitter)*dt;
               vec3 here=start+t*stepRay;
               float lit=smoothstep(-.0016,-.0004,unpackRGBAToDepth(texture2D(shadowAtlas,here.xy))-here.z);
@@ -180,7 +284,7 @@ export function finish(renderer,scene,camera,light){
               float rho=mist(y)*dt,fade=exp(-tau-.5*rho);
               deficit+=(1.-lit)*rho*fade;
               // Thickest at head height, fading by the top of the tower.
-              dust+=lit*dt*fade*exp(-max(0.,y-5.)*.058)*(1.-smoothstep(.36,.5,max(abs(here.x-.5),abs(here.y-.5))));
+              dust+=lit*dt*fade*exp(-max(0.,y-5.)*.054)*(1.-smoothstep(.36,.5,max(abs(here.x-.5),abs(here.y-.5))));
               tau+=rho;
             }
           }
@@ -190,7 +294,16 @@ export function finish(renderer,scene,camera,light){
           gl_FragColor=vec4(visibility,deficit,z,dust);
         #else
         vec3 hdr=texture2D(image,coord).rgb;
-        hdr*=mix(vec3(.983,1.,1.018),vec3(1.),visibility)*visibility;
+        float surfaceMask=step(depth,.99998);
+        // Approximate surface reflectance tint for multi-bounce AO and SSGI coupling
+        float maxC=max(hdr.r,max(hdr.g,hdr.b));
+        vec3 approxAlbedo=clamp(hdr/max(maxC,.08)*.56,vec3(.09),vec3(.72));
+        vec3 aoColor=mix(vec3(visibility),multiBounceAO(visibility,approxAlbedo),.76);
+        hdr*=mix(vec3(.99,.996,1.01),vec3(1.),visibility)*aoColor;
+        // Add subtle physically grounded indirect radiance bounce (strongest in
+        // open shade and warm khondalite/sandstone enclosures, muted on bright sky/sunlit peaks).
+        float shadeWeight=surfaceMask*(1.-smoothstep(.35,1.65,maxC));
+        hdr+=giBounce*approxAlbedo*.62*shadeWeight;
         // A small four-way high pass preserves weave and stone pores.
         vec2 dx=vec2(1./res.x,0.),dy=vec2(0.,1./res.y);
         vec3 avg=(texture2D(image,coord+dx).rgb+texture2D(image,coord-dx).rgb+
@@ -205,51 +318,59 @@ export function finish(renderer,scene,camera,light){
             hdr+=mix(.231*clamp(contrast,-hdr*.31,hdr*.39),-.258*contrast,edgeMix);
           }else
         #endif
+        #ifdef PERCEPTUAL
+        hdr+=.265*clamp(contrast,-hdr*.34,hdr*.42);
+        #else
         hdr+=.205*clamp(contrast,-hdr*.34,hdr*.39);
+        #endif
         // The air takes light away along the ray and adds the light of
         // the sky behind it. Lit mist adds the sun, strongest toward it.
         float clear=exp(-opticalDepth(eye.y,ray.y,reach)),veil=1.-clear;
         float toSun=dot(ray,star);
-        float forward=.0336/pow(1.5776-1.52*toSun,1.5)+.011*(1.+toSun*toSun);
-        vec3 horizonGlow=textureLod(skyGlow,vec3(ray.x,max(ray.y,0.)*.6+.07,ray.z),2.4).rgb;
-        vec3 domeGlow=textureLod(skyGlow,vec3(0.,1.,0.),5.).rgb;
-        hdr=hdr*clear+mix(horizonGlow,domeGlow,.27)*veil+airBeam*forward*(max(0.,veil-deficit)+dust*airDust);
+        // Dual-lobe Henyey-Greenstein Mie forward scatter for luminous sun shafts
+        float forward=.029/pow(1.6084-1.56*toSun,1.5)+.014/pow(1.1225-.7*toSun,1.5)+.009*(1.+toSun*toSun);
+        vec3 airInscatter=vec3(0.);
+        if(veil>.0015){
+          vec3 horizonGlow=textureLod(skyGlow,vec3(ray.x,max(ray.y,0.)*.6+.07,ray.z),2.4).rgb;
+          vec3 domeGlow=textureLod(skyGlow,vec3(0.,1.,0.),5.).rgb;
+          airInscatter=mix(horizonGlow,domeGlow,.27)*veil;
+        }
+        hdr=hdr*clear+airInscatter+airBeam*forward*(max(0.,veil-deficit)+dust*airDust*1.28);
         // Glare forms inside the lens, after the air.
         hdr=mix(hdr,texture2D(bloom,st).rgb,bloomGain);
         float lum=dot(hdr,vec3(.23,.68,.09));
-        // Saturated highlights go pale gradually. Preserve a small black
-        // pedestal for fine structure in eaves and shaded fabric.
+        // Saturated highlights roll gracefully into AgX. Preserve a clean black
+        // floor for fine carving structure in eaves and shaded fabric.
         float late=clamp(lightLevel-1.,0.,1.);
-        float shoulder=max(0.,lum-1.05);
-        hdr=mix(vec3(lum),hdr,mix(.991,.864,late));
-        // A modest midtone lift without expanding the sun or its reflection.
-        float lit=1.-smoothstep(.28,1.13,lum);
+        float shoulder=max(0.,lum-1.15);
+        hdr=mix(vec3(lum),hdr,mix(1.01,.88,late));
+        // Gentle midtone lift calibrated for AgX Punchy without blowing out sunlit clouds.
+        float lit=1.-smoothstep(.26,1.15,lum);
         float middle=smoothstep(.011,.112,lum);
-        hdr*=(.988+.096*lit+(.165+.44*late)*lit*middle)/(1.+.079*shoulder);
-        hdr+=vec3(.00176,.00221,.00303)*(1.-smoothstep(.024,.23,lum));
-        hdr*=mix(vec3(.942,.999,1.062),vec3(1.045,1.006,.942),smoothstep(.03,.56,lum));
+        hdr*=(1.04+.09*lit+(.15+.42*late)*lit*middle)/(1.+.058*shoulder);
+        hdr+=vec3(.0016,.00205,.00285)*(1.-smoothstep(.024,.23,lum));
+        hdr*=mix(vec3(.956,.998,1.048),vec3(1.038,1.005,.952),smoothstep(.03,.58,lum));
         vec2 off=st-.5;
-        hdr*=1.-.49*pow(dot(off,off),1.14);
-        gl_FragColor=vec4(hdr,1.);
+        hdr*=1.-.38*pow(dot(off,off),1.16);
+        // Unified AgX Punchy filmic display transform across all render paths
+        gl_FragColor=sRGBTransferOETF(vec4(agxPunchy(hdr),1.));
+        gl_FragColor.rgb=(gl_FragColor.rgb-.5)*1.018+.5;
+        float noise=fract(52.982*fract(dot(floor(st*res*crop.zw)+frame*vec2(17.,31.),vec2(.06711056,.00583715))));
+        gl_FragColor.rgb+=(noise-.5)*(
         #ifdef PERCEPTUAL
-          gl_FragColor=sRGBTransferOETF(vec4(ACESFilmicToneMapping(hdr),1.));
+          .0046
         #else
-          #include <tonemapping_fragment>
-          #include <colorspace_fragment>
+          .0088
         #endif
-        gl_FragColor.rgb=(gl_FragColor.rgb-.5)*1.024+.5;
-        #ifndef PERCEPTUAL
-        float noise=fract(52.982*fract(dot(floor(st*res*crop.zw),vec2(.06711056,.00583715))));
-        gl_FragColor.rgb+=(noise-.5)*.0105;
-        #endif
+        );
         #endif
       }`
   };
   const single=new T.ShaderMaterial(options);
-  const scatter=new T.ShaderMaterial({...options,defines:{LIGHTING:1},toneMapped:false});
+  const scatter=new T.ShaderMaterial({...options,defines:{LIGHTING:1}});
+  const gi=new T.ShaderMaterial({...options,defines:{BOUNCE:1}});
   const combine=new T.ShaderMaterial({...options,defines:{RESOLVE:1}});
-  const graded=new T.ShaderMaterial({...options,toneMapped:false,defines:{RESOLVE:1,PERCEPTUAL:1},
-    uniforms:{...options.uniforms,toneMappingExposure:{value:renderer.toneMappingExposure}}});
+  const graded=new T.ShaderMaterial({...options,defines:{RESOLVE:1,PERCEPTUAL:1}});
   const screen=new T.Mesh(new T.PlaneGeometry(2,2),single);
   post.add(screen);
   const u=options.uniforms;
@@ -262,6 +383,7 @@ export function finish(renderer,scene,camera,light){
     // A device that could not keep up draws straight to the screen from here on.
     if(!run.post){renderer.setRenderTarget(null);view(run);return}
     u.nearFar.value.set(camera.near,camera.far);u.edgeFilter.value=fast;
+    u.toneMappingExposure.value=renderer.toneMappingExposure;
     u.bloomGain.value=.052+.05*Math.min(1,Math.max(0,lightLevel.value-1));
     u.frame.value=playing?(u.frame.value+1)%64:0;
     const box=camera.view;
@@ -274,9 +396,9 @@ export function finish(renderer,scene,camera,light){
     if(reconstruct)u.edgeFilter.value=false;
     const area=resolution.x*resolution.y;
     const samples=fast||area>3900000?0:Math.min(4,renderer.capabilities.maxSamples);
-    // Opaque HDR scene colour. The resolve consumes RGB only. Keep RGBA16F
-    // for multisampling and tiled photos, and pack the large gameplay target.
-    const packed=playing&&area>3900000;
+    // Opaque HDR scene colour. Whenever MSAA is off in live play, always pack
+    // to 32-bit R11G11B10F (half the memory bandwidth of RGBA16F at identical HDR precision).
+    const packed=playing&&samples===0;
     const colour=packed?T.RGBFormat:T.RGBAFormat;
     if(samples!==rt.samples||colour!==rt.texture.format){
       rt.dispose();rt.samples=samples;
@@ -298,16 +420,20 @@ export function finish(renderer,scene,camera,light){
     if(playing){
       // Crossing from 3272 to 3072 scene pixels should lower the cost
       // of the wide lighting pass as well. Keep its pitch consistent.
-      const divisor=upscale?Math.max(3,Math.sqrt(area/1870000)):area>17400000?4:area>5800000?3:2;
+      const divisor=upscale?4:area>17400000?4:area>5800000?3:2;
       const w=Math.ceil(resolution.x/divisor),h=Math.ceil(resolution.y/divisor);
-      illumination.setSize(w,h);u.lightSize.value.set(w,h);
+      const gw=Math.max(1,Math.ceil(w/2)),gh=Math.max(1,Math.ceil(h/2));
+      illumination.setSize(w,h);bounce.setSize(gw,gh);u.lightSize.value.set(w,h);u.giSize.value.set(gw,gh);
       screen.material=scatter;
       renderer.setRenderTarget(illumination);
+      renderer.render(post,quadCamera);
+      screen.material=gi;
+      renderer.setRenderTarget(bounce);
       renderer.render(post,quadCamera);
       if(upscale){
         u.bloom.value=glare(rt.texture,resolution.x,resolution.y);
         screen.material=graded;
-        superRes.resolve();
+        superRes.resolve(moved.active);
         return
       }
       if(reconstruct){

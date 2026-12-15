@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {spill,lamps} from './firelight.js';
 import bytes from './cast.bin';
+import {expressions,expressive,eyeContact} from './expression.js';
 import edgePairs from './selvage.json';
 import {Batch,grid,PI,TAU,dice,col,sin,cos,mix,v,clamp,smooth} from './geometry.js';
 import {bind,pose,shadow,trail,follow,crowd,idle,led} from './rig.js';
@@ -26,7 +27,7 @@ const direct=T.ShaderChunk.lights_physical_pars_fragment,lambert='reflectedLight
 if(!direct.includes(lambert))throw Error('Three.js direct lighting has changed');
 const lighting=direct.replace(lambert,`
 	if(fleshy>.5){
-	  const vec3 reach=vec3(.36,.13,.06);
+	  const vec3 reach=vec3(.42,.155,.068);
 	  irradiance=directLight.color*clamp((dot(geometryNormal,directLight.direction)+reach)/(1.+reach),0.,1.);
 	}
 	${lambert}
@@ -66,13 +67,17 @@ export function portrait(s,m){
     vec3 cloth=mix(vec3(.87),fibre*vec3(1.94,2.32,2.58),.72);
     // Slope of the scanned threads in red and green, their height in blue.
     vec3 thread=texture2D(weave,st*5.).rgb;
-    float seen=1.-smoothstep(.0006,.0035,length(fwidth(st)));
-    cloth*=1.+seen*(thread.b-.5)*.5;
+    float seen=1.-smoothstep(.0006,.0038,length(fwidth(st)));
+    // Authentic Odisha handloom warp/weft slub variation and subtle woven kumbha hem detail
+    float warpSlub=.94+.12*sin(st.x*420.+thread.r*5.)*cos(st.y*380.+thread.g*5.);
+    float loomBand=smoothstep(.88,.94,fract(st.y*3.2))*smoothstep(.3,.7,sin(st.x*160.));
+    cloth*=mix(1.,warpSlub,.65*seen)*(1.+seen*(thread.b-.5)*.58);
+    cloth*=mix(vec3(1.),vec3(1.09,1.02,.89),loomBand*.28*seen);
     vec2 p=st*vec2(8192.,4096.);
     float pores=fract(52.982*fract(dot(floor(p),vec2(.06711,.00584))));
     float close=1.-smoothstep(.72,2.2,length(fwidth(p)));
-    tint*=vec3(.94,.995,1.063)*(1.+close*(pores-.5)*.31);
-    vec3 surface=exposed?tint*vec3(1.03,.99,1.02):cloth;
+    tint*=vec3(.96,.995,1.04)*(1.+close*(pores-.5)*.28);
+    vec3 surface=exposed?tint*vec3(1.04,.995,1.01):cloth;
     if(exposed){
       fleshy=1.;
       // Brows, hair by hair, along the ridge above each eye. They are placed
@@ -118,7 +123,8 @@ export function portrait(s,m){
     diffuseColor.rgb*=surface;
   `)
   .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
-    roughnessFactor=exposed?.44+.16*tint.g:ocular?.26:tress?.92:.85;
+    // Natural matte-satin human skin (no plastic vinyl shine), crisp wet cornea, fibrous handloom cloth
+    roughnessFactor=exposed?clamp(.58+.14*tint.g+(pores-.5)*.08,.50,.78):ocular?.065:tress?.88:clamp(.86-(thread.b-.5)*.14,.74,.96);
   `)
   .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
     if(exposed){
@@ -140,10 +146,17 @@ export function portrait(s,m){
   .replace('#include <opaque_fragment>',`
     vec3 worldP=cameraPosition-(vec4(vViewPosition,0.)*viewMatrix).xyz;
     vec3 worldN=(vec4(normal,0.)*viewMatrix).xyz;
-    float rim=pow(1.-max(0.,dot(normal,normalize(vViewPosition))),2.);
-    if(exposed)outgoingLight+=diffuseColor.rgb*vec3(.07,.026,.013)*rim;
-    // Loose fibres catch the light round the edge of a fold.
-    else if(part<1.)outgoingLight*=1.+.34*rim*rim;
+    float ndvC=max(0.,dot(normal,normalize(vViewPosition)));
+    float rim=pow(1.-ndvC,2.2);
+    // Warm human skin translucency & shadow lift; crisp wet-cornea catchlight on eyes;
+    // soft grazing microfiber fuzz (Charlie sheen) on handloom silk-cotton folds.
+    if(exposed)outgoingLight+=diffuseColor.rgb*(vec3(.095,.034,.014)*rim+vec3(.032,.011,.004));
+    else if(ocular){
+      vec3 eyeR=reflect(-normalize(vViewPosition),normal);
+      float catchlight=pow(max(0.,dot(eyeR,normalize(vec3(.35,.68,.62)))),96.)*.95;
+      outgoingLight+=vec3(1.,.96,.90)*catchlight+vec3(.12,.16,.22)*pow(1.-ndvC,3.);
+    }
+    else if(part<1.)outgoingLight*=1.+.42*pow(1.-ndvC,2.8);
     #if NUM_HEMI_LIGHTS > 0
     if(tress){
       float c=dot(normalize(strandAlong+normal*strandLean),normalize(hemisphereLights[0].direction+normalize(vViewPosition)));
@@ -190,12 +203,12 @@ function label(b,from,segs,code,at){
 }
 const tuft=(b,from,segs)=>label(b,from,segs,3,(x,y,u,w)=>[1.01+.98*u,w]);
 export function citizen(b,x,y,z,yaw,scale,cloth,skin,role=''){
- const elder=role==='keeper',load=role==='porter',pose=elder?2:load?1:0;
+ const sister=role==='sister',elder=role==='keeper',load=role==='porter',pose=elder?2:load?1:0;
  const phase=x*75.13+z*26.21+yaw*6.006;
- const trim=sin(phase*5)>.12?0x972a1b:0xe9b960;
- const sash=elder?0xe6752a:cos(phase*1.85)>.34?0x973728:0xf0d69a;
- const coat=elder?0xba5925:sin(phase*8)>.17?col(cloth,.96):0xe2cca1;
- const pigment=col(coat,.98),tone=col(0xffffff,elder?1.01:.81+.216*sin(phase)+.07*cos(phase*13));
+ const trim=sister?0xf4bd6c:sin(phase*5)>.12?0x972a1b:0xe9b960;
+ const sash=sister?0xb32730:elder?0xe6752a:cos(phase*1.85)>.34?0x973728:0xf0d69a;
+ const coat=sister?0x7d232b:elder?0xba5925:sin(phase*8)>.17?col(cloth,.96):0xe2cca1;
+ const pigment=col(coat,.98),tone=col(0xffffff,sister?1.08:elder?1.01:.81+.216*sin(phase)+.07*cos(phase*13));
  const first=b.size;
  // Record which part of the body each run of vertices belongs to, for the skeleton.
  let mark=b.size;
@@ -208,6 +221,12 @@ export function citizen(b,x,y,z,yaw,scale,cloth,skin,role=''){
    const Y=p.getY(i),X=p.getX(i),Z=p.getZ(i);
    if(skin){
      b.buf[k+9]=64+(elder?.5:0)+b.buf[k+9]*.5;
+     if(sister&&Y>1.454){
+       // Keep the eyes and hairline registered to their own meshes.
+       const jaw=smooth(1.462,1.497,Y)*(1-smooth(1.506,1.584,Y));
+       b.buf[k]-=.147*X*jaw;
+       b.buf[k+2]-=.0046*jaw;
+     }
      const occ=Y<.2?.64+Y*1.8:Y>1.44&&Y<1.491?.72:1;
      b.buf[k+6]=tone.r*occ;b.buf[k+7]=tone.g*occ;b.buf[k+8]=tone.b*occ
    }else{
@@ -249,7 +268,7 @@ export function citizen(b,x,y,z,yaw,scale,cloth,skin,role=''){
  }
  // Wound lower garment. A second panel crosses the waistband and creates
  // a real overlapping edge running down into the accordion pleats.
- const hem=elder?.109:.204+.05*sin(phase*5.21);
+ const hem=sister?.097:elder?.109:.204+.05*sin(phase*5.21);
  function fold(u,t,extra=0){
    const a=TAU*u,swirl=a+.166*sin(t*2+a*3)+.183*sin(phase)*t;
    const crease=.011*sin(13*swirl)+.005*sin(23*swirl)+.008*cos(6*swirl);
@@ -284,7 +303,7 @@ export function citizen(b,x,y,z,yaw,scale,cloth,skin,role=''){
  const side=cos(phase*4)>-.25?1:-1;
  const drape=(u,t,lift=0)=>{
    const a=TAU*u,dy=cos(a);
-   const w=.068*(2*t-1),x=side*(.014+.137*dy+w);
+   const w=(sister?.106:.068)*(2*t-1),x=side*(.014+.137*dy+w);
    const r=.177+.009*sin(22*t+sin(a*3))+.006*cos(8*a+2*t)+lift;
    return [x,1.169+.262*dy-w*.33, .006+(r-Math.pow(Math.abs(x),2)*.68)*Math.sign(sin(a))*Math.pow(Math.abs(sin(a)),.55)]
  };
@@ -300,13 +319,13 @@ export function citizen(b,x,y,z,yaw,scale,cloth,skin,role=''){
    const ball=b.size;
    b.egg(cx,eyes,depth,.0177,.0155,.01755,0xffffff,null,16);
    label(b,ball,16,2,(x,y)=>[.5+.49*x,.5+.49*y]);
-   if(elder||sin(phase)>.3){
+   if(elder||sister||sin(phase)>.3){
      const loop=new T.TorusGeometry(.013,.002,5,13);
      b.add(loop,.072*sign,1.543,-.011,1,1.22,1,0xd79a43,[0,.64*sign,0],false);
      loop.dispose()
    }
  }
- const wrapped=elder||cos(phase*2.3)>-.16;
+ const wrapped=!sister&&(elder||cos(phase*2.3)>-.16);
  const turban=elder?0xb83a12:cos(phase*4)>.15?cloth:0xddba87;
  // The cap of hair thins to single strands along the brow.
  let lock=b.size;
@@ -325,6 +344,51 @@ export function citizen(b,x,y,z,yaw,scale,cloth,skin,role=''){
  }else{
    // Oiled hair drawn back into a knot.
    lock=b.size;b.egg(0,1.637,.093,.057,.048,.05,hair,null,24);tuft(b,lock,24);
+ }
+ if(sister){
+   // Centre part, curved locks over the temples and a jasmine-covered
+   // braid drawn forward over the left shoulder.
+   for(const side of [-1,1]){
+     lock=b.size;
+     b.egg(side*.045,1.657,-.018,.048,.078,.112,hair,[.173,0,side*.472],26);
+     tuft(b,lock,26);
+     for(let i=0;i<10;i++){
+       const a=i*.156;
+       b.egg(side*(.078+.013*sin(a)),1.546+.052*cos(a),.018-.106*sin(a),.009,.011,.009,i%4?0xfff1d9:0xfaac53)
+     }
+   }
+   for(let i=0;i<35;i++){
+     const t=i/34,a=t*23,dist=.029-.012*t;
+     const x=-.13-.028*sin(PI*t)+.102*(1-smooth(0,.19,t));
+     const z=.068-.229*smooth(0,.346,t);
+     lock=b.size;
+     b.egg(x+.008*cos(a),1.638-.54*t,z+.006*sin(a),dist,.035,dist,hair,[.37,-a,.337*cos(a)],11);
+     tuft(b,lock,11);
+     if(i%4===0)for(let k=-1;k<=1;k++)b.egg(x+k*.018,1.641-.54*t,z-.022,.012,.01,.011,k?0xffe3c1:0xfff8db)
+   }
+   // A pleated wrap continues the shoulder sash past the waist.
+   const wrap=(u,t)=>{
+     const w=(u-.5)*(.205+.176*t),rise=.017*cos(47*u+1.37*t)+.006*sin(t*12+u*17);
+     return [w-.072+.082*t,1.425-.591*t+.047*u,-.162-.03*sin(t*PI)+rise+.14*w*w]
+   };
+   surface(46,18,wrap,sash);
+   for(const j of [0,.04,.92,.965])surface(2,24,(u,t)=>wrap(j+.021*u,t),trim);
+   b.egg(0,1.633,-.118,.005,.006,.003,0x972026,null,10);
+   for(let i=0;i<17;i++){
+     const a=TAU*i/17;
+     b.egg(.06*cos(a),1.644+.046*sin(a),.105,.012,.011,.014,i%5===0?0xe34a59:0xffedcc,null,8)
+   }
+   for(const d of [-1,1]){
+     b.egg(.082*d,1.531,-.012,.009,.012,.009,0xe9aa47,null,10);
+     for(let k=0;k<4;k++)b.egg((.074+k*.005)*d,1.519,-.012,.003,.004,.004,0xffe7aa)
+   }
+   tag('head');
+   for(let i=0;i<=34;i++){
+     const a=i*PI/34;
+     b.egg(.121*cos(a),1.424-.113*sin(a),-.005-.179*sin(a),.007,.008,.007,i%4?0xe3af61:0xf9dfad)
+   }
+   b.egg(0,1.29,-.184,.014,.022,.005,0xe9b95c,null,12);
+   tag('chest')
  }
  if(elder){
    b.egg(0,1.626,-.123,.0048,.011,.002,0xd66d1b,null,10);
@@ -417,7 +481,7 @@ function uniform(k,c){
    const b=new Batch(),a=k*.619;
    citizen(b,0,0,0,a,1,c,0x915337);
    const g=rigged(b,a);
-   outfits.set(key,[g,simplify(g)])
+   outfits.set(key,[expressions(g),simplify(g)])
  }
  return outfits.get(key)
 }
@@ -438,32 +502,39 @@ export function company(parent,m,time,actors,call=null,id=0,lead=null){
  const candidate=new T.Object3D(),poses=new T.Group();
  const set=call?[0xe3c693,0xa94d27,0xd8a441]:[0xe5a553,0xf1d8ae,0x9d3725,0xd7cd98,0x658a78];
  parent.add(poses);
- const mat=actorMaterial(m);
  const live=s=>{
    s.uniforms.chronos=time;s.uniforms.signal=call||{value:50};s.uniforms.rigIdle=idle;
+   s.uniforms.reunion=lead?.reunion||{value:0};
    if(lead){s.uniforms.drawn=lead.drawn;s.uniforms.rigLead=lead.clip}
  };
- const moves=lead?led:crowd,name=lead?'company-led':'company';
- mat.onBeforeCompile=s=>{portrait(s,m);live(s);pose(s,moves)};
- mat.customProgramCacheKey=()=>name;
- const depth=shadow(name,moves,null,live),path=trail(moves,null,live);
+ const motion=lead?led:crowd;
+ const actorsAt=[expressive(motion),motion].map((moves,level)=>{
+   const name=(lead?'company-led':'company')+(level?'-far':''),mat=actorMaterial(m);
+   mat.onBeforeCompile=s=>{portrait(s,m);live(s);pose(s,moves);if(!level)eyeContact(s)};
+   mat.customProgramCacheKey=()=>name;
+   return {mat,depth:shadow(name,moves,null,live),path:trail(moves,null,live)}
+ });
  for(let i=0;i<set.length;i++){
    const list=actors.filter((a,j)=>(j+id)%set.length===i);
    if(!list.length)continue;
    const lod=new T.LOD(),templates=uniform(i,set[i]),origin=v();
    for(const [x,y,z] of list)origin.add(v(x,y,z));
    lod.position.copy(origin.divideScalar(list.length));
+   // Motion trails only need the skeletal silhouette; share the simplified
+   // non-expressive proxy to cut millions of redundant motion-vector triangles per frame.
+   const coarse=seeded(templates[1],list);
    for(let level=0;level<2;level++){
-     const actor=new T.InstancedMesh(seeded(templates[level],list),mat,list.length);
+     const {mat,depth}=actorsAt[level];
+     const actor=new T.InstancedMesh(level?coarse:seeded(templates[0],list),mat,list.length);
      actor.castShadow=actor.receiveShadow=true;actor.customDepthMaterial=depth;
-     follow(actor,path);
+     follow(actor,actorsAt[1].path,coarse);
      list.forEach(([x,y,z,angle,size],j)=>{
        candidate.position.set(x,y,z).sub(lod.position);
        candidate.rotation.y=angle;candidate.scale.setScalar(size);candidate.updateMatrix();
        actor.setMatrixAt(j,candidate.matrix)
      });
      actor.computeBoundingSphere();
-     lod.addLevel(actor,level?(call?26:33):0,.09)
+     lod.addLevel(actor,level?(call?16:18):0,.09)
    }
    poses.add(lod)
  }

@@ -1,20 +1,24 @@
 import * as T from 'three';
 import packed from './props.bin';
 import shapes from './props.json';
+import trade from './trade.bin';
+import goods from './trade.json';
 import {levels} from './detail.js';
 
 // Rocks, driftwood and market goods photographed and measured for Poly
 // Haven, packed by scan/props.py and scan/props.mjs. Each keeps the colour,
 // relief and roughness of its own scan. One material draws them all.
-const bytes=packed.slice().buffer;
+const store=packed.slice().buffer,imports=trade.slice().buffer;
+for(const list of Object.values(goods))for(const s of list)s.craft=true;
 function decode(shape,k){
+ const bytes=shape.craft?imports:store;
  const cache=shape.decoded??=[];
  if(cache[k])return cache[k];
  const [count,indices,p,u,n,i]=shape.tiers[k];
  return cache[k]={count,pos:new Uint16Array(bytes,p,3*count),uv:new Uint16Array(bytes,u,2*count),normal:new Int8Array(bytes,n,3*count),index:new Uint16Array(bytes,i,indices)}
 }
 // pick in 0..1 chooses among the shapes that were scanned for a kind.
-export const shapeOf=(kind,pick=0)=>{const list=shapes[kind];return list[Math.min(list.length-1,Math.floor(pick*list.length))]};
+export const shapeOf=(kind,pick=0)=>{const list=shapes[kind]||goods[kind];return list[Math.min(list.length-1,Math.floor(pick*list.length))]};
 // Width, height and depth of a shape as it was scanned, in metres.
 export const extent=s=>[s.hi[0]-s.lo[0],s.hi[1]-s.lo[1],s.hi[2]-s.lo[2]];
 export function scanned(m){
@@ -64,8 +68,15 @@ function merge(list,k){
 // near, mid and far are the distances at which a patch takes its second and
 // third models and at which it is no longer drawn. Without far it is always
 // drawn, and the water mirrors it.
-export function strew(group,m,places,{near=9,mid=26,far=80,cell=9,shadow=true}={}){
- const mat=scanned(m),cells=new Map(),none=new T.BufferGeometry();
+export function craft(m){
+ const t=m.tex;
+ return m.craft??=new T.MeshStandardMaterial({map:t.trade,normalMap:t.tradeform,aoMap:t.tradearm,
+    roughnessMap:t.tradearm,metalnessMap:t.tradearm,roughness:1,metalness:.89,
+    vertexColors:true,side:T.DoubleSide})
+}
+export function strew(group,m,places,{near=9,mid=26,far=80,cell=9,shadow=true,material}={}){
+ const mat=material??(goods[places[0]?.kind]?craft(m):scanned(m)),cells=new Map(),none=new T.BufferGeometry();
+ if(places.some(p=>!!goods[p.kind]!==!!goods[places[0].kind]))throw Error('Mixed texture atlases');
  none.setAttribute('position',new T.BufferAttribute(new Float32Array(9),3));none.setDrawRange(0,0);
  for(const p of places){
    p.shape=shapeOf(p.kind,p.pick??0);
@@ -74,7 +85,7 @@ export function strew(group,m,places,{near=9,mid=26,far=80,cell=9,shadow=true}={
    const cy=Math.cos(p.turn??0),sy=Math.sin(p.turn??0),cx=Math.cos(p.lean??0),sx=Math.sin(p.lean??0),cz=Math.cos(p.roll??0),sz=Math.sin(p.roll??0);
    // Rows of the rotation: about z, then about x, then about the vertical.
    p.frame=[cy*cz+sy*sx*sz,sy*sx*cz-cy*sz,sy*cx, cx*sz,cx*cz,-sx, cy*sx*sz-sy*cz,sy*sz+cy*sx*cz,cy*cx];
-   const id=Math.floor(p.x/cell)+4096*Math.floor(p.z/cell);
+   const id=cell?Math.floor(p.x/cell)+4096*Math.floor(p.z/cell):0;
    if(!cells.has(id))cells.set(id,[]);
    cells.get(id).push(p)
  }

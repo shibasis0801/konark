@@ -54,7 +54,7 @@ export function panels(batch,root,material,cast=true){
     if(!sections.has(key))sections.set(key,[[],[],[]]);
     const [near,midrange,far]=sections.get(key);
     for(;cursor<stop;cursor++)near.push(idx[cursor]);
-    sample(midrange,start,nx,ny,2,turned);sample(far,start,nx,ny,5,turned)
+    sample(midrange,start,nx,ny,3,turned);sample(far,start,nx,ny,7,turned)
  }
  for(;cursor<idx.length;cursor++)trim.push(idx[cursor]);
  const add=g=>{const o=new T.Mesh(g,material);o.castShadow=cast;o.receiveShadow=true;root.add(o);return o};
@@ -64,7 +64,28 @@ export function panels(batch,root,material,cast=true){
    if(near.length<2400||far.length>.86*near.length)continue;
    const tiers=[indexed(source,mid),indexed(source,far)];
    for(const g of tiers){g.boundingSphere=high.boundingSphere;g.boundingBox=box}
-   levels(o,box,[[16,tiers[0]],[52,tiers[1]]])
+   levels(o,box,[[11,tiers[0]],[30,tiers[1]]])
+ }
+}
+// Partition a large static architectural batch into local 3D spatial cells
+// sharing one vertex buffer so camera and near-shadow frustums cull unseen faces.
+export function spatial(batch,root,material,cell=26,cast=true,order=0,noMirror=false){
+ const source=batch.build(),idx=source.index.array,p=source.attributes.position;
+ const a=p.array,stride=p.data.stride,off=p.offset,buckets=new Map();
+ for(let i=0;i<idx.length;i+=3){
+   const i0=idx[i]*stride+off,i1=idx[i+1]*stride+off,i2=idx[i+2]*stride+off;
+   const x=(a[i0]+a[i1]+a[i2])/3,y=(a[i0+1]+a[i1+1]+a[i2+1])/3,z=(a[i0+2]+a[i1+2]+a[i2+2])/3;
+   const key=Math.floor(x/cell)+Math.floor(z/cell)*512+Math.floor(y/cell)*262144;
+   let list=buckets.get(key);
+   if(!list){list=[];buckets.set(key,list)}
+   list.push(idx[i],idx[i+1],idx[i+2])
+ }
+ for(const ids of buckets.values()){
+   const g=indexed(source,ids);bounds(g,ids);
+   const o=new T.Mesh(g,material);o.castShadow=cast;o.receiveShadow=true;
+   if(order)o.renderOrder=order;
+   if(noMirror)o.userData.noMirror=true;
+   root.add(o)
  }
 }
 // Use the main eye for every pass. A reflected or shadow camera must never
@@ -80,10 +101,11 @@ export function panels(batch,root,material,cast=true){
 const nothing=g=>g.index?g.index.count===0:!(g.attributes.position?.count>0);
 const reach=[1,.8,.64,.5];
 export function detailControl(scene,camera,handheld=false){
- const parts=[],animated=[],point=new T.Vector3();
+ const parts=[],animated=[],skipMirror=[],point=new T.Vector3();
  let half=0;
  scene.traverse(o=>{
    if(o.screenDetail){parts.push(o);o.screenDetail.mask=o.layers.mask;o.screenDetail.empty=o.screenDetail.ranges.map(r=>nothing(r[1]))}
+   else if(o.userData?.noMirror)skipMirror.push([o,o.layers.mask]);
    if(o.selectInstances)animated.push(o)
  });
  const sift=handheld?sieve(scene,camera):null;
@@ -95,16 +117,19 @@ export function detailControl(scene,camera,handheld=false){
    o.layers.mask=d.gone||d.speck?0:d.mask
  };
  // The water's mirror is rippled and blurred, and is drawn again several
- // times a second. It takes the coarsest tier of every surface that has one.
+ // times a second. It takes the coarsest tier of every surface that has one
+ // and omits sub-pixel carved ornament that vanishes in the wave blur.
  const coarse=on=>{
    for(const o of parts){
      const d=o.screenDetail;
      if(on){
+       if(o.userData?.noMirror){o.layers.mask=0;continue}
        const last=d.ranges.length-1;
        o.geometry=d.ranges[last][1];
        if(d.empty[last])o.layers.mask=0
      }else show(o,d,d.level)
    }
+   for(const [o,mask] of skipMirror)o.layers.mask=on?0:mask;
    sift?.mirror(on)
  };
  let sifted=false;

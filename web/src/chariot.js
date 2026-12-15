@@ -1,6 +1,7 @@
 import * as T from 'three';
 import poses from './horses.bin';
 import {v,col,PI,TAU,cos,sin,clamp,grid,Batch,at,mesh,dice} from './geometry.js';
+import {levels} from './detail.js';
 function figures(m){
  let offset=0;
  return [-1,1].map(sign=>{
@@ -111,10 +112,16 @@ export function chariot(parent,m){
    const g=bodies[j%2].clone();
    g.position.set(x,0,z);g.scale.setScalar(1.028+.022*sin(j*2+side));
    g.rotation.y=-side*(.028+.026*j);
+   g.children[0].userData.noMirror=true;
+   const harness=g.children[1];
+   harness.userData.noMirror=true;
+   if(!harness.geometry.boundingBox)harness.geometry.computeBoundingBox();
+   levels(harness,harness.geometry.boundingBox,[[44,new T.BufferGeometry()]]);
    parent.add(g);
    base.box(x,.123,z,3.97,.243,1.36,0xf3e5d7);
    base.box(x,.06,z,4.024,.089,1.442,0xffeee0)
  }
- base.put(parent,m.rock)
+ base.put(parent,m.rock);
+ return bodies[0]
 }
 

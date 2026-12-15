@@ -44,19 +44,19 @@ async function start(){
  document.getElementById('load').dataset.stage='raising';
  document.getElementById('arrived').textContent='Raising the temple';
  await new Promise(shown=>{requestAnimationFrame(()=>setTimeout(shown));setTimeout(shown,150)});
- const clock={value:1}, light=atmosphere(scene,m,renderer,clock), world=at(scene);
- const precinct=temple(world,m);landscape(world,m,clock);
+ const clock={value:1}, light=atmosphere(scene,m,renderer,clock), world=at(scene), exterior=at(world);
+ const precinct=temple(exterior,m);landscape(exterior,m,clock);
  // The masonry never animates. Only its parent moves at the start of the
  // photo timeline. Avoid recomposing thousands of transforms per pass.
- scene.matrixAutoUpdate=false;world.matrixAutoUpdate=false;
+ scene.matrixAutoUpdate=false;world.matrixAutoUpdate=false;exterior.matrixAutoUpdate=false;
  precinct.traverse(o=>{o.updateMatrix();o.matrixAutoUpdate=false});
- const fishing=strand(world,m,clock);
- const birdsFly=birds(world);
+ const fishing=strand(exterior,m,clock);
+ const birdsFly=birds(exterior);
  const {ships,uniforms,move,peers,helm}=fleet(scene,m,clock);
  const water=ocean(scene,m,uniforms,clock);
  const wake=wakeHistory(renderer,water,uniforms,clock);
- const life=harbour(scene,world,ships,m,clock,camera);
- village(world,m,clock,fire);
+ const life=harbour(scene,exterior,ships,m,clock,camera);
+ village(exterior,m,clock,fire);
  const echo=interiors(world,m,clock,fire);
  skylight(world,m,clock,sun);
  const wakes=water.material.uniforms.motion.value;
@@ -117,7 +117,9 @@ async function start(){
      // Open each shape of window near the same count of fresh samples. A
      // 16:9 output has a third more pixels to fill than the ultrawide one.
      const whole=output8k(innerWidth,innerHeight),pixels=whole.x*whole.y;
-     if(S.game&&pixels!==eightSeed){eightSeed=pixels;eightRate.set(Math.min(.86,Math.sqrt(18800000/pixels)))}
+     const hiHz=screenRate.hz>=100;
+     const seedKey=pixels*(hiHz?2:1);
+     if(S.game&&seedKey!==eightSeed){eightSeed=seedKey;eightRate.set(Math.min(hiHz?.60:.76,Math.sqrt((hiHz?12000000:15400000)/pixels)))}
      const {x,y,w,h}=output8k(innerWidth,innerHeight,S.game?eightRate.ratio:1,S.game?.3:.4);
      inputSize.set(w,h);
      if(canvas.width!==x||canvas.height!==y||renderer.getPixelRatio()!==1)renderer.setDrawingBufferSize(x,y,1);
@@ -310,6 +312,15 @@ async function start(){
    water.material.uniforms.ownHaze.value=draw.post?0:1;scene.fog.density=draw.post?1e-7:mix(.000365,.000762,smooth(.1,.6,S.progress))*(1-.49*smooth(55,205,camera.position.y));water.position.x=camera.position.x;water.position.z=camera.position.z;
    // Don't render the reflected world through the floor of the precinct.
    water.visible=seaVisible(camera,controls.target);
+   // Enclosure occlusion: inside the windowless Inner Sanctum looking away from
+   // the east corridor, skip the entire exterior temple, trees, village and fleet.
+   // Inside the Great Hall, hide the distant sea fleet behind solid stone walls.
+   const cp=camera.position;
+   const inSanctum=S.game&&cp.x>-23.2&&cp.x<-12.8&&Math.abs(cp.z)<5.1&&cp.y>9&&cp.y<19.5&&camera.far<=30;
+   const inHall=S.game&&cp.x>-23.2&&cp.x<27.2&&Math.abs(cp.z)<15.2&&cp.y>9&&cp.y<21;
+   const seaOccluded=S.game&&!water.visible&&cp.z<55;
+   exterior.visible=!inSanctum;
+   for(let si=0;si<ships.length;si++)ships[si].visible=!inSanctum&&!inHall&&!seaOccluded;
    playShadows.value=S.game;
    playShadows.bias.value=eight()?Math.max(-.91,.74*Math.log2(inputSize.x/canvas.width)):0;
    water.material.uniforms.waterBias.value=playShadows.bias.value*.61;
@@ -355,9 +366,14 @@ async function start(){
    requestAnimationFrame(tick);
    screenRate.see(now);
    if(document.hidden||S.busy||refining)return;
-   // Play runs at 60 frames a second. The fluid mode follows a faster
-   // display for as long as the GPU keeps up with it.
-   const hz=!S.game?45:S.quality==='fluid'&&!S.fluid60?Math.max(60,screenRate.hz):thin?.half&&S.quality==='auto'?30:60;
+   if(S.game&&S.quality==='8k'&&screenRate.hz>=100&&eightSeed>0){
+     const whole=output8k(innerWidth,innerHeight);
+     if(eightSeed===whole.x*whole.y)size(true);
+   }
+   // Highest settings (Graphics · 8K) follow the display refresh up to 120 fps
+   // so 120 Hz+ panels get 120 fps at full 8K output. Fluid follows any refresh.
+   const topHz=Math.min(120,Math.max(60,screenRate.hz));
+   const hz=!S.game?45:S.quality==='fluid'&&!S.fluid60?Math.max(60,screenRate.hz):S.quality==='8k'?topHz:thin?.half&&S.quality==='auto'?30:60;
    if(!due(now,hz))return;
    if(S.game&&S.playing&&!dirty&&game.reduced()){lastGame=now;return}
    if(!anim&&walker.update(now))dirty=true;

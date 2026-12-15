@@ -10,7 +10,7 @@ const atlas=JSON.parse(read(root+'/atlas.json','utf8'));
 await engine.ready;
 // [name in the game, scan, most triangles kept in the near model, which of the scan's meshes]
 // A scan with several meshes gives one shape for each, in the order of their names.
-const kinds=[
+const kinds=atlas.kinds??[
  ['boulder','boulder_01',6000],
  ['trunk','dead_tree_trunk',5000],
  ['stone','namaqualand_stones_01',420],
@@ -24,8 +24,9 @@ const kinds=[
  ['pomegranate','food_pomegranate_01',520],['lime','food_lime_01',320],['ginger','food_ginger_01',640],['onion','yellow_onion',400]
 ];
 function load(name){
- const g=JSON.parse(read(`${root}/${name}/${name}_1k.gltf`,'utf8'));
- const bin=read(`${root}/${name}/${g.buffers[0].uri}`);
+ const base=atlas.source||root;
+ const g=JSON.parse(read(`${base}/${name}/${name}_1k.gltf`,'utf8'));
+ const bin=read(`${base}/${name}/${g.buffers[0].uri}`);
  const view=(i,n)=>{
    const a=g.accessors[i],v=g.bufferViews[a.bufferView],T={5126:Float32Array,5123:Uint16Array,5125:Uint32Array}[a.componentType];
    if(!T||v.byteStride&&v.byteStride!==n*T.BYTES_PER_ELEMENT)throw Error('Unexpected layout in '+name);
@@ -34,7 +35,7 @@ function load(name){
  };
  // Each mesh is taken where it was modelled. The scan's own arrangement of
  // its pieces side by side is left behind.
- return g.nodes.filter(n=>n.mesh!==undefined).map(n=>{
+ return g.nodes.filter(n=>n.mesh!==undefined&&(!atlas.kinds||kinds.some(([,id,,part])=>id===name&&(!part||part===n.name)))).map(n=>{
    const p=g.meshes[n.mesh].primitives;
    if(p.length!==1)throw Error('Several materials in '+n.name);
    const a=p[0].attributes;
@@ -73,9 +74,9 @@ const chunks=[],shapes={};let offset=0,near=0,all=0;
 const put=array=>{const b=Buffer.from(array.buffer,array.byteOffset,array.byteLength);chunks.push(b);const at=offset;offset+=b.length;if(offset&1){chunks.push(Buffer.alloc(1));offset++}return at};
 const loaded={};
 for(const [kind,scan,cap,only] of kinds){
- const [u0,v0,u1,v1]=atlas.cells[scan];
+ const [u0,v0,u1,v1]=atlas.cells[atlas.kinds?kind:scan];
  for(const mesh of loaded[scan]??=load(scan)){
-   if(only&&!only.test(mesh.name))continue;
+   if(only&&(typeof only==='string'?mesh.name!==only:!only.test(mesh.name)))continue;
    const lo=[1e9,1e9,1e9],hi=[-1e9,-1e9,-1e9];
    for(let i=0;i<mesh.pos.length;i++){lo[i%3]=Math.min(lo[i%3],mesh.pos[i]);hi[i%3]=Math.max(hi[i%3],mesh.pos[i])}
    let outside=0;
@@ -107,6 +108,7 @@ for(const [kind,scan,cap,only] of kinds){
    console.log(kind.padEnd(12),mesh.name.padEnd(26),'source',String(mesh.ids.length/3).padStart(6),'kept',tiers.map(t=>t[1]/3).join(' / ').padEnd(18),'size',(hi[0]-lo[0]).toFixed(2),(hi[1]-lo[1]).toFixed(2),(hi[2]-lo[2]).toFixed(2))
  }
 }
-write('src/props.bin',Buffer.concat(chunks));
-write('src/props.json',JSON.stringify(shapes));
+const output=atlas.kinds?'src/trade':'src/props';
+write(output+'.bin',Buffer.concat(chunks));
+write(output+'.json',JSON.stringify(shapes));
 console.log('Packed',Object.entries(shapes).map(([k,v])=>k+(v.length>1?' '+v.length:'')).join(', '),'in',offset,'bytes;',near,'triangles near,',all,'in all')

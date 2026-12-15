@@ -1,19 +1,31 @@
 import * as T from 'three';
+import {surface} from './surface.js';
+import {craft} from './props.js';
 import {v,mesh,dice} from './geometry.js';
 import {bellMetal} from './metal.js';
+import {offering} from './plan.js';
+
+// Shared by the row of flames and the hall's reflected light.
+export const votive={value:-1};
 
 // The nearest reflected lamp and the portal of each room can be evaluated
 // locally. No shadow cube or scene-wide point light for each individual wick.
 const bounce=`
  uniform vec4 chamber;
  uniform float sheen;
+ uniform float votiveTime;
+ uniform vec2 giftStand;
  vec3 lampBounce(vec3 ray,vec3 n,vec3 eye,vec3 base,float scale,float phase){
    float r=dot(ray,ray);
    vec3 l=ray*inversesqrt(r+.00001);
    float f=.16+.84*max(0.,dot(n,l));
-   float spec=pow(max(0.,dot(normalize(eye+l),n)),29.+sheen*63.);
+   float isMetal=step(1.1,sheen);
+   float spec=pow(max(0.,dot(normalize(eye+l),n)),mix(29.+sheen*63.,92.,isMetal));
    float heat=.98+.053*sin(cloudTime*10.4+phase)+.027*cos(cloudTime*18.92-phase*7.);
-   return vec3(1.,.436,.126)*(f*base+spec*(vec3(.063)+base*1.72)*sheen)*scale*heat/(.26+r);
+   // Metals reflect dark body + crisp golden firelight specular instead of chalky diffuse bounce
+   vec3 diffPart=f*base*mix(1.,.18,isMetal);
+   vec3 specPart=spec*(vec3(.063)+base*mix(1.72,3.4,isMetal))*sheen;
+   return vec3(1.,.436,.126)*(diffPart+specPart)*scale*heat/(.26+r);
  }
  vec3 innerLight(vec3 p,vec3 n,vec3 eye,vec3 base,vec3 exterior){
    vec3 local=p-chamber.xyz;
@@ -36,6 +48,10 @@ const bounce=`
       sunward=nearGate==a.y?vec3(0.,.68,dir.z):vec3(1.,.68,0.);
       c+=lampBounce(vec3(2.12*dir.x,1.21,7.92*dir.z)-local,n,eye,base,2.86,q.x+q.y*.04);
       c+=lampBounce(vec3(2.13*dir.x,1.08,3.8*dir.z)-local,n,eye,base,2.79,q.y*.29);
+      if(votiveTime>0.){
+         vec3 wick=vec3(giftStand.x,.736,giftStand.y+.21);
+         c+=lampBounce(wick-local,n,eye,base,1.24*smoothstep(0.,.65,votiveTime),.3);
+      }
       if(q.x< -8.8){
          light=.04+.34*smoothstep(-15.,-8.8,q.x);
          edge=1.65-a.y;
@@ -77,10 +93,28 @@ const bounce=`
       outer=.137;
    }
    ao=.53+.47*smoothstep(.01,.87,max(0.,edge)+max(0.,h)*.82);
+   if(mode<1.5 && h<.604){
+      vec2 d=vec2(a.x,q.y)-giftStand;
+      if(h<.06)ao*=.37+.63*smoothstep(-.03,.33,length(max(abs(d)-vec2(.673,.321),0.)));
+      if(h>.59){
+         float foot=min(length(d-vec2(.462,0.))-.069,min(length(d-vec2(-.395,.092))-.051,length(d-vec2(-.412,-.15))-.065));
+         if(q.x<0.||votiveTime>=0.)foot=min(foot,length(d*vec2(.86,1.3))-.035);
+         if(q.x>0.)foot=min(foot,length(vec2(max(0.,abs(d.x)-.27),d.y-.203))-.028);
+         ao*=.43+.57*smoothstep(-.02,.108,foot);
+      }
+   }
    float direct=max(0.,dot(n,normalize(sunward)));
    float up=n.y*.5+.5;
    float fade=1.-.73*smoothstep(3.,15.,h);
    vec3 air=vec3(.124,.097,.081)+vec3(.109,.136,.175)*up;
+   // Historical Konark lime-plaster (chunam) patina: warm trowel mottling,
+   // rising oil-lamp soot toward the corbelled ceiling and damp stone plinth stain.
+   if(sheen<.04){
+      float trowel=.88+.12*sin(local.x*2.9+local.z*2.3)*cos(h*3.7+local.x*1.4)+.07*sin(local.x*9.4-local.z*8.2+h*6.1);
+      float soot=1.-.28*smoothstep(2.4,9.5,h);
+      float damp=1.-.22*(1.-smoothstep(0.,1.35,h));
+      base*=trowel*soot*damp*vec3(.96,.92,.87);
+   }
    if(mode>1.5&&mode<2.5&&sheen<.04)c*=.19;
    c+=fade*base*(air+vec3(.65,.795,1.)*(.29+direct*1.5)*sky*light);
    c+=base*vec3(.116,.068,.024)*(.44+.56*up);
@@ -93,9 +127,17 @@ const bounce=`
       ao*=.36+.64*smoothstep(.12,.8,d);
    }
    if(sheen>1.1){
-      vec3 env=mix(vec3(.076,.026,.012),vec3(.98,.691,.419),smoothstep(-.41,.112,reflected.y));
-      env*=1.-.81*smoothstep(.09,.32,reflected.y);
-      c=c*.38+base*env*(.38+.62*pow(1.-max(dot(eye,n),0.),2.));
+      // Authentic hammered Kalinga bell-metal: deep burnished espresso-bronze body,
+      // sharp molten gold firelight bands, and cool doorway reflection catchlight.
+      float ndv=max(dot(eye,n),0.);
+      float fres=pow(1.-ndv,3.4);
+      float horiz=exp(-pow((reflected.y+.04)/.17,2.));
+      float glint2=exp(-pow((reflected.y-.18)/.08,2.));
+      float azGlint=.45+.55*sin(atan(reflected.z,reflected.x)*4.+cloudTime*1.4);
+      vec3 bronzeBody=base*vec3(.42,.34,.24);
+      vec3 env=mix(vec3(.022,.011,.005),vec3(1.25,.72,.22)*azGlint,horiz)+vec3(.65,.38,.12)*glint2;
+      env+=vec3(.30,.42,.58)*pow(max(0.,dot(reflected,normalize(sunward))),16.)*light*sky;
+      c=c*.78+bronzeBody*env*(.32+1.25*fres);
    }
    return mix(c*ao+exterior*.058,exterior,clamp(outer,0.,.97));
  }
@@ -115,6 +157,8 @@ export function palette(m,x,y,z,kind){
          diffuseColor.rgb*=1.+1.41*smoothstep(.68,.84,vMapUv.y);
       `);
       shader.uniforms.chamber=origin;shader.uniforms.sheen={value:shine};
+      shader.uniforms.votiveTime=votive;
+      shader.uniforms.giftStand={value:new T.Vector2(offering[0]-12,offering[1])};
       shader.fragmentShader=shader.fragmentShader.replace('void main() {',bounce+'\nvoid main() {').replace('#include <opaque_fragment>',`
         outgoingLight=innerLight(bakedPoint-coastOrigin,inverseTransformDirection(normal,viewMatrix),
           normalize(cameraPosition-bakedPoint),diffuseColor.rgb,outgoingLight);
@@ -129,8 +173,10 @@ export function palette(m,x,y,z,kind){
  }
  return {
     stone:stone(m.tex.stone,m.tex.relief,.51,[1.26,1.69,2.4],.085),
-    plaster:stone(m.tex.grain,m.tex.patina,.26,[3.57,3.2,3.32],.029),
-    floor:stone(m.tex.grain,m.tex.patina,.143,[1.74,1.83,1.97],.63),
+    plaster:stone(m.tex.grain,m.tex.patina,.58,[2.48,2.24,2.14],.029),
+    floor:lit(kind>2?surface(m,'redstone',2.12,.46):surface(m,'granite',1.95,.33,.89),.63),
+    goods:()=>lit(craft(m).clone(),.52),
+    surface:(key,light,depth)=>lit(surface(m,key,light,depth),.15),
     bronze:lit(bellMetal(m),1.32),
     tint:lit(new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.79}),.07),
     carving:key=>lit(new T.MeshStandardMaterial({map:m.tex[key],bumpMap:m.tex[key],bumpScale:.003,vertexColors:true,side:T.DoubleSide,roughness:.65}),.175)

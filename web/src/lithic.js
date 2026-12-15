@@ -48,7 +48,8 @@ export function lithic(mat,m,profile='sculpture',source=''){
      vec3 M=mineralPoint;
      vec2 coords=vec2(M.x+.685*M.z,M.y-.48*M.z+.08*M.x);
      vec2 a=coords*vec2(1.51,3.48);
-     float weather=stratum(a*.083)+.49*stratum(a*.337)+.19*stratum(a*1.46)-.84;
+     // Reuse fast 2-octave stratum + cached mineral texture for geological variation
+     float weather=stratum(a*.083)+.52*stratum(a*.35)-.76;
      float ferric=stratum(vec2(a.x*.76,a.y*.18)+.38*weather);
      vec2 gUV=coords*.879+vec2(.21,.018)*weather;
      vec2 gDetail=mat2(4.21,2.61,-2.61,4.21)*coords;
@@ -68,18 +69,38 @@ export function lithic(mat,m,profile='sculpture',source=''){
      diffuseColor.rgb*=clamp(.778+.804*pore+.53*crystal+.245*weather,.57,1.46);
      diffuseColor.rgb*=mix(vec3(.947,.995,1.1),vec3(1.077,.984,.902),ferric);
      diffuseColor.rgb+=vec3(.052,.049,.045)*smoothstep(.31,.61,crystal);
+     // Vertical monsoon weathering streaks strictly on upper tower tiers (skip on lower walls/wheels)
+     if(M.y>9.5){
+       float streak=stratum(vec2(coords.x*2.85+weather*.6,coords.y*.22))*(.55+.45*pore);
+       float rainBand=smoothstep(9.5,24.,M.y)*smoothstep(.34,.76,streak);
+       diffuseColor.rgb*=1.-rainBand*vec3(.14,.15,.16);
+     }
+     // Warm mineral ochre cavity enrichment inside deep carved perforations
+     float cavityDark=1.-smoothstep(.08,.34,lum);
+     diffuseColor.rgb*=mix(vec3(1.),vec3(1.08,.96,.85),cavityDark*.45);
      float nearWall=smoothstep(15.67,15.865,abs(M.z))*(1.-smoothstep(16.48,16.73,abs(M.z)));
      float base=(1.-smoothstep(5.03,5.51+weather*.46,M.y))*nearWall;
      diffuseColor.rgb*=1.-base*vec3(.31,.305,.29);
+   `).replace('#include <roughnessmap_fragment>',`
+     #include <roughnessmap_fragment>
+     // Quartz/garnet flecks and worn khondalite edges catch dry coastal sun while deep carvings stay dusty matte
+     roughnessFactor=clamp(.88-.24*smoothstep(.34,.72,crystal)-.09*smoothstep(.5,.9,pore)+.08*base,.56,.96);
    `).replace('#include <normal_fragment_maps>',`
      #include <normal_fragment_maps>
      // Two layers of grain and chisel pits follow the tangent plane in metres.
-     vec2 fine=texture2D(grainNormal,gDetail).xy*2.-1.;
-     vec2 mid=texture2D(grainNormal,gUV).xy*2.-1.;
-     vec2 grain=(fine*.44+mid*.55)*(1.-smoothstep(9.,41.,length(vViewPosition)));
-     vec3 slopes=mat3(viewMatrix)*vec3(grain.x,grain.y,.685*grain.x-.48*grain.y);
-     normal=normalize(normal+slopes-normal*dot(slopes,normal));
+     float grainFade=1.-smoothstep(9.,38.,length(vViewPosition));
+     if(grainFade>.01){
+       vec2 fine=texture2D(grainNormal,gDetail).xy*2.-1.;
+       vec2 mid=texture2D(grainNormal,gUV).xy*2.-1.;
+       vec2 grain=(fine*.44+mid*.55)*grainFade;
+       vec3 slopes=mat3(viewMatrix)*vec3(grain.x,grain.y,.685*grain.x-.48*grain.y);
+       normal=normalize(normal+slopes-normal*dot(slopes,normal));
+     }
    `).replace('#include <opaque_fragment>',`
+     vec3 worldStoneN=inverseTransformDirection(normal,viewMatrix);
+     // Sunlit khondalite dust settling on upward-facing carved ledges & plinth tops
+     float ledgeDust=smoothstep(.64,.96,worldStoneN.y)*smoothstep(6.,22.,mineralPoint.y);
+     outgoingLight=mix(outgoingLight,outgoingLight*vec3(1.09,1.03,.94)+vec3(.018,.014,.009),ledgeDust*.36);
      outgoingLight+=diffuseColor.rgb*warmth(mineralPoint)*1.57;
      #include <opaque_fragment>
    `);

@@ -1,6 +1,8 @@
 import {translucent} from './thin.js';
-import {panels} from './detail.js';
+import {outfit,printSail} from './shipwright.js';
+import {panels,levels} from './detail.js';
 import * as T from 'three';
+import {departure} from './home.js';
 import {companion} from './courses.js';
 import {floatShip} from './swell.js';
 import {gustWind} from './sea.js';
@@ -20,9 +22,14 @@ export const ports=[
 ];
 const lengths=14;
 export function landfall(p){const d=1-p;return 187*d+1450*d**4}
-const beam=t=>3.08*Math.pow(Math.max(.0004,1-t*t),.7)*(1-.125*t);
-const rail=t=>1.62+(t>0?3.42:2.65)*Math.abs(t)**3.6;
-const pos=(t,h,s)=>v(s*beam(t)*(.55+.57*h-.13*h*h),mix(-1.73+.98*t*t,rail(t),h),-lengths*t);
+// Centre beam, taper of the ends, lift at bow and stern, draught and
+// deep V to full bilge. Keep the rigging, pegs and deck fitted to each hull.
+const offsets=[
+ [3.08,.70,3.42,2.65,1.73,.55],[3.29,.55,3.37,3.77,2.04,.63],
+ [2.87,.84,2.64,3.18,1.38,.38],[3.54,.52,2.88,3.37,2.12,.73],
+ [3.15,.63,3.27,3.10,1.9,.61],[3.37,.58,2.77,2.49,2.19,.74],
+ [2.84,.82,2.43,3.34,1.31,.40]
+];
 const cream=0xf7dfac,brown=0x563425,pitch=0x251912,gold=0xca8e43,coir=0x8a6340;
 function rope(b,a,d,r=.026,c=coir,bow=.12){
   if(!bow){b.beam(a,d,r,c,r,4);return}
@@ -31,13 +38,18 @@ function rope(b,a,d,r=.026,c=coir,bow=.12){
 }
 import {company,contacts} from './cast.js';
 function ship(parent,m,i,time,call){
+ const [breadth,pinch,beak,poop,draught,bilge]=offsets[i];
+ const beam=t=>breadth*Math.pow(Math.max(.0004,1-t*t),pinch)*(1-.125*t);
+ const rail=t=>1.62+(t>0?beak:poop)*Math.abs(t)**3.6;
+ const pos=(t,h,s)=>v(s*beam(t)*(bilge+(1.12-bilge)*h-.13*h*h),mix(-draught+(draught-.75)*t*t,rail(t),h),-lengths*t);
  const [origin,,accent,x,z,scale,yaw]=ports[i],root=at(parent,x,0,z,yaw);
  const hoist=root.userData.hoist={value:1};
  const wind=root.userData.wind={value:new T.Vector3(1,0,i*1.87)};
- root.userData.reefs=[];
+ root.userData.reefs=[];root.userData.oars=[];
  root.name=origin;root.scale.setScalar(scale);
- const hull=new Batch(4.8),join=new Batch(2),rig=new Batch(3.9), cargo=new Batch(),cloth=new Batch(),rand=dice(9842+i*331);
+ const hull=new Batch(4.8),join=new Batch(2),trim=new Batch(2),rig=new Batch(3.9),braids=new Batch(3.9),braidsFar=new Batch(3.9), cargo=new Batch(),cloth=new Batch(),rand=dice(9842+i*331);
  const L=44, H=13;
+ const boards=new Batch(3.75),bales=new Batch(.82);
  for(let j=0;j<L;j++){
    let a=j*2/L-1,b=(j+1)*2/L-1;
    for(let s of [1,-1]){
@@ -50,8 +62,8 @@ function ship(parent,m,i,time,call){
      // forward. Small differences at the turns interrupt the long highlights.
      if(a>.5||j%2===0)for(const t of [.547,.691,.765,.854,.958]){
        const pegs=pos(a,t,s);
-       join.egg(pegs.x-s*.013,pegs.y,pegs.z,.041,.033,.038,0x462b19,null,8);
-       join.egg(pegs.x-s*.043,pegs.y,pegs.z,.025,.022,.023,0xc7a474,null,8);
+       trim.egg(pegs.x-s*.013,pegs.y,pegs.z,.041,.033,.038,0x462b19,null,8);
+       trim.egg(pegs.x-s*.043,pegs.y,pegs.z,.025,.022,.023,0xc7a474,null,8);
      }
      for(let [h,r,c] of [[1,.099,0x653718],[.913,.039,gold],[.832,.056,pitch],[.65,.057,0x53321d]]){
        join.beam(pos(a,h,s),pos(b,h,s),r,c,r,a>.54?12:5);
@@ -66,7 +78,7 @@ function ship(parent,m,i,time,call){
        join.beam(pos(a,.53,s),pos(a,.997,s),.045,brown,.043,4);
        const A=pos(a,.987,s);
        join.beam(A,A.clone().add(v(0,.45,0)),.054,brown);
-       for(let k=0;k<3;k++)join.egg(A.x+s*.021,A.y-.24*k-.16,A.z,.052,.044,.037,gold,null,4)
+       for(let k=0;k<3;k++)trim.egg(A.x+s*.021,A.y-.24*k-.16,A.z,.052,.044,.037,gold,null,4)
      }
      if(j>0&&j<L-1){
        let A=pos(a,1,s),B=pos(b,1,s);A.y+=.39;B.y+=.39;
@@ -74,15 +86,21 @@ function ship(parent,m,i,time,call){
      }
    }
    const deck=t=>1.47+Math.max(0,Math.abs(t)-.58)**2*11;
-   hull.face(v(-beam(a),deck(a),-a*14),v(beam(a),deck(a),-a*14),v(beam(b),deck(b),-b*14),v(-beam(b),deck(b),-b*14),0xe5c499,[a*3.35,.5-beam(a)*.21,a*3.35,.5+beam(a)*.21,b*3.35,.5+beam(b)*.21,b*3.35,.5-beam(b)*.21]);
+   boards.face(v(-beam(a),deck(a),-a*14),v(beam(a),deck(a),-a*14),v(beam(b),deck(b),-b*14),v(-beam(b),deck(b),-b*14),0xf8dfbe,[a*3.35,.5-beam(a)*.21,a*3.35,.5+beam(a)*.21,b*3.35,.5+beam(b)*.21,b*3.35,.5-beam(b)*.21]);
  }
  for(let d of [-1,1]){
-   join.beam(v(0,.09,d*13.67),v(0,d<0?5.78:4.72,d*14.47),.244,brown,.139,18);
-   join.beam(v(0,d<0?5.78:4.72,d*14.47),v(0,d<0?6.1:5.02,d*14.22),.142,gold,.082,18);
+   const stem=rail(-d)+(d<0?.74:.45);
+   join.beam(v(0,.09,d*13.67),v(0,stem,d*14.47),.244,brown,.139,18);
+   join.beam(v(0,stem,d*14.47),v(0,stem+.31,d*14.22),.142,gold,.082,18);
    for(let j=0;j<6;j++)join.cyl(0,rail(-d)+j*.087,d*(14.37+j*.014),.175,.175,.038,j%2?coir:gold,8);
    // Long quarter steering oars.
-   let a=v(1.62*d,3.07,7.65),b=v(3.29*d,.35,12.22),c=v(3.7*d,-.91,13.5);
-   join.beam(a,b,.091,brown);join.beam(b,c,.181,0x51321f,.256)
+   if(d<0&&(i===2||i===6))continue;
+   const q=pos(-.68,1,d),pivot=at(root,q.x,q.y+.14,q.z),blade=new Batch(2.2);
+   const tip=v(1.59*d,-q.y-1.17,4.89),hand=tip.clone().multiplyScalar(-.435);
+   blade.beam(hand,tip,.074,brown,.109,12);
+   for(let j=0;j<7;j++)blade.cyl(0,.086-.028*j,0,.15,.15,.026,coir,10);
+   blade.egg(tip.x*.86,tip.y*.86,tip.z*.86,.102,.287,1.27,0x60361d,[.62,.31*d,0,'YXZ'],14);
+   blade.put(pivot,m.rail);root.userData.oars.push([pivot,d])
  }
  // A pair of timber bitts with reeved, three-strand coir. Geometry is
  // concentrated at the bow where the observer stands in the Deck view.
@@ -99,8 +117,11 @@ function ship(parent,m,i,time,call){
        const q=path.getPointAt(u).addScaledVector(basis.normals[i],x).addScaledVector(basis.binormals[i],y);
        return [q.x,q.y,q.z,null,u*len*.7,v1*.19]
      });
-     rig.add(rope,0,0,0,1,1,1,tint,null,false);rope.dispose()
+     braids.add(rope,0,0,0,1,1,1,tint,null,false);rope.dispose()
    }
+   // Single-strand lightweight proxy for distant ships and rippled water reflections.
+   const coarsePts=path.getPoints(18);
+   for(let j=1;j<coarsePts.length;j++)braidsFar.beam(coarsePts[j-1],coarsePts[j],r*.95,coir,r*.95,5);
  }
  for(let d of [-1,1]){
    const x=.648*d,z=-11.27;
@@ -120,6 +141,10 @@ function ship(parent,m,i,time,call){
    pts.push(v(.361*d,2.075,-10.94),v(.342*d,1.803,-10.45),v(.566*d,1.681,-9.876));
    laid(pts,.048)
  }
+ // Put three-strand braided bow coir on distance LOD: full detail aboard, light tube at range.
+ const braidMesh=braids.put(root,m.rail,false);
+ braidMesh.geometry.computeBoundingBox();
+ levels(braidMesh,braidMesh.geometry.boundingBox,[[16,braidsFar.build()],[52,new T.BufferGeometry()]]);
  // Timber canopy, deck cargo, matting and scale figures.
  for(let s of [-1,1])for(let z of [4.1,6.55,8.9]){
    join.cyl(s*1.78,2.65,z,.081,.071,2.33,brown);
@@ -131,10 +156,10 @@ function ship(parent,m,i,time,call){
    cloth.face(a,b,c,d,j===0||j===15?accent:col(0xc28f50,.93+.1*rand()));
    join.beam(a,d,.043,j%4===0?0x76462b:0xb98146);
  }
- for(let j=0;j<15;j++){
+ for(let j=0;j<[15,12,8,15,13,15,7][i];j++){
    const X=(j%3-1)*.85,Z=4.42+Math.floor(j/3)*.87;
-   cargo.egg(X,1.88,Z,.48,.46,.51,col(0xb88d57,.65+rand()*.48));
-   cargo.cyl(X,2.29,Z,.072,.094,.17,coir,6);
+   bales.egg(X,1.88,Z,.48,.46,.51,col(0xf2d2a5,.65+rand()*.48));
+   bales.cyl(X,2.29,Z,.072,.094,.17,coir,6);
  }
  for(let j=0;j<9;j++){
    let x=(j%3-1)*1.02,z=-5.2-1.01*Math.floor(j/3);
@@ -151,19 +176,19 @@ function ship(parent,m,i,time,call){
      let X=1.84*d,Z=-.83+3.8*i;
      for(let j=0;j<6;j++){
        const g=new T.TorusGeometry(.37-j*.042,.024,5,23);
-       rig.add(g,X,1.528,Z,1,1.34,1,0xb88f61,[PI/2,.01*j,0],false,1,.2);g.dispose()
+       trim.add(g,X,1.528,Z,1,1.34,1,0xb88f61,[PI/2,.01*j,0],false,1,.2);g.dispose()
      }
    }
  }
  for(let j=0;j<6;j++){
    const x=(j%2-.5)*1.16,z=2+Math.floor(j/2)*.65;
-   let terra=col(0xaf6340,.63+.32*rand());
+   let terra=col([0xaf6340,0xe4d3b5,0x846642,0x84a989,0x69422d,0xb59876,0xa07544][i],.63+.32*rand());
    cargo.egg(x,1.809,z,.28,.396,.284,terra,null,12);
    cargo.cyl(x,2.191,z,.125,.078,.176,terra,10);
    cargo.cyl(x,2.284,z,.103,.117,.041,0x774526,10)
  }
- const crew=[],patch=contacts(root,8);
- for(let j=0;j<8;j++){
+ const crew=[],hands=[8,7,6,8,7,8,5][i],patch=contacts(root,hands);
+ for(let j=0;j<hands;j++){
    const [x,z]=[[-2.14,2.66],[2.26,.75],[-.85,-8.45],[.19,-9.18],[1.82,-3.59],[-1.67,9.54],[-2.27,-1.36],[.75,1.18]][j];
    const deck=1.47+.08*Math.max(0,Math.abs(z)-8),yaw=(rand()-.5)*1.53;
    crew.push([x,deck,z,yaw,.94+rand()*.104]);
@@ -200,7 +225,7 @@ function ship(parent,m,i,time,call){
    root.userData.reefs.push([mizzen,(h-floor-1.46)*.88]);
    const angle=turn;
    // The camber and gores belong to the cloth. Yards and sheets stay attached.
-   const sail=grid(126,82,(u,b)=>{
+   const sailMesh=(nx,ny)=>grid(nx,ny,(u,b)=>{
      let a=u*2-1, f=sin(PI*b),w=width*(.465+.059*b-.016*f);
      const edge=Math.abs(a);
      let x=a*w;
@@ -214,6 +239,8 @@ function ship(parent,m,i,time,call){
      const shade=(.76+.214*mix(.12,1,Math.abs(sin(PI*10*u))))*(.82+.165*b)*(.91+.1*cos(TAU*b+u*3.8+i))*(.93+.085*sin(i*.324+u*41.));
      return [x,y,depth,col(tint,shade),u,b];
    });
+   const sail=sailMesh(126,82);
+   sail.computeBoundingBox();
    let mat=m.linen.clone();
    mat.shadowSide=T.FrontSide;
    mat.bumpMap=m.tex.linen;mat.bumpScale=.0034;
@@ -275,9 +302,11 @@ function ship(parent,m,i,time,call){
        outgoingLight*=.77+.27*smoothstep(.01,.255,uv.y);
        outgoingLight*=1.-.17*exp(-abs(uv.x-.49-.135*sin(uv.y*3.141593))*48.);
        #include <opaque_fragment>`);
+     printSail(sh,accent,i,width,h-floor-1.46,sign>0);
    };
    translucent(mat,{pass:.66,tint:[1.14,.93,.66]});
    const panel=mesh(sailGroup,sail,mat,true,true);
+   levels(panel,sail.boundingBox,[[22,sailMesh(40,26)],[62,sailMesh(16,12)]]);
    const depth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,side:T.DoubleSide});
    depth.onBeforeCompile=shapeSail;panel.customDepthMaterial=depth;
    // Long split pennants flutter in the same prevailing wind.
@@ -297,15 +326,20 @@ function ship(parent,m,i,time,call){
 
  const topY=[0,1.22,-.16,1.6,-1.22,.42,-.22][i]+19.2-1.44;
  const span=14.6+[0,-1.24,.89,-2.05,.63,-.72,1.79][i];
- rig.frame(0,0,-1.4,mainTurn);
+ trim.frame(0,0,-1.4,mainTurn);
  for(let j=0;j<=20;j++){
    const a=j/10-1,x=a*.52*span,y=topY+a*.52;
    for(const dx of [-.033,.033]){
-     rig.beam(v(x+dx,y-.25,-.128),v(x+dx,y+.124,-.128),.024,0xdab079,.025,6);
-     rig.beam(v(x+dx,y+.124,-.128),v(x+dx,y+.118,-.327),.026,0xcd9c63,.022,6)
+     trim.beam(v(x+dx,y-.25,-.128),v(x+dx,y+.124,-.128),.024,0xdab079,.025,6);
+     trim.beam(v(x+dx,y+.124,-.128),v(x+dx,y+.118,-.327),.026,0xcd9c63,.022,6)
    }
  }
+ trim.frame();
+ const trimMesh=trim.put(root,m.rail,false);
+ trimMesh.geometry.computeBoundingBox();
+ levels(trimMesh,trimMesh.geometry.boundingBox,[[22,new T.BufferGeometry()]]);
  rig.frame();
+ outfit(root,m,i,accent,boards,bales,join);
  hull.put(root,m.wood);join.put(root,m.rail);panels(rig,root,m.rail,false);cargo.put(root,m.plain);cloth.put(root,m.linen);
  root.traverse(c=>{if(c.isMesh)c.userData.ship=i});
  return root
@@ -317,6 +351,7 @@ export function fleet(scene,m,time){
    call.value=40;gustWind.value.set(sin(.25)*gustPace,cos(.25)*gustPace,t,.55);
    for(const b of ships){
       b.userData.hoist.value=1;
+      for(const [oar] of b.userData.oars)oar.rotation.set(0,0,0);
       b.userData.wind.value.set(1+.056*sin(.98*t+b.position.z*.063),sin(t*.41+b.position.x*.097)*.34,b.userData.wind.value.z);
       for(const [spar] of b.userData.reefs){spar.position.y=0;spar.scale.y=1}
    }
@@ -346,12 +381,24 @@ export function fleet(scene,m,time){
        wakes[i]=sea?clamp(g.speed/6.7):0
      }else{
        const slot=i||g.ship;
-       const peer=companion(peers[slot-1],slot,g.run,t);
+       const peer=companion(peers[slot-1],slot,sea?g.run:Math.max(50,g.run),t);
        x=peer.x;z=peer.z;turn=peer.yaw;
        b.userData.hoist.value=.084+.916*peer.fade;
        wakes[i]=peer.fade*(g.phase==='ready'?.15:1)
      }
+     if(g.release!==null){
+       const slot=i===g.ship?0:i||g.ship;
+       const {a,swing,distance,hoist,wake}=departure(slot,g.run-g.release);
+       turn+=Math.atan2(sin(a-turn),cos(a-turn))*swing;
+       x-=distance*sin(a);z-=distance*cos(a);
+       b.userData.hoist.value=.04+.96*hoist;wakes[i]=wake
+     }
      const relative=(sea&&i===g.ship&&g.phase!=='ready'?g.wind:.25+.22*sin(t*.317+i))-turn;
+     for(const [oar,side] of b.userData.oars){
+       const rudder=i===g.ship?g.rudder:.128*sin(t*.48+i);
+       const stroke=sea&&i===g.ship&&g.rowing?g.power:0;
+       oar.rotation.set(.109*stroke*sin(g.run*3),-.36*rudder+.115*stroke*side*cos(g.run*3),0,'YXZ')
+     }
      const pressure=(.69+.28*cos(relative))*(1+.085*sin(.91*t+z*.026)+.036*cos(1.71*t+i))*(i===g.ship&&g.phase==='sail'?1+.13*g.gust:1);
      b.userData.wind.value.set(pressure,sin(relative),i*1.87+z*.041);
      for(const [spar,span,sheet] of b.userData.reefs){

@@ -33,18 +33,20 @@ export function birds(root){
      const [x,y,u,w]=wing[j];
      return v(x*s,y+h,mix(u,w,a))
    };
-   for(let j=0;j<wing.length-1;j++)for(let k=0;k<3;k++){
-     const a=k/3,d=(k+1)/3,f=j>4?2:j===4?1:k===0?3:0;
-     b.face(at(j,a,k===1?.016:0),at(j+1,a,k===1?.016:0),at(j+1,d,k===0?.016:0),at(j,d,k===0?.016:0),
-          colors[f],null,[.93,1.08,.88,.73])
+   // Smooth tapered cambered wing airfoil & slender overlapping primary tips
+   for(let j=0;j<wing.length-1;j++)for(let k=0;k<4;k++){
+     const a=k/4,d=(k+1)/4,f=j>4?2:j===4?1:k===0?3:0;
+     const camber=t=>.022*Math.sin(t*PI)*(1-.65*j/wing.length);
+     b.face(at(j,a,camber(a)),at(j+1,a,camber(a)),at(j+1,d,camber(d)),at(j,d,camber(d)),
+          colors[f],null,[.94,1.06,.90,.78])
    }
-   for(let k=0;k<19;k++){
-     const j=Math.floor(k/3),u=(k/3)%1;
-     const edge=at(j,.84).lerp(at(j+1,.84),u);
-     const tip=edge.clone().add(v(s*(.033+.051*j/6),-.024,.081-.032*j/6));
-     const gap=v(.029*s,-.004,-.006);
-     b.face(edge.clone().sub(gap),edge.clone().add(gap),tip,tip.clone().addScaledVector(gap,-.54),
-        col(j<3?0xddd9d4:j<5?0x747573:0x343638,.81+.27*cos(k*5)))
+   for(let k=0;k<14;k++){
+     const j=Math.min(wing.length-2,Math.floor(k/2.2)),u=(k/2.2)%1;
+     const edge=at(j,.88).lerp(at(j+1,.88),u);
+     const tip=edge.clone().add(v(s*(.022+.042*j/6),-.012,.052-.018*j/6));
+     const gap=v(.015*s,-.002,-.004);
+     b.face(edge.clone().sub(gap),edge.clone().add(gap),tip,tip.clone().addScaledVector(gap,-.42),
+        col(j<3?0xe2ded8:j<5?0x7b7d7c:0x36393c,.86+.18*cos(k*4)))
    }
  }
  const g=b.build(),count=34;
@@ -53,8 +55,9 @@ export function birds(root){
  g.setAttribute('flight',flap);g.setAttribute('wing',pin);
  const material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
  material.onBeforeCompile=s=>{
-   s.vertexShader='attribute vec3 flight;attribute float wing;\n'+s.vertexShader
+   s.vertexShader='attribute vec3 flight;attribute float wing;varying float vWing;varying vec3 birdView;\n'+s.vertexShader
      .replace('#include <begin_vertex>',`#include <begin_vertex>
+       vWing=wing;
        if(wing<-.5){
          // Legs trail backwards during flight, toes firmly on wood at rest.
          transformed.y+=.085*(1.-flight.z)*smoothstep(.04,.137,-position.y);
@@ -71,7 +74,15 @@ export function birds(root){
          transformed.z+=palm*flight.z*.41;
          transformed.y=mix(transformed.y,.051-.066*palm,flight.z);
        }
-     `)
+     `).replace('#include <project_vertex>',`#include <project_vertex>
+       birdView=-mvPosition.xyz;
+     `);
+   s.fragmentShader='varying float vWing;varying vec3 birdView;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
+     // Soft backlit sunlight transmission through outstretched gull feathers
+     float rimFeather=pow(1.-abs(dot(normal,normalize(birdView))),2.1)*step(.5,vWing);
+     outgoingLight+=diffuseColor.rgb*vec3(.34,.28,.19)*rimFeather;
+     #include <opaque_fragment>
+   `)
  };
  const flock=new T.InstancedMesh(g,material,count);
  flock.frustumCulled=false;root.add(flock);
@@ -86,10 +97,10 @@ export function birds(root){
      let turn=PI-phase,bank=.14+.062*sin(phase*2),pitch=.057*cos(phase);
      let power=smooth(.09,.66,cos(t*1.46+j)),fold=0;
      if(j>=19&&j<28){
-       // Low groups quarter across the incoming boats.
+       // Low groups quarter across the incoming boats with comfortable camera clearance.
        x=18+(t*9+31*j)%285-110;
        z=187+35*sin(j*5.31)+t*.46;
-       y=3.41+.41*(j-19)+2.43*cos(t*.78+j);
+       y=5.6+.46*(j-19)+2.35*cos(t*.78+j);
        turn=-PI*.517;bank=.135*sin(t*.976+j)
      }
      const scale=.693+.119*cos(j*4.341);

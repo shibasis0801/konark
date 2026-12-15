@@ -17,13 +17,13 @@ export function refreshRate(){
  return {
    see(now){
      const dt=now-last;last=now;
-     if(dt<2.5||dt>70)return;
+     if(dt<1.5||dt>70)return;
      gaps.push(dt);
-     if(gaps.length<48)return;
+     if(gaps.length<20)return;
      gaps.sort((a,b)=>a-b);
-     const raw=1000/gaps[9];
+     const raw=1000/gaps[4];
      gaps.length=0;
-     hz=[240,165,144,120,100,90,75,60,50].find(rate=>Math.abs(raw-rate)<rate*.06)??Math.round(raw)
+     hz=[240,165,144,120,100,90,75,60,50].find(rate=>Math.abs(raw-rate)<rate*.07)??Math.min(240,Math.round(raw))
    },
    get hz(){return hz}
  }

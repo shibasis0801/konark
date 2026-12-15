@@ -20,7 +20,7 @@ function traverse(a,b,fast){
 }
 const routes=[
  [[12,108],[12,29],[13.04,29],[13.04,0],[12,0],[12,-37]],
- [[12,0],[-16.68,0]], [[12,0],[80,0],[113,0]],
+ [[12,0],[-16.68,0]], [[12,0],[83,0],[84,2.79],[90,2.79],[92,0],[113,0]],
  [[60,-20],[60,20]],[[60,0],[55,0]],
  [[12,8],[10.72,8]],
  [[-75,0],[-104,0]]
@@ -32,7 +32,7 @@ for(const route of routes)for(let i=1;i<route.length;i++)for(const fast of [fals
     traverse(route[i-1],route[i],fast);traverse(route[i],route[i-1],fast)
 }
 for(const [name,[x,z]] of Object.entries(starts))assert(allowed(x,z),name);
-for(const [x,z] of [[-19.6,.7],[15.8,3.8],[12,17.19],[15.8,12],[55,1],[-56-1.3,19],[14.13,3.8],[-21.77,3.89],[65.17,-6.74],[-56+.08*.92,19+1.76*.92],[-127+1.86,-7-1.44]])assert(!allowed(x,z),'solid '+[x,z]);
+for(const [x,z] of [[87,0],[80,4.23],[68,34],[79,37],[-19.6,.7],[15.8,3.8],[12,17.19],[15.8,12],[55,1],[-56-1.3,19],[14.13,3.8],[-21.77,3.89],[65.17,-6.74],[-56+.08*.92,19+1.76*.92],[-127+1.86,-7-1.44]])assert(!allowed(x,z),'solid '+[x,z]);
 assert.equal(nearby({x:55,z:0}),2);
 assert.equal(place(-18,0),'Sanctum');
 // Flood the same planar collision space from the pier and ensure that every

@@ -6,6 +6,7 @@ import {build} from 'esbuild';
 import {gzipSync} from 'node:zlib';
 import {gunzipSync} from 'three/examples/jsm/libs/fflate.module.js';
 import {predict} from './src/height-codec.js';
+import {credits} from './credits.mjs';
 import {fileURLToPath} from 'node:url';
 process.chdir(path.dirname(fileURLToPath(import.meta.url)));
 const output='./public', media=output+'/media';
@@ -31,7 +32,7 @@ if(!quick)for(const f of fs.readdirSync('assets')){
  if(source.length<280000||n==='skylight'){lite[n]=url;total+=source.length;continue}
  const info=execFileSync('sips',['-g','pixelWidth','-g','pixelHeight',file],{encoding:'utf8'});
  const w=+info.match(/pixelWidth: (\d+)/)[1],h=+info.match(/pixelHeight: (\d+)/)[1];
- const size=Math.min(Math.max(w,h),n==='faces'?2048:n==='amber'?2560:n==='sky'?1600:['carved','spoke04','spoke05','boss','rim','surya','door','props','propsform','propsarm'].includes(n)?1536:800);
+ const size=Math.min(Math.max(w,h),n==='faces'?2048:n==='amber'?2560:n==='sky'?1600:['carved','spoke04','spoke05','boss','rim','surya','door','props','propsform','propsarm','trade','tradeform','tradearm','teak','teakform'].includes(n)?1536:800);
  const preview=execFileSync('cwebp',['-quiet','-m','3','-resize',w>=h?String(size):'0',w>=h?'0':String(size),'-q','85',file,'-o','-'],{maxBuffer:4000000});
  if(preview.length<.82*source.length){full[n]=url;lite[n]=embed(n,preview,'webp');total+=preview.length}
  else{lite[n]=url;total+=source.length}
@@ -56,7 +57,8 @@ for(const inline of [false,true]){
  report.native=JSON.parse(read('benchmark/native.json'));
  report.wide=JSON.parse(read('benchmark/wide.json'));
  report.paired=JSON.parse(read('benchmark/paired.json'));
- if(report.sailing.version!==js||report.wide.version!==js)console.warn('Timing samples refer to a different game build. Rerun the public sailing and ultrawide tests.');
+ report.currentTiming=report.sailing.version===js&&report.wide.version===js;
+ if(!inline&&!report.currentTiming)console.warn('Timing samples refer to a different game build. Rerun the public sailing and ultrawide tests.');
  for(const [view,row] of Object.entries(report.scenes)){
    if(!/^[a-z]+$/.test(view))throw Error('Bad benchmark key');
    for(const side of ['before','after']){
@@ -94,7 +96,7 @@ const weights=Object.fromEntries([[js,gzipSync(fs.readFileSync(output+js),{level
 // request has an address of its own, so that it shares nothing with the one
 // that failed.
 const start='<script>window.konarkShell||function fetchGame(n){var s=document.createElement("script");s.src="'+js+'"+(n?"?again="+n+"-"+Date.now().toString(36):"");s.onerror=function(){s.remove();if(n<3)return setTimeout(fetchGame,700*(n+1),n+1);var l=document.getElementById("load");if(l){l.dataset.stage="lost";l.querySelector("span").textContent="The game did not arrive. Reload to try again.";document.getElementById("arrived").textContent=""}};document.body.appendChild(s)}(0)</script>';
-write('index.html',read('src/page.html').replace('url(/preview.jpg)',prepare?'none':'url(/preview.jpg)').replace('</head>',early+'</head>').replace('/*SIZES*/{}',JSON.stringify(weights)).replace('<!-- APP -->',start).replace('<!-- VIEWS -->',links));
+write('index.html',credits(read('src/page.html')).replace('url(/preview.jpg)',prepare?'none':'url(/preview.jpg)').replace('</head>',early+'</head>').replace('/*SIZES*/{}',JSON.stringify(weights)).replace('<!-- APP -->',start).replace('<!-- VIEWS -->',links));
 write('references/index.html',read('src/index-template.html').replace("const photos=[","const photos="+JSON.stringify(["24 Chariot Wheels, illustrative intricate carving in one at the Konarka Sun Temple.jpg","Closeup of the center of a stone wheel - Konark Sun Temple, Orissa, India.jpg","Konark Sun Temple Statue of Sun God.jpg","Main doorway of Sun Temple, Konark.jpg"]).slice(0,-1)+",").replaceAll('href="Konark.html"','href="/"'));
 write('_headers',`/*
   X-Content-Type-Options: nosniff

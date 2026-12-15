@@ -6,7 +6,7 @@ import {floatShip} from './swell.js';
 import {cloth} from './life.js';
 import {skiffs,huts} from './moorings.js';
 
-export function fishingBoat(parent,m,clock,k){
+export function fishingBoat(parent,m,clock,k,river=false){
  const cable=(b,a,z,r,drop,tone,n)=>{
    let prev=a;
    for(let j=1;j<=n;j++){
@@ -17,8 +17,8 @@ export function fishingBoat(parent,m,clock,k){
  const body=new Batch(1.49),trim=new Batch(.74),line=new Batch(.35),fabric=new Batch();
  const rand=dice(13227+k*9),paint=[0x2d554f,0x853329,0x43332a,0x706448][k%4];
  const p=(t,j,s)=>{
-    const end=Math.abs(t),foot=.631*(1-t*t)+.246*(1-t*t)**.48;
-    return v(s*(.02+foot*(.237+.774*sin(.5*PI*j))),-.347+.942*j+(.536+.12*t)*end**3+end**12*.194,3.98*t)
+    const end=Math.abs(t),foot=(river?.562:.631)*(1-t*t)+.246*(1-t*t)**.48;
+    return v(s*(.02+foot*(.237+.774*sin(.5*PI*j))),-.347+.942*j+(river?.57+.37*t:.536+.12*t)*end**3+end**12*.194,3.98*t)
  };
  // Strakes are separately lifted off the keel, rising faster at the ends.
  for(const s of [-1,1]){
@@ -54,8 +54,8 @@ export function fishingBoat(parent,m,clock,k){
      body.beam(prow,a,.081-.005*j,0xa56134,.079-.005*j,9);prow=a
    }
    for(let j=0;j<6;j++)line.cyl(.633*s,.172+j*.025,-.995,.097,.097,.022,0xc89048,11);
-   body.beam(v(s*1.51,.34,-1.29),v(s*.32,.71,1.51),.029,0xe4bc78,.027,8);
-   body.egg(s*1.625,.283,-1.53,.117,.036,.411,0xc78d4d,[.12,-.384*s,.22],9);
+   if(!river)body.beam(v(s*1.51,.34,-1.29),v(s*.32,.71,1.51),.029,0xe4bc78,.027,8);
+   if(!river)body.egg(s*1.625,.283,-1.53,.117,.036,.411,0xc78d4d,[.12,-.384*s,.22],9);
    // Coir fenders and braided wraps along the inner rail.
    for(let j=0;j<3;j++){
       const t=-.352+.376*j,b=p(t,1,s);
@@ -72,7 +72,7 @@ export function fishingBoat(parent,m,clock,k){
  }
  // Segmented bamboo, a furled cotton sail with gathering bands, stays,
  // a woven cover aft and mooring rope coiled on the thwart.
- if(k%4!==2){
+ if(!river&&k%4!==2){
    const pole=3.21+.179*(k%3);
    body.beam(v(0,-.24,-1.347),v(.059,pole,-1.412),.066,0xe4ac62,.041,8);
    const cap=v(.056,pole-.153,-1.41);
@@ -96,7 +96,7 @@ export function fishingBoat(parent,m,clock,k){
    }
    cloth(parent,m,clock,.03,pole-.153,-1.419,1.14,.341,.164,paint,.112)
  }
- for(let j=0;j<8;j++){
+ if(!river)for(let j=0;j<8;j++){
    const d=.31-.026*j;
    for(let n=0;n<19;n++){
      const p=a=>v(.017+cos(a)*d,.485+j*.008+.008*sin(a*3+j),1.526+sin(a)*d*.6);

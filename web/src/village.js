@@ -4,6 +4,7 @@ import {homes} from './plan.js';
 import {huts} from './moorings.js';
 import {height} from './coast.js';
 import {palette} from './roomlight.js';
+import {strew} from './props.js';
 import {turn} from './rooms.js';
 
 const cane=0xbc8344,wood=0x995a2c,cream=0xfce5be,red=0x94372a,teal=0x165461;
@@ -82,7 +83,10 @@ function furniture(parent,m,clock,fire,x,z,R,kind,serial){
  // A hand-smoothed earthen floor and the plastered inside of each wall.
  const lining=new Batch(1.705);
  const disk=new T.CircleGeometry(R+.08,48);
- lining.add(disk,0,.004,0,1,1,1,0xc69567,[-PI/2,0,0]);disk.dispose();
+ const earth=new Batch(2.4);
+ earth.add(disk,0,.004,0,1,1,1,0xffebce,[-PI/2,0,0]);disk.dispose();
+ earth.put(room,paint.surface('laterite',2.87,.47),false);
+ const shades=new Batch(1.6);
  for(let j=1;j<14;j++){
    const a=j*TAU/14,w=R*Math.tan(PI/14)*2;
    const window=j===3||j===10;
@@ -90,7 +94,11 @@ function furniture(parent,m,clock,fire,x,z,R,kind,serial){
    for(const [y,h] of window?[[.755,.613],[2.24,.46]]:[[1.421,1.857]])
      lining.box(0,y,R-.1,w,h,.043,0xffe6bd);
    for(let k=0;k<4;k++)lining.box(0,.141+k*.077,R-.11,w,.058,.048,k%3?0xaa4722:0x8f2e12);
-   if(window)continue;
+   if(window){
+     shades.frame(0,0,0,a);
+     shades.box(0,1.823,R-.119,w*.96,.341,.039,0xffe4bf);
+     continue
+   }
    for(let i=0;i<11;i++){
      const X=(i-5)*w/11;
      lining.box(X,.635,R-.127,.074,.073,.012,i%2?0xcc7640:0x903922,[0,0,.79])
@@ -103,6 +111,7 @@ function furniture(parent,m,clock,fire,x,z,R,kind,serial){
    b.add(ring,0,2.846+2.344*a,0,1,1,1,wood,[PI/2,0,0]);ring.dispose()
  }
  lining.put(room,paint.plaster,false);
+ shades.put(room,paint.surface('bamboo',1.93,.75),false);
  const colour=[teal,red,0x7c5029,0x215855,0xbb6919][serial%5];
  // Interlocking cane on a rope-bound cot. Bundles of cloth sit at the head.
  const cx=-R+.877;
@@ -133,7 +142,16 @@ function furniture(parent,m,clock,fire,x,z,R,kind,serial){
    b.box(R-.903,.473,s*.856,.076,.94,.097,wood)
  }
  for(const y of [.267,.945])for(let j=0;j<5;j++)b.box(R-.902+j*.099,y,0,.093,.068,1.98,wood);
- for(let j=0;j<4;j++)jar(clay,R-.708,.976,.84-j*.389,.441+.197*r(),col(0xc25928,.68+.68*r()));
+ const wares=[];
+ for(let j=0;j<4;j++){
+   const size=.441+.197*r(),tint=col(0xc25928,.68+.68*r());
+   if(j===0)jar(clay,R-.708,.976,.84,size,tint);
+   else wares.push({kind:j===1?'ewer':j===2?'cup':kind===1?'jar':'elephant',
+     x:R-.708,y:.979,z:.84-j*.411,turn:j===3?-.34:-PI*.5,span:j===1?.44:j===2?.266:.259})
+ }
+ wares.push({kind:'skillet',x:R-.719,y:.301,z:.73,span:.37,turn:-.03},
+    {kind:'spoon',x:R-.701,y:.98,z:-.822,span:.254,turn:.33});
+ strew(room,m,wares,{cell:0,near:4,mid:10,far:20,material:paint.goods(),shadow:false});
  basket(clay,R-.712,.298,.23,.766);jar(clay,R-.751,.302,-.427,.781,0xa25334);
  const back=-R+.566;
  if(kind===0)loom(b,cloth,back,colour);
@@ -232,6 +250,10 @@ export function village(parent,m,clock,fire){
     }
     fire(node,sides.map(s=>[s*(w-.99),1.795,-.41,.65]),clock,{value:1});
     net(cargo,0,-d+.367,2.45);
-    b.put(node,paint.stone);cargo.put(node,paint.tint,false)
+    b.put(node,paint.surface('saltwood',3.4,.91));cargo.put(node,paint.tint,false);
+    strew(node,m,[{kind:'shaft',x:w-1.44,y:.03,z:-d+.28,roll:.34,turn:.18},
+      {kind:'shaft',x:w-1.32,y:.03,z:-d+.29,roll:.19,turn:.33},
+      {kind:'skillet',x:-w+.657,y:.844,z:-.639,span:.37,turn:1.35}],
+      {near:5,mid:14,far:25,material:paint.goods(),cell:0})
  }
 }

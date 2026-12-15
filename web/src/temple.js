@@ -2,10 +2,12 @@ import * as T from 'three';
 import {at,v,PI,TAU,sin,cos,dice,col,mix,clamp,Batch,grid,mesh} from './geometry.js';
 
 import {shrines,bays} from './plan.js';
+import {heritage,terrace} from './heritage.js';
 import {chariot} from './chariot.js';
 import {ornament} from './ornament.js';
 import {paving} from './pavement.js';
 import {reliefs,calibrateWheel} from './reliefs.js';
+import {spatial} from './detail.js';
 // The main axis runs from the sanctuary in the west toward sunrise in the east.
 export function temple(parent,m){
  const group=at(parent,0,5,0), carvings=reliefs(m),decoration=ornament(group,m);
@@ -246,7 +248,10 @@ export function temple(parent,m){
          const a=Math.abs(l)<.21?1.23:Math.abs(l)<.34?1.183:Math.abs(l)<.53?1.11:Math.abs(l)<.73?1.05:1;
          detail.box(l*curr,y+gap*.5,a*curr,.22,gap,.29,sand);
        }
-       if(curr>6)for(let s of [-1,1])idol(detail,s*.8*curr,y,curr*1.066,gap*1.52)
+       if(curr>6)for(let s of [-1,1]){
+         idol(detail,s*.8*curr,y,curr*1.066,gap*1.52);
+         terrace(detail,s*.8*curr,y,curr*1.066,k,(k+(s===1?1:0))%3)
+       }
        detail.frame()
      }
      y+=gap;curr*=.984
@@ -270,7 +275,17 @@ export function temple(parent,m){
     pidha(x,z,10.96,4.98,3.86,[4,3,2],false);crown(x,z,14.82,1.67,2.23,22);
     for(let j of (k===3?[-1,0,1]:[-1,1]))decoration.base(x,z,a+j*PI/2,j===0?12.92:9.31,j===0?4.655:6.46,4.72);
     // A relief after the surviving figure. The three settings are conjectural.
-    decoration.panel('surya',[x,z,a],[0,7.96,5.634,2.31,3.98],[151,30,1445,2137],.805,.552,143,242);
+    if(k===2){
+      decoration.panel('surya',[x,z,a],[0,8.746,5.634,1.83,2.257],[151,30,1445,1353],.805,.492,126,158);
+      detail.frame(x,0,z,a);
+      detail.box(0,6.123,5.955,2.376,.309,.811,body);
+      for(const s of [-1,1]){
+        detail.egg(.31*s,7.562,6.011,.159,.432,.108,sand,[0,0,.462*s]);
+        detail.cyl(.462*s,7.102,6.018,.081,.108,.591,body,12);
+        detail.egg(.488*s,6.788,6.107,.101,.088,.175,sand)
+      }
+      detail.frame()
+    }else decoration.panel('surya',[x,z,a],[0,7.96,5.634,2.31,3.98],[151,30,1445,2137],.805,.552,143,242);
     detail.frame(x,0,z,a);
     detail.box(0,7.94,5.56,2.48,4.19,.14,hollow);
     for(let side of [-1,1]){
@@ -323,7 +338,9 @@ export function temple(parent,m){
  }
  wheels.castShadow=true;wheels.receiveShadow=true;group.add(wheels);carvings.install(group,wheels);
  // Seven sculpted horses in two teams facing east.
- chariot(group,m);
+ const mount=chariot(group,m);
+ mount.position.set(-18,6.145,-24.212);mount.scale.set(.574,.638,.54);
+ group.add(mount);
  // Detached nata mandira and the smaller shrines beyond the main plinth.
  plinth(60,0,20,20,3.51);
  for(let k=0;k<4;k++)decoration.base(60,0,k*PI/2,20,10,3.51);
@@ -402,8 +419,11 @@ export function temple(parent,m){
    for(let i=0;i<3;i++){pillar(48+i*.92,9.46*s,.03,4.5,.29)}
    for(let i=0;i<8;i++)pillar(-35+i*11,39*s,.04,1.49,.21)
  }
- paving(group,m);decoration.finish();
- stone.put(group,m.rock);detail.put(group,m.rock);block.put(group,m.blocks);
+ heritage(group,m);paving(group,m);decoration.finish();
+ // Partition monumental stone batches into 3D spatial cells (sharing one
+ // vertex buffer) so camera and 10.6 m near-shadow frustums cull unseen faces,
+ // and draw solid core walls early for TBDR Early-Z occlusion.
+ spatial(stone,group,m.rock,26,true,-4);spatial(detail,group,m.rock,24,true,0,true);spatial(block,group,m.blocks,32,true,-4);
  figures.put(group,m.rock);dark.put(group,m.plain,false);
  return group
 }

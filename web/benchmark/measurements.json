@@ -1,5 +1,5 @@
 {
-  "machine": "Apple M4 Pro \u00b7 Chrome 156 \u00b7 WebGL 2 via Metal",
+  "machine": "Apple M4 Pro \u00b7 Chrome 159 \u00b7 WebGL 2 via Metal",
   "scenes": {
     "sea": {
       "ref": {
@@ -22,60 +22,68 @@
       "before": {
         "view": "sea",
         "quality": "auto",
-        "ms": 7.19,
-        "submit": 2.6,
-        "calls": 490,
-        "triangles": 4836466,
+        "ms": 14.99,
+        "submit": 2.49,
+        "calls": 811,
+        "triangles": 6108229,
         "width": 1920,
         "height": 1080,
+        "samples": [
+          1869,
+          1051
+        ],
         "runs": [
-          8.17,
-          7.19,
-          7.19
+          14.99,
+          15.35,
+          14.47
         ],
         "size": [
           1920,
           1080
         ],
-        "detail": 13.49,
+        "detail": 8.93,
         "percentiles": [
-          40,
-          113,
-          249,
-          255
+          61,
+          144,
+          237,
+          245
         ],
-        "nearWhite": 6.59,
+        "nearWhite": 1.17,
         "trim": 0,
-        "sha256": "71e39aa0079a332ae56bb5577a7ee9beefa71e70397be8907d773a1ae04ccc85"
+        "sha256": "4fe5b1c1cf8c4d22a87b4769b058225cd4a60f2b89b0d70db764638b7ac111dd"
       },
       "after": {
         "view": "sea",
         "quality": "auto",
-        "ms": 7.92,
-        "submit": 3.32,
-        "calls": 575,
-        "triangles": 5371102,
+        "ms": 15.23,
+        "submit": 2.63,
+        "calls": 853,
+        "triangles": 6110515,
         "width": 1920,
         "height": 1080,
+        "samples": [
+          1869,
+          1051
+        ],
         "runs": [
-          7.8,
-          7.97,
-          7.92
+          14.08,
+          15.23,
+          15.4
         ],
         "size": [
           1920,
           1080
         ],
-        "detail": 13.32,
+        "detail": 9.86,
         "percentiles": [
-          38,
-          114,
-          233,
-          242
+          63,
+          142,
+          235,
+          244
         ],
-        "nearWhite": 0.51,
+        "nearWhite": 0.35,
         "trim": 0,
-        "sha256": "ea41bdd1cbc3914e2aa45f6f5734d04dad389ac12502dc08117c1c7e628116c3"
+        "sha256": "ca06e96e5caa6c555235d252ff9bfcfd2cc2e1c2014696a5d9c6fcd07887926c"
       }
     },
     "market": {
@@ -99,60 +107,68 @@
       "before": {
         "view": "market",
         "quality": "auto",
-        "ms": 5.1,
-        "submit": 2.09,
-        "calls": 513,
-        "triangles": 6933055,
+        "ms": 13.17,
+        "submit": 2.33,
+        "calls": 495,
+        "triangles": 5730108,
         "width": 1920,
         "height": 1080,
+        "samples": [
+          1869,
+          1051
+        ],
         "runs": [
-          5.1,
-          5.32,
-          5.07
+          12.82,
+          13.17,
+          13.71
         ],
         "size": [
           1920,
           1080
         ],
-        "detail": 7.87,
+        "detail": 11.97,
         "percentiles": [
-          5,
-          56,
-          165,
-          196
-        ],
-        "nearWhite": 0.0,
-        "trim": 0,
-        "sha256": "7b42b284fc8173a07b8c6cdbe0e1e7dea97dc968c32c0756105fec4a85312f80"
-      },
-      "after": {
-        "view": "market",
-        "quality": "auto",
-        "ms": 5.89,
-        "submit": 1.65,
-        "calls": 572,
-        "triangles": 7487393,
-        "width": 1920,
-        "height": 1080,
-        "runs": [
-          6.01,
-          5.89,
-          5.77
-        ],
-        "size": [
-          1920,
-          1080
-        ],
-        "detail": 10.33,
-        "percentiles": [
-          9,
-          56,
-          145,
+          10,
+          58,
+          148,
           179
         ],
         "nearWhite": 0.0,
         "trim": 0,
-        "sha256": "78b197369f5e3340acb3c3253d43619bb059b4c89c20a0a76bcf5a5b2c0de2dc"
+        "sha256": "9d27c38be5776a988d501437f18bab61fb48f398320be430bc915d7e317c796d"
+      },
+      "after": {
+        "view": "market",
+        "quality": "auto",
+        "ms": 13.21,
+        "submit": 2.62,
+        "calls": 504,
+        "triangles": 5739832,
+        "width": 1920,
+        "height": 1080,
+        "samples": [
+          1869,
+          1051
+        ],
+        "runs": [
+          12.98,
+          13.21,
+          14.26
+        ],
+        "size": [
+          1920,
+          1080
+        ],
+        "detail": 12.29,
+        "percentiles": [
+          11,
+          58,
+          167,
+          190
+        ],
+        "nearWhite": 0.0,
+        "trim": 0,
+        "sha256": "95661a31b20d4e0f382eaa768070557cec16ce979c9a4485767a5540bcd7ecc7"
       }
     },
     "coast": {
@@ -176,60 +192,68 @@
       "before": {
         "view": "coast",
         "quality": "auto",
-        "ms": 4.93,
-        "submit": 1.5,
-        "calls": 283,
-        "triangles": 3288143,
+        "ms": 11.23,
+        "submit": 1.61,
+        "calls": 594,
+        "triangles": 6459124,
         "width": 1920,
         "height": 1080,
+        "samples": [
+          1869,
+          1051
+        ],
         "runs": [
-          4.93,
-          4.94,
-          4.73
+          11.23,
+          11.17,
+          11.65
         ],
         "size": [
           1920,
           1080
         ],
-        "detail": 8.05,
+        "detail": 9.56,
         "percentiles": [
-          27,
-          128,
-          243,
-          249
+          24,
+          105,
+          226,
+          236
         ],
-        "nearWhite": 3.21,
+        "nearWhite": 0.15,
         "trim": 0,
-        "sha256": "9b02118426be8b1d999a4b59b1e871ed0b79921eb83c9bd3ff936204b477a944"
+        "sha256": "e5e22d036a6414f7a4c07d5a44160dc82e2b83eacc573fd2b082376d799732f7"
       },
       "after": {
         "view": "coast",
         "quality": "auto",
-        "ms": 6.11,
-        "submit": 2.74,
-        "calls": 337,
-        "triangles": 3708405,
+        "ms": 11.99,
+        "submit": 2.18,
+        "calls": 488,
+        "triangles": 3966803,
         "width": 1920,
         "height": 1080,
+        "samples": [
+          1869,
+          1051
+        ],
         "runs": [
-          5.95,
-          6.4,
-          6.11
+          12.69,
+          11.93,
+          11.99
         ],
         "size": [
           1920,
           1080
         ],
-        "detail": 10.06,
+        "detail": 9.68,
         "percentiles": [
-          16,
-          78,
-          223,
-          232
+          24,
+          102,
+          224,
+          233
         ],
-        "nearWhite": 0.06,
+        "nearWhite": 0.07,
         "trim": 0,
-        "sha256": "d16060d557b66957c2bb72da8307fa1fddc26c835ffc88ecb1a33185932be389"
+        "sha256": "e69676e55a8a059567bc624686bcafc50caee0333fc7bac9c30d06e714fa67e1"
       }
     },
     "landing": {
@@ -253,60 +277,68 @@
       "before": {
         "view": "landing",
         "quality": "auto",
-        "ms": 5.81,
-        "submit": 1.66,
-        "calls": 329,
-        "triangles": 4137401,
+        "ms": 12.67,
+        "submit": 1.33,
+        "calls": 497,
+        "triangles": 5431512,
         "width": 1920,
         "height": 1080,
+        "samples": [
+          1869,
+          1051
+        ],
         "runs": [
-          5.69,
-          5.81,
-          5.88
+          13.05,
+          12.67,
+          11.81
         ],
         "size": [
           1920,
           1080
         ],
-        "detail": 10.07,
+        "detail": 10.77,
         "percentiles": [
-          24,
-          95,
-          242,
-          249
+          28,
+          107,
+          225,
+          237
         ],
-        "nearWhite": 2.8,
+        "nearWhite": 0.17,
         "trim": 0,
-        "sha256": "b013bacd9b2d84e5ea0cf6faf4be31925cceecffc8a814e8f94f415acb4f2c3e"
+        "sha256": "fe626a03b23b891625284b450224597ce8a4e8b3b8cf4a3a7a3c04e40f49252f"
       },
       "after": {
         "view": "landing",
         "quality": "auto",
-        "ms": 6.59,
-        "submit": 2.29,
-        "calls": 383,
-        "triangles": 4568903,
+        "ms": 12.63,
+        "submit": 2.09,
+        "calls": 645,
+        "triangles": 7912313,
         "width": 1920,
         "height": 1080,
+        "samples": [
+          1869,
+          1051
+        ],
         "runs": [
-          6.43,
-          6.8,
-          6.59
+          12.63,
+          12.71,
+          12.61
         ],
         "size": [
           1920,
           1080
         ],
-        "detail": 10.78,
+        "detail": 11.07,
         "percentiles": [
-          13,
-          90,
-          222,
-          232
+          29,
+          106,
+          223,
+          234
         ],
-        "nearWhite": 0.05,
+        "nearWhite": 0.07,
         "trim": 0,
-        "sha256": "0ff3756b740fc3d62619bfd41fe56ad5fc4c8bcacafd572b1d21a99df408f8a1"
+        "sha256": "134db2de21492cb029b047ad2e1d9d0d13147d579a11dcbc3e35f639016f37a9"
       }
     },
     "night": {
@@ -330,180 +362,204 @@
       "before": {
         "view": "night",
         "quality": "auto",
-        "ms": 6.14,
-        "submit": 1.69,
-        "calls": 431,
-        "triangles": 3632460,
+        "ms": 13.52,
+        "submit": 1.95,
+        "calls": 711,
+        "triangles": 8474775,
         "width": 1920,
         "height": 1080,
+        "samples": [
+          1869,
+          1051
+        ],
         "runs": [
-          6.14,
-          5.97,
-          6.18
+          13.52,
+          14.09,
+          13.19
         ],
         "size": [
           1920,
           1080
         ],
-        "detail": 3.56,
+        "detail": 5.8,
         "percentiles": [
-          0,
-          25,
-          87,
-          120
+          6,
+          34,
+          141,
+          177
         ],
-        "nearWhite": 0.01,
+        "nearWhite": 0.0,
         "trim": 0,
-        "sha256": "27239a33ba48f79adecb051c45e423950307cb141f9394fc19616ffefc2b639f"
+        "sha256": "dbd1b12680af6d464d502a02e9e63df08fd103990ab1ccc2a5d0207ca8ed3f3b"
       },
       "after": {
         "view": "night",
         "quality": "auto",
-        "ms": 6.6,
-        "submit": 2.41,
-        "calls": 446,
-        "triangles": 3665658,
+        "ms": 14.38,
+        "submit": 1.75,
+        "calls": 729,
+        "triangles": 8480925,
         "width": 1920,
         "height": 1080,
+        "samples": [
+          1869,
+          1051
+        ],
         "runs": [
-          6.33,
-          6.6,
-          6.71
+          14.38,
+          14.93,
+          13.77
         ],
         "size": [
           1920,
           1080
         ],
-        "detail": 5.71,
+        "detail": 5.85,
         "percentiles": [
-          2,
-          27,
-          136,
-          176
+          6,
+          35,
+          141,
+          177
         ],
         "nearWhite": 0.0,
         "trim": 0,
-        "sha256": "a837efb1c81506597e5c226adcb3c017346991b27b9e8833c7e18b2ce032ceaf"
+        "sha256": "7b9d0980171a9df9acc3ca6c12746760bbeed8c1f0fd336ac5808ec0830d249e"
       }
     },
     "gate": {
       "before": {
         "view": "gate",
         "quality": "auto",
-        "ms": 5.21,
-        "submit": 1.67,
-        "calls": 458,
-        "triangles": 3865779,
+        "ms": 11.39,
+        "submit": 1.55,
+        "calls": 560,
+        "triangles": 5463807,
         "width": 1920,
         "height": 1080,
+        "samples": [
+          1869,
+          1051
+        ],
         "runs": [
-          5.21,
-          5.11,
-          5.64
+          11.99,
+          11.32,
+          11.39
         ],
         "size": [
           1920,
           1080
         ],
-        "detail": 6.5,
+        "detail": 9.59,
         "percentiles": [
-          7,
-          65,
-          172,
-          241
+          11,
+          70,
+          203,
+          223
         ],
-        "nearWhite": 0.49,
+        "nearWhite": 0.0,
         "trim": 0,
-        "sha256": "71f16adf4c6f112e8326fc6191b7d0e465e835c8a493200bacb75166f8bd5706"
+        "sha256": "270411c604635704a1d79dbc6f53b17e578c86ae1ba8097b78c9d5d6a24d1363"
       },
       "after": {
         "view": "gate",
         "quality": "auto",
-        "ms": 5.41,
-        "submit": 1.56,
-        "calls": 491,
-        "triangles": 4308975,
+        "ms": 12.09,
+        "submit": 1.89,
+        "calls": 561,
+        "triangles": 5466955,
         "width": 1920,
         "height": 1080,
+        "samples": [
+          1869,
+          1051
+        ],
         "runs": [
-          5.83,
-          5.26,
-          5.41
+          12.5,
+          11.56,
+          12.09
         ],
         "size": [
           1920,
           1080
         ],
-        "detail": 8.87,
+        "detail": 9.65,
         "percentiles": [
-          8,
-          62,
-          163,
+          12,
+          70,
+          196,
           221
         ],
         "nearWhite": 0.0,
         "trim": 0,
-        "sha256": "1a74989e208aae5817217efce246c5d53a9f123394941a7206e1c94c827a5c8d"
+        "sha256": "1d318a9594ba55389a321e43e14435e8eb03b047346db02eb4407e1adfdc20fc"
       }
     },
     "court": {
       "before": {
         "view": "court",
         "quality": "auto",
-        "ms": 7.51,
-        "submit": 1.41,
-        "calls": 470,
-        "triangles": 4955648,
+        "ms": 14.3,
+        "submit": 1.75,
+        "calls": 564,
+        "triangles": 5698246,
         "width": 1920,
         "height": 1080,
+        "samples": [
+          1869,
+          1051
+        ],
         "runs": [
-          7.49,
-          7.51,
-          7.57
+          14.66,
+          13.89,
+          14.3
         ],
         "size": [
           1920,
           1080
         ],
-        "detail": 7.97,
+        "detail": 8.16,
         "percentiles": [
-          8,
-          50,
-          153,
+          16,
+          59,
+          148,
           174
         ],
-        "nearWhite": 0.1,
+        "nearWhite": 0.07,
         "trim": 0,
-        "sha256": "f22579100cb7327bfcdc0f83cfa1a49fcae51fbef9c50c362d26e7663500f7dd"
+        "sha256": "6059987e3ff13513d6f8262c226544ab7b7b3547ce8b3e6cac6d3e8f4c162d8e"
       },
       "after": {
         "view": "court",
         "quality": "auto",
-        "ms": 7.29,
-        "submit": 1.83,
-        "calls": 483,
-        "triangles": 4908404,
+        "ms": 14.2,
+        "submit": 2.08,
+        "calls": 570,
+        "triangles": 5700904,
         "width": 1920,
         "height": 1080,
+        "samples": [
+          1869,
+          1051
+        ],
         "runs": [
-          7.29,
-          7.29,
-          6.95
+          14.05,
+          14.2,
+          15.21
         ],
         "size": [
           1920,
           1080
         ],
-        "detail": 9.98,
+        "detail": 8.17,
         "percentiles": [
-          9,
-          51,
-          143,
-          173
+          16,
+          59,
+          166,
+          184
         ],
         "nearWhite": 0.07,
         "trim": 0,
-        "sha256": "b87e9e54e928d8557edcf9b6c2b11253999278aec03d50fe515eed60addb2aea"
+        "sha256": "81eebea2ffe009e4ff54fa7e55df416b367cacc81e425d370925b8dccda5fed9"
       }
     }
   }

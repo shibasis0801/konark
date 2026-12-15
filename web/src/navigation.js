@@ -2,6 +2,7 @@
 // independently of camera interpolation, GPU timings and the photo timeline.
 import {sin,cos,mix,clamp,smooth} from './geometry.js';
 import {allowed as open,floorRise,headroom} from './plan.js';
+import {story,begin} from './home.js';
 import {courses} from './courses.js';
 export const dock=[12,126],hearth=[13.66,59.99],shrine=[12,17.19];
 export const parcels=courses[0].parcels;
@@ -15,16 +16,22 @@ export function gustAt(x,z,run,wind){
 // Inshore limit of deep water. The same line stops the ship and a spilt parcel.
 const shoal=x=>110.6+4.1*sin(.031*x)+2.1*cos(.073*x)+1.26*sin(.14*x);
 const saved=['phase','ship','x','z','yaw','run','ashore','cargo','rescued','landing','spills','gift','time','stride','lastCall'];
+// The sail luffs in a headwind. The crew can still scull, even when the
+// player points straight into it. Clear that sector and the sail draws again.
+export function way(angle){
+ const dot=cos(angle);
+ return smooth(-.845,-.36,dot)*Math.sqrt(.69+.31*dot)
+}
 export function navigation(emit){
  const g={};
  const distance=([x,z])=>Math.hypot(g.x-x,g.z-z);
  function reset(ship=0){
    const course=courses[ship],{x,z}=course,[sx,sz,turn]=course.skiff;
-   Object.assign(g,{phase:'ready',exploring:false,ring:null,ship,course,parcels:course.parcels.map(p=>[...p]),x,z,yaw:Math.atan2(x-dock[0],z-dock[1]),speed:0,rudder:0,power:0,throttle:0,
-     wind:0,gust:0,run:0,ashore:0,release:null,stride:0,helm:0,cargo:0,celebrate:0,found:[false,false,false],order:[],
+   Object.assign(g,{phase:'ready',part:-1,poured:null,crossed:false,garland:false,exploring:false,ring:null,ship,course,parcels:course.parcels.map(p=>[...p]),x,z,yaw:Math.atan2(x-dock[0],z-dock[1]),speed:0,rudder:0,power:0,throttle:0,
+     wind:0,gust:0,rowing:false,run:0,ashore:0,release:null,stride:0,helm:0,cargo:0,celebrate:0,found:[false,false,false],order:[],
      skiff:{x:sx,z:sz,yaw:turn,state:'adrift'},rescued:false,landing:0,spills:0,impact:0,
      time:0,gift:-30,lastCall:-30,signal:-30,brake:false,notice:0,lastImpact:-6,chain:0,
-     air:0,lift:0,vx:0,vz:0,landed:-9,thud:0});
+     air:0,lift:0,vx:0,vz:0,landed:-9,thud:0,carrying:false,offered:null});
  }
  reset();
  const sailing=()=>g.phase==='sail'||g.phase==='ready';
@@ -43,20 +50,20 @@ export function navigation(emit){
          g.landing=g.speed<1.5?2:g.speed<3.2?1:0;
          if(g.skiff.state==='tow'){g.skiff.state='home';g.rescued=true}
          g.phase='foot';g.speed=g.throttle=g.power=g.rudder=0;g.air=g.lift=g.vx=g.vz=0;
-         g.x=12;g.z=108;g.yaw=0;g.ashore=g.run;emit('moor');return
+         g.x=12;g.z=108;g.yaw=0;g.ashore=g.run;begin(g);emit('moor');return
        }
        if(distance(dock)<27){g.throttle=0;emit('reef');return}
        if(g.run-g.lastCall>7){g.lastCall=g.run;emit('conch')}
        return
      }
      case 'foot':
-       if(distance(hearth)<3.67){g.phase='flame';g.gift=g.run;emit('take')}
+       if(distance(hearth)<3.67){g.part=-1;g.phase='flame';g.gift=g.run;emit('take')}
        else emit('guide');return;
      case 'flame':
-       if(distance(shrine)<2.49){g.phase='lit';g.time=g.run;emit('light')}
+       if(distance(shrine)<2.49){g.phase='lit';g.time=g.run;begin(g,10);emit('light')}
        else emit('guide');return;
      case 'lit':
-       if(g.release===null&&distance(target())<5.1){g.release=g.run;emit('wish')}
+       if(g.release===null&&distance(target())<5.1){g.part=-1;g.release=g.run;emit('wish')}
        else emit('home')
    }
  }
@@ -80,11 +87,13 @@ export function navigation(emit){
    // A skiff on the line makes the helm heavier and takes a fifth off the pace.
    g.yaw+=g.course.helm*g.rudder*dt*mix(.947,.585,clamp(g.speed/11))*(towing?.87:1);
    g.wind=g.course.wind+.44*sin(.149*g.run+.022*g.x)+.184*cos(g.z*.043+g.run*.085);
-   const drive=.295+.705*Math.sqrt(Math.max(0.,.52+.48*cos(g.wind-g.yaw)));
+   const drive=way(g.wind-g.yaw);
+   g.rowing=drive<.27&&g.throttle>.05;
    g.gust=gustAt(g.x,g.z,g.run,g.course.wind);
    const gust=.93+.27*g.gust+.03*sin(g.run*1.33);
    g.power=mix(g.power,g.throttle,1-Math.exp(-dt*(g.brake?5:1.75)));
-   const desired=(g.course.pace*9.02*drive*gust*(towing?.8:1)+1.2*Math.exp(-Math.abs(g.run-g.signal)*.25))*g.power;
+   const pull=g.course.pace*9.18*drive*gust+1.2*drive*Math.exp(-Math.abs(g.run-g.signal)*.25);
+   const desired=(pull+2.32*(1-smooth(0,.54,drive)))*(towing?.8:1)*g.power;
    g.speed=mix(g.speed,desired,1-Math.exp(-dt*(g.brake?2.11:.641)));
    const drift=g.speed*.079*sin(g.wind-g.yaw);
    let x=g.x-dt*(sin(g.yaw)*g.speed+cos(g.yaw)*drift);
@@ -163,16 +172,27 @@ export function navigation(emit){
  function snapshot(){
    const o={};
    for(const k of saved)o[k]=g[k];
+   if(story[g.part])Object.assign(o,{part:g.part,hits:g.hits,row:g.row,carrying:g.carrying,offered:g.offered});
+   if(g.crossed)o.crossed=true;
+   if(g.garland)o.garland=true;
    return Object.assign(o,{found:[...g.found],order:[...g.order],skiff:{...g.skiff},parcels:g.parcels.map(([a,b])=>[a,b])})
  }
  function restore(o){
    const real=n=>typeof n==='number'&&Number.isFinite(n);
-   if(!o||!courses[o.ship]||!['sail','foot','flame'].includes(o.phase)||![0,1,2].includes(o.landing))return false;
+   const tale=Number.isInteger(o?.part)&&!!story[o.part]&&o.phase===(o.part>=10?'lit':'foot');
+   if(!o||!courses[o.ship]||(!tale&&!['sail','foot','flame'].includes(o.phase))||![0,1,2].includes(o.landing))return false;
    if(!saved.every(k=>k==='phase'||k==='rescued'||real(o[k]))||!Array.isArray(o.found)||o.found.length!==3)return false;
    if(!Array.isArray(o.parcels)||o.parcels.length!==3||!o.parcels.every(q=>Array.isArray(q)&&real(q[0])&&real(q[1])))return false;
    if(!o.skiff||!real(o.skiff.x)||!real(o.skiff.z)||!real(o.skiff.yaw)||!['adrift','tow','home'].includes(o.skiff.state))return false;
    reset(o.ship);
    for(const k of saved)g[k]=o[k];
+   if(tale){
+     begin(g,o.part);g.celebrate=g.phase==='lit'?clamp(g.run-g.time,0,16):0;
+     g.hits=Number.isInteger(o.hits)?clamp(o.hits,0,3):0;
+     g.row=real(o.row)?clamp(o.row):0;
+     g.carrying=o.carrying===true;g.offered=real(o.offered)?o.offered:null
+   }
+   g.crossed=o.crossed===true;g.garland=o.garland===true;
    g.rescued=o.rescued===true;
    g.found=o.found.map(Boolean);
    g.order=(Array.isArray(o.order)?o.order:[]).filter(i=>i===0||i===1||i===2);
@@ -220,8 +240,9 @@ export function navigation(emit){
     }
  }
  function level(){
+   if(g.release!==null)return 3+smooth(0,33,g.run-g.release);
    if(g.exploring)return 1.22;
-   return 1+.42*smooth(10,104,g.run)+.37*smooth(0,46,g.run-g.ashore)*(sailing()?0:1)+.21*smooth(0,12,g.celebrate)
+   return 1+.27*smooth(10,110,g.run)+.18*smooth(0,160,g.run-g.ashore)*(sailing()?0:1)+.28*smooth(0,12,g.celebrate)
  }
  return {g,sailing,step,action,jump,reset,target,distance,canDock,canTow,level,open,snapshot,restore}
 }

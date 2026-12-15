@@ -1,4 +1,5 @@
 import {panels} from './detail.js';
+import {arcSample} from './stone-depth.js';
 import * as T from 'three';
 import {frieze} from './frieze.js';
 import {field} from './field.js';
@@ -92,8 +93,9 @@ export function reliefs(m){
      const py=376-rho*sin(phi)*.982;
      const tu=(1076-rho*cos(phi)+.019*(py-376))/500,tv=1-py/750;
      const h=radial(tu,tv);
-     const rise=.271+.047*sin(PI*w)**.55+.034*(h-.39);
-     return [r*sin(a),r*cos(a),rise,col(0xfff8f0,1.03+.19*sin(PI*w)),tu,tv]
+     const fade=Math.min(1,w*13,(1-w)*13);
+     const rise=.271+.047*sin(PI*w)**.55+.028*(h-.39)+.051*fade*(arcSample(u,w)-.5);
+     return [r*sin(a),r*cos(a),rise,col(0xfff8f0,.91+.19*sin(PI*w)+.17*arcSample(u,w,1)),tu,tv]
    });
    mesh(full,arc,scroll);
    // Sweep from the mouth of the axle down to the eight spoke roots.

@@ -3,7 +3,7 @@ import bytes from './palm.bin';
 import {Batch,mesh,TAU,sin,cos,clamp} from './geometry.js';
 import {actorMaterial} from './cast.js';
 
-export function hand(palm,brass,m){
+export function hand(palm,brass,m,clock={value:0},glow={value:1}){
  const header=new DataView(bytes.buffer,bytes.byteOffset);
  const n=header.getUint32(0,true),f=header.getUint32(4,true);
  const coords=new Int16Array(bytes.buffer,bytes.byteOffset+8,n*3);
@@ -34,7 +34,38 @@ export function hand(palm,brass,m){
    v.normalize();
    for(const i of row)norm.setXYZ(i,v.x,v.y,v.z)
  }
- mesh(palm,skin,actorMaterial(m),false,false);
+ // Dedicated first-person hand dermal shader: skin micro-pores, natural dual-lobe
+ // sebum sheen, warm lamp radiance on palm and backlit ruby-amber SSS through thin fingers.
+ const handMat=actorMaterial(m).clone();
+ const prevCompile=handMat.onBeforeCompile,prevKey=handMat.customProgramCacheKey();
+ handMat.customProgramCacheKey=()=>prevKey+'-hand-sss';
+ handMat.onBeforeCompile=function(s,r){
+   prevCompile.call(this,s,r);
+   s.uniforms.handTime=clock;
+   s.uniforms.handGlow=glow;
+   s.uniforms.poreMap={value:m.tex.patina};
+   s.vertexShader='varying vec3 handLocal;\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+     handLocal=position;
+   `);
+   s.fragmentShader='varying vec3 handLocal; uniform float handTime,handGlow; uniform sampler2D poreMap;\n'+s.fragmentShader
+   .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+     vec2 pTap=texture2D(poreMap,handLocal.xz*34.+handLocal.y*19.).xy-.5;
+     normal=normalize(normal+vec3(pTap*.11,0.));
+   `).replace('#include <opaque_fragment>',`
+     if(handGlow>.01){
+       vec3 toWick=vec3(.006,.042,.008)-handLocal;
+       float d2=dot(toWick,toWick);
+       float flick=.93+.07*sin(handTime*10.4)+.04*cos(handTime*18.1);
+       // Backlit ruby-amber subsurface transmission through thin finger edges & fingertips
+       float ndvH=max(0.,dot(normalize(vViewPosition),normal));
+       float rimThin=pow(1.-ndvH,2.3)*smoothstep(.04,.11,length(handLocal.xz));
+       float atten=1./(.012+d2*22.);
+       outgoingLight+=handGlow*flick*atten*(vec3(.92,.24,.065)*rimThin*.44+diffuseColor.rgb*vec3(.78,.32,.075)*.26);
+     }
+     #include <opaque_fragment>
+   `)
+ };
+ mesh(palm,skin,handMat,false,false);
  const cord=new Batch();
  for(let k=0;k<5;k++){
    const ring=new T.TorusGeometry(.0323+.0004*sin(k*2.4),.00148,8,56);

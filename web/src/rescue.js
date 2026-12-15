@@ -27,11 +27,11 @@ export function rescue(scene,stage,ships,m,time,ground){
  const fisher=at(skiff,0,.13,-.55);
  company(fisher,m,time,[[0,0,0,0,1,1.45]]);
  // His family see him from the sand and wave until he reaches them.
- const hail={clip:{value:loop('wave')},drawn:{value:0}};
+ const reunion={value:0},hail={clip:{value:loop('wave')},drawn:{value:0},reunion};
  const family=at(stage);
  company(family,m,time,welcome.map(([x,z,size,loop])=>[x,ground(x,z),z,Math.atan2(x-12.4,z-88),size,loop]),null,2,hail);
  family.visible=false;
- const stride={clip:{value:loop('walk')},drawn:{value:0}};
+ const stride={clip:{value:loop('walk')},drawn:{value:0},reunion};
  const walker=at(stage);
  company(walker,m,time,[[0,0,0,0,1,1.9]],null,0,stride);
  walker.visible=false;
@@ -60,10 +60,12 @@ export function rescue(scene,stage,ships,m,time,ground){
    skiff.visible=!!(sea?g.skiff.state!=='home':home);
    family.visible=walker.visible=!!home;line.visible=false;
    const dt=Math.min(.1,Math.max(0,t-then));then=t;
-   if(sea){atSea=true;landed=-1}
+   if(sea){atSea=true;landed=-1;reunion.value=0}
    else if(home){
      // A voyage picked up again ashore finds him already with them.
      if(landed<0){landed=atSea?t:t-1e3;atSea=false}
+     const arrival=t-landed-2.2-far/pace;
+     reunion.value+=((arrival<6&&t-landed>.57?(arrival< -3?.61:1):.28)-reunion.value)*Math.min(1,dt*3.1);
      let gone=Math.min(far,Math.max(0,(t-landed-2.2)*pace)),k=0;
      const walking=gone>0&&gone<far;
      while(k<legs.length-1&&gone>legs[k])gone-=legs[k++];

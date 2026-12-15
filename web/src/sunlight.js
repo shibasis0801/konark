@@ -72,11 +72,15 @@ export function sunlight(scene,renderer,sun,phone){
       focus=ships[2].position.clone().add(v(-7,6,30));r=130;
     }
     r=Math.ceil(r*8)/8;
-    const moved=lastEye.distanceTo(focus)>(travel?.045:wide?.64:r*.115);
-    // A ship's own shadows follow it on every frame. On foot the near
-    // shadows are redrawn on odd frames, the water's mirror on even ones.
-    const turn=travel||!S.game||(S.frame&1)===1||clock-shipClock>.11;
-    if(moved||r!==oldRadius||oldView!==S.view||(turn&&(travel||wide||S.view==='foot'||S.view==='court')&&clock-shipClock>(travel?.045:wide?.235:phone?.08:.046))){
+    const p=camera.position;
+    const indoors=S.game&&p.x>-24&&p.x<27.5&&Math.abs(p.z)<15.5&&p.y>8.8&&p.y<22;
+    const moved=lastEye.distanceTo(focus)>(indoors?2.4:travel?(S.game?.34:.045):wide?.64:r*.115);
+    // Keep near-shadow updates on odd frames during live play so they never
+    // collide with the even-frame water reflection pass; enclosed chambers rely
+    // on local lamp bounce rather than outdoor sun shadow maps.
+    const turn=!S.game||(S.frame&1)===1||clock-shipClock>.12;
+    const cadence=indoors?.45:travel?.048:wide?.235:phone?.09:.078;
+    if((moved&&turn)||r!==oldRadius||oldView!==S.view||(turn&&(travel||wide||S.view==='foot'||S.view==='court')&&clock-shipClock>cadence)){
        const shadow=detail.shadow,map=shadow.camera;
        detail.target.position.copy(focus);detail.position.copy(focus).addScaledVector(sun,155);
        Object.assign(map,{left:-r,right:r,top:r,bottom:-r});

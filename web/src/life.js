@@ -19,11 +19,13 @@ export function travellers(world,m,time){
    [8,70,-19,77],[29,67,8,77],[-22,71,22,72],[18,80,39,71],
    [16.7,37,40,36],[-9,35,5,35],[45,15,45,33],[21,20,33,20],
    [18,46,34,46],[-28,33,-9,30],[64,35,51,30],[5,75,-29,76],
-   [-64,47,-13,47],[31,-27,-27,-27],[82,0,91,0],[33,18,44,24],
+   [-64,47,-13,47],[31,-27,-27,-27],[82,-2.41,92,-2.41],[33,18,44,24],
    // A worshipper rounds the west side of the hall. Performers cross
    // the outer aisle while the householders pass between open doors.
    [5.31,-6.94,5.31,7.01,9.777],[-162,1,-119,1,5.059],
-   [125,17,199,17,5.059],[65.25,5.3,65.25,-5.53,8.588]
+   [125,17,199,17,5.059],[65.25,5.3,65.25,-5.53,8.588],
+   [-13.74,93.5,-13.74,85.2,1.475],[-15.38,80.7,-11.33,72.6],
+   [70,34.8,77,34.04],[78.34,40.42,62.69,40.42]
  ];
  const feet=contacts(world,routes.length*2);
  const rand=dice(5417),profiles=[],locator=new T.Object3D();
@@ -34,7 +36,8 @@ export function travellers(world,m,time){
    const geometry=rigged(body,variant);
    const count=routes.length/4;
    const material=walkingMaterial(m,false,carrying);
-   const pools=[geometry,simplify(geometry)].map(g=>{
+   const coarseGeo=simplify(geometry);
+   const pools=[geometry,coarseGeo].map((g,idx)=>{
      const gait=new T.InstancedBufferAttribute(new Float32Array(count*3),3);
      g.setAttribute('gait',gait);
      // Where each was a frame ago, and in which pose, for the sharp picture.
@@ -45,7 +48,15 @@ export function travellers(world,m,time){
      mesh.castShadow=mesh.receiveShadow=true;mesh.customDepthMaterial=material.rigShadow;
      mesh.boundingSphere=new T.Sphere();
      mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);world.add(mesh);
-     follow(mesh,material.rigTrail);
+     // Motion-vector pass for close walkers uses the simplified skeletal silhouette.
+     let proxy=null;
+     if(idx===0){
+       proxy=new T.BufferGeometry();
+       proxy.setIndex(coarseGeo.index);
+       for(const nm in coarseGeo.attributes)proxy.setAttribute(nm,coarseGeo.attributes[nm]);
+       proxy.setAttribute('gait',gait);proxy.setAttribute('gaitOld',gaitOld);proxy.setAttribute('instanceOld',placeOld);
+     }
+     follow(mesh,material.rigTrail,proxy);
      return {mesh,gait,gaitOld,placeOld,box:new T.Box3()}
    });
    const positions=new Float32Array(16*count),poses=new Float32Array(3*count),carry=new Float32Array(16*count);
@@ -66,7 +77,7 @@ export function travellers(world,m,time){
      for(let i=0;i<count;i++){
        anchor.fromArray(positions,i*16+12);
        const distance=anchor.distanceToSquared(camera.position);
-       const far=playing && distance>((choice[i]?24:27)*bias)**2;
+       const far=playing && distance>((choice[i]?14:16)*bias)**2;
        choice[i]=Number(far);
        if(pots.length){
           const small=playing&&distance>((basketTier[i]?11:13)*bias)**2;
@@ -148,11 +159,21 @@ export function cloth(parent,m,time,x,y,z,length,width,angle,color,slope=.16){
  const mat=m.linen.clone();
  mat.onBeforeCompile=s=>{
    s.uniforms.clock=time;
-   s.vertexShader='uniform float clock;\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+   s.vertexShader='uniform float clock;\nvarying vec2 bannerUV;\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+    bannerUV=uv;
     float wave=uv.x*13.-clock*4.+.47*sin(clock*2.)+uv.y*.94;
     transformed.z+=uv.x*(.24*sin(wave)+.148*cos(wave*.61))*min(3.7,position.x+.85);
     transformed.y+=uv.x*(.169*cos(wave*.73)+.14*cos(clock*2.));
-    transformed.x-=uv.x*.18*sin(wave)*sin(wave);`)
+    transformed.x-=uv.x*.18*sin(wave)*sin(wave);`);
+   s.fragmentShader='varying vec2 bannerUV;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
+    // Woven zari metallic-gold temple border shimmer & grazing silk-cotton sheen
+    // (strictly incident-lit so banners stay naturally dark at night)
+    float zari=clamp(step(bannerUV.y,.105)+step(.905,bannerUV.y)+step(bannerUV.x,.094)+step(.19,bannerUV.x)*step(bannerUV.x,.22),0.,1.);
+    float sheenB=pow(1.-abs(dot(normal,normalize(vViewPosition))),2.4);
+    float brocade=.86+.14*sin(bannerUV.x*180.)*cos(bannerUV.y*64.);
+    outgoingLight*=brocade*(1.+.24*sheenB);
+    outgoingLight*=mix(vec3(1.),vec3(1.32,1.10,.74)*(1.+.52*sheenB),zari);
+    #include <opaque_fragment>`)
  };
  translucent(mat,{pass:.6,tint:[1.1,.95,.8]});
  const flag=mesh(at(parent,x,y,z,angle),geo,mat,false);
@@ -160,7 +181,7 @@ export function cloth(parent,m,time,x,y,z,length,width,angle,color,slope=.16){
  return flag
 }
 
-// Marigold loops and clusters of blossoms across the lintels.
+// Buds of jasmine with pink lotus petals interspersed across the lintels.
 export function flowers(b,x,y,z,length,sag,n,depth=0){
  const rand=dice(Math.floor(82351*x+2719*y+31211*z)),len=length/n;
  const knot=t=>v(x+length*(t-.5),y-sag*4*t*(1-t),z+depth*4*t*(1-t));
@@ -174,7 +195,7 @@ export function flowers(b,x,y,z,length,sag,n,depth=0){
    const u=(j-1+(a-line[j-1])/(line[j]-line[j-1]))/96;
    const p=knot(u);
    const R=len*(.562+.072*rand());
-   const color=i%12===0?0xffdf94:(i%9<5?0xf59b0c:0xbf3e08);
+   const color=i%12===0?0x9aab52:(i%9<6?0xfff2d7:0xdf7783);
    if(i)b.beam(previous,p,.004,0x644320,.004,4);
    previous=p;
    b.egg(p.x,p.y,p.z,R,R*.961,R*.966,col(color,.56+.23*rand()),null,7);

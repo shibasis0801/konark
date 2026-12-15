@@ -8,16 +8,20 @@ export function movingFilter(scene){
  const out=src.indexOf('#elif defined( SHADOWMAP_TYPE_PCF_SOFT )');
  const start=src.indexOf('shadow = (',src.indexOf('#if defined( SHADOWMAP_TYPE_PCF )'));
  if(start<0||out<start)throw Error('Unexpected shadow filter interface');
- // Classify with the centre and corners. In partial shadow, finish
- // the kernel with the twelve other taps instead of fetching five twice.
+ // Classify with the centre and corners. In live interactive play, finish
+ // penumbras with 4 mid-edge taps (9-tap full 3x3 PCF, temporally supersampled
+ // across 16 subframes = 144 effective taps). Photographs keep all 17 taps.
  const taps=src.slice(start,out).split('\n').map(s=>s.trim().replace(/\s*\+$/,'')).filter(s=>s.startsWith('texture2DCompare('));
  if(taps.length!==17)throw Error('Unexpected PCF kernel');
- const first=new Set([0,2,8,14,16]);
- const group=selected=>taps.filter((_,i)=>first.has(i)===selected).join(' +\n');
+ const first=new Set([0,2,8,14,16]),mid=new Set([1,7,9,15]);
+ const group=selected=>taps.filter((_,i)=>selected.has(i)).join(' +\n');
+ const rest=taps.filter((_,i)=>!first.has(i)).join(' +\n');
  const decision=`
-   float corners = ${group(true)};
-   if(interactiveShadows && (corners==0. || corners==5.)) shadow=corners*.2;
-   else shadow = (corners + ${group(false)}) * (1.0 / 17.0);
+   float corners = ${group(first)};
+   if(interactiveShadows){
+     if(corners==0. || corners==5.) shadow=corners*.2;
+     else shadow=(corners + ${group(mid)}) * (1.0 / 9.0);
+   }else shadow = (corners + ${rest}) * (1.0 / 17.0);
  `;
  T.ShaderChunk[name]='uniform bool interactiveShadows;\n'+src.slice(0,start)+decision+src.slice(out);
  // Match the texture footprint to the accumulated samples. Never bias

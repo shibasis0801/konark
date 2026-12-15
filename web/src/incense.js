@@ -55,13 +55,17 @@ export function incense(root,points,time,ignition){
        float h=st.y;
        vec2 q=vec2(st.x*5.7,h*8.56-gas.x*2.24);
        float front=texture2D(wind,q/256.).r-.5;
-       q.x+=front*2.64;
+       float swirl=texture2D(wind,vec2(st.x*11.4+front*1.6,h*14.2-gas.x*3.3)/256.).r-.5;
+       q.x+=front*2.64+swirl*.85;
        float n=texture2D(wind,q*2.43/256.).r+.62*texture2D(wind,q*5.03/256.).r;
-       float line=(st.x-.5)+.32*front+.061*(n-.72);
-       float haze=exp(-20.*line*line)*smoothstep(.11,.75,n);
-       float alpha=gas.y*haze*smoothstep(.0,.137,h)*pow(1.-h,1.77)*(.118+.115*gas.z);
-       vec3 tint=mix(vec3(.519,.561,.606),vec3(.106,.128,.177),clamp(lightLevel-1.,0.,1.));
-       tint+=vec3(1.,.345,.084)*exp(-h*5.8);
+       float line=(st.x-.5)+.30*front+.09*swirl+.055*(n-.72);
+       float ribbon=exp(-22.*line*line)*smoothstep(.12,.78,n);
+       float wisp=exp(-7.5*line*line)*smoothstep(.35,.92,n)*.36;
+       float alpha=gas.y*(ribbon+wisp)*smoothstep(.0,.12,h)*pow(1.-h,1.65)*(.135+.125*gas.z);
+       float night=clamp(lightLevel-1.,0.,1.);
+       vec3 tint=mix(vec3(.64,.62,.58),vec3(.16,.19,.26),night);
+       // Warm backlit golden rim & flame-scatter glow rising from the wick
+       tint+=vec3(1.15,.44,.11)*exp(-h*4.8)+vec3(.38,.25,.11)*(1.-night)*smoothstep(.18,.82,n)*smoothstep(.1,.7,h);
        gl_FragColor=vec4(tint,alpha*(1.-smoothstep(.334,.491,abs(st.x-.5))));
        #include <tonemapping_fragment>
        #include <colorspace_fragment>
