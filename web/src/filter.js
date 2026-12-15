@@ -44,6 +44,9 @@ export function movingFilter(scene){
      shader.fragmentShader='uniform float sampleBias;\n'+shader.fragmentShader
        .replace('#include <map_fragment>',biased[0])
        .replace('#include <normal_fragment_maps>',biased[1])
+       .replace('texture2D(portraits,st)','texture2D(portraits,st,sampleBias)')
+       .replace('texture2D(map,clothUV*5.)','texture2D(map,clothUV*5.,sampleBias)')
+       .replace('texture2D(weave,clothUV*5.)','texture2D(weave,clothUV*5.,.54*sampleBias)')
        .replace('texture2D(stoneGrain,p)','texture2D(stoneGrain,p,sampleBias)')
        .replace('texture2D(map,uv*vec2(12.83,14.4))','texture2D(map,uv*vec2(12.83,14.4),sampleBias)')
        .replace('texture2D(map,g2+.73)','texture2D(map,g2+.73,sampleBias)')

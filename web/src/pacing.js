@@ -11,19 +11,38 @@ export function cadence(){
 }
 
 // The refresh rate of the display, from the spacing of animation frames.
-// The shortest common spacing is one refresh, even when frames are skipped.
+// Measure a cluster of single refreshes. A few short callbacks after a
+// delayed frame must not make a 120 Hz screen look like a faster display.
 export function refreshRate(){
- const gaps=[];let last=-1,hz=60;
+ const gaps=[];let last=-1,hz=60,confirmed=-Infinity,candidate=0;
  return {
-   see(now){
-     const dt=now-last;last=now;
-     if(dt<1.5||dt>70)return;
+   see(now,playing=false){
+     const prev=last;last=now;
+     const dt=now-prev;
+     if(prev<0||dt<1.5||dt>70)return;
      gaps.push(dt);
      if(gaps.length<20)return;
      gaps.sort((a,b)=>a-b);
-     const raw=1000/gaps[4];
+     const period=gaps[9],raw=1000/period;
+     let matches=0;
+     for(const gap of gaps)if(Math.abs(gap-period)<period*.05)matches++;
      gaps.length=0;
-     hz=[240,165,144,120,100,90,75,60,50].find(rate=>Math.abs(raw-rate)<rate*.07)??Math.min(240,Math.round(raw))
+     if(matches<11){candidate=0;return}
+     const common=[240,165,144,120,100,90,75,60,50].find(rate=>Math.abs(raw-rate)<rate*.05);
+     const reading=common??Math.min(240,Math.round(raw));
+     // Once calibrated, keep a fast display's clock for the voyage.
+     // Loaded callbacks can be late or bunched together. A pause gives
+     // the browser a chance to measure a different display reliably.
+     if(playing&&(hz>=90||!common||reading<=hz)){candidate=0;return}
+     // Require two consistent batches to switch away from a calibrated
+     // rate. Ignore isolated bursts even while the menu is open.
+     if(confirmed!==-Infinity&&reading!==hz&&candidate!==reading){candidate=reading;return}
+     candidate=0;
+     // Retain a measured high rate through short GPU stalls, but follow
+     // a switch of screen after several seconds at the new refresh.
+     if(hz>=90&&(reading<hz||!common)&&now-confirmed<3000)return;
+     hz=reading;
+     confirmed=now
    },
    get hz(){return hz}
  }

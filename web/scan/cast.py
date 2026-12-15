@@ -14,11 +14,12 @@ def target(s):
  v=np.zeros_like(v0)
  v[t[:,0].astype(int)]=t[:,1:4]
  return v
-def body(old):
+def body(old,female=False):
  v=v0.copy()
  for a,r in zip(['african','asian','caucasian'],[.31,.32,.37]):
-  v+=r*(old*target(a+'-male-old')+(1-old)*target(a+'-male-young'))
- v+=.34*target('universal-male-young-maxmuscle-averageweight')
+  if female:v+=r*target(a+'-female-young')
+  else:v+=r*(old*target(a+'-male-old')+(1-old)*target(a+'-male-young'))
+ if not female:v+=.34*target('universal-male-young-maxmuscle-averageweight')
  v[:,1]-=v[:13380,1].min()
  return v*1.71/np.ptp(v[:13380,1])
 rig={k.split(':')[-1]:r for k,r in json.loads((p/'rigs/standard/rig.mixamo.json').read_text())['bones'].items()}
@@ -37,8 +38,8 @@ def turn(u,v):
 # sides at UV seams as well as at the wrists when a porter lowers a parcel.
 quads=np.array([[list(map(int,s.split('/'))) for s in l.split()[1:]] for l in raw[raw.index('g body'):raw.index('g helper-tights')] if l.startswith('f ')])-1
 n=13380
-def pose(age,job):
- v=body(age)
+def pose(age,job,female=False):
+ v=body(age,female)
  out=v.copy()
  out[:,0]*=np.where(v[:,1]<.845,.656,1)
  w=np.zeros(len(v))
@@ -130,10 +131,20 @@ def i16(p):return np.round(np.clip(p*16000,-32767,32767)).astype('<i2').tobytes(
 def u16(p):return np.asarray(p,dtype='<u2').tobytes()
 with open('src/cast.bin','wb') as out:
  out.write(struct.pack('<II',len(keys),len(tri)))
- for p in actor:out.write(i16(p))
+ for mesh in actor:out.write(i16(mesh))
  out.write(u16(np.round(tex*16000)));out.write(u16(tri))
 from seams import tailor
 tailor(Path('src/cast.bin'))
+# The extra shapes reuse the bind weights, face units, seams and UV charts.
+# Keep the first three positions in the original file for the skeleton baker.
+shapes=[]
+for female,age in [(True,0),(False,.865)]:
+ posed,_=pose(age,'free',female)
+ print('additional shape',female,'eye',centre(posed,'l-eye'))
+ shapes.append(posed[keys[:,0]])
+out=Path('src/profiles.bin')
+out.write_bytes(b''.join(i16(s) for s in shapes))
+tailor(Path('src/cast.bin'),out)
 # The game needs just the exposed UV islands. Emit a compact table of
 # triangles for the atlas packer, leaving out everything covered by clothes.
 tx=tex[tri[keys[tri[:,0],2]==0]]

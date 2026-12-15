@@ -15,10 +15,10 @@ from PIL import Image,ImageOps
 root=Path(sys.argv[1] if len(sys.argv)>1 else 'review/flora')
 # surface, game name, colour size or None to leave the colour alone, normal size
 surfaces=[
-  ('palm_tree_bark','palmbark',(1024,2048),(1024,2048)),
-  ('thatch_roof_angled','thatch',(2048,2048),(1024,1024)),
+  ('palm_tree_bark','palmbark',(2048,4096),(2048,4096)),
+  ('thatch_roof_angled','thatch',(2048,2048),(2048,2048)),
   # The colour of the linen is already in the game. This adds its weave.
-  ('rough_linen','linen',None,(1024,1024)),
+  ('rough_linen','linen',None,(2048,2052)),
 ]
 for source,name,size,relief in surfaces:
   if size:Image.open(root/source/'Diffuse.jpg').convert('RGB').resize(size,Image.LANCZOS).save(f'assets/{name}.jpg',quality=88)
@@ -28,7 +28,7 @@ for source,name,size,relief in surfaces:
     # carries the height of the threads instead, so the weave also shows in shade.
     high=ImageOps.autocontrast(Image.open(root/source/'Displacement.jpg').convert('L').resize(relief,Image.LANCZOS),cutoff=.5)
     form=Image.merge('RGB',(*form.split()[:2],high))
-  form.save(f'assets/{name}form.jpg',quality=88,subsampling=0)
+  form.save(f'assets/{name}form.jpg',quality=92,subsampling=0)
   print(name,size,relief)
 
 # Sand under the feet, at the size it was scanned. Red and green hold the

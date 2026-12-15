@@ -49,13 +49,15 @@ function ship(parent,m,i,time,call){
  root.name=origin;root.scale.setScalar(scale);
  const hull=new Batch(4.8),join=new Batch(2),trim=new Batch(2),rig=new Batch(3.9),braids=new Batch(3.9),braidsFar=new Batch(3.9), cargo=new Batch(),cloth=new Batch(),rand=dice(9842+i*331);
  const L=44, H=13;
- const boards=new Batch(3.75),bales=new Batch(.82);
+ const boards=new Batch(3.75),bales=new Batch(.82),strakes=new Batch(4.8),distant=new Batch(2);
+ const finishes=[[],[]];
  for(let j=0;j<L;j++){
    let a=j*2/L-1,b=(j+1)*2/L-1;
    for(let s of [1,-1]){
      for(let k=0;k<H;k++){
        const h0=k/H,h1=(k+1)/H;
        const tint=k===H-1?col(accent,2):k===H-2?0xe0b488:k<H*.46?0x724938:col(0xd9b994,.84+rand()*.18);
+       finishes[s>0?1:0].push(tint);
        hull.face(pos(a,h0,s),pos(b,h0,s),pos(b,h1,s),pos(a,h1,s),tint,[a*3.6,k/13,b*3.6,k/13,b*3.6,(k+1)/13,a*3.6,(k+1)/13]);
      }
      // Plank joints and their fasteners follow the strakes all the way
@@ -66,7 +68,8 @@ function ship(parent,m,i,time,call){
        trim.egg(pegs.x-s*.043,pegs.y,pegs.z,.025,.022,.023,0xc7a474,null,8);
      }
      for(let [h,r,c] of [[1,.099,0x653718],[.913,.039,gold],[.832,.056,pitch],[.65,.057,0x53321d]]){
-       join.beam(pos(a,h,s),pos(b,h,s),r,c,r,a>.54?12:5);
+       join.beam(pos(a,h,s),pos(b,h,s),r,c,r,a>.54?14:9);
+       if(h===1||h===.65)distant.beam(pos(a,h,s),pos(b,h,s),r,c,r,5);
      }
      if(Math.abs(a)<.991)for(let k=6;k<13;k++){
        const z=k/13;
@@ -88,6 +91,22 @@ function ship(parent,m,i,time,call){
    const deck=t=>1.47+Math.max(0,Math.abs(t)-.58)**2*11;
    boards.face(v(-beam(a),deck(a),-a*14),v(beam(a),deck(a),-a*14),v(beam(b),deck(b),-b*14),v(-beam(b),deck(b),-b*14),0xf8dfbe,[a*3.35,.5-beam(a)*.21,a*3.35,.5+beam(a)*.21,b*3.35,.5+beam(b)*.21,b*3.35,.5-beam(b)*.21]);
  }
+ // Each strake has its own rounded edge and continuous longitudinal
+ // normals. The distant hull uses the same end points and colour breaks.
+ for(const side of [-1,1])for(let k=0;k<H;k++){
+   const paint=finishes[side>0?1:0];
+   const board=grid(3*L,4,(u,t,j,row)=>{
+     const q=u*2-1,band=[0,.052,.45,.948,1][row],h=(k+band)/H;
+     const p=pos(q,h,side);
+     const lapped=[0,.009,.014,.019,0][row];
+     p.x+=side*lapped*(1-q*q);
+     const tone=col(paint[Math.min(L-1,Math.floor(j/3))*H+k],row===0?.68:row===4?.85:1.);
+     return [p.x,p.y,p.z,tone,q*3.6,h]
+   });
+   strakes.add(board,0,0,0,1,1,1,0xffffff,null,false,1,1,true);board.dispose()
+ }
+ // The shoulder of the rail and close planking change independently.
+ const fineJoinEnd=join.index.length,hullEnd=hull.index.length;
  for(let d of [-1,1]){
    const stem=rail(-d)+(d<0?.74:.45);
    join.beam(v(0,.09,d*13.67),v(0,stem,d*14.47),.244,brown,.139,18);
@@ -340,7 +359,29 @@ function ship(parent,m,i,time,call){
  levels(trimMesh,trimMesh.geometry.boundingBox,[[22,new T.BufferGeometry()]]);
  rig.frame();
  outfit(root,m,i,accent,boards,bales,join);
- hull.put(root,m.wood);join.put(root,m.rail);panels(rig,root,m.rail,false);cargo.put(root,m.plain);cloth.put(root,m.linen);
+ // The deck fittings remain common at both distances. Reuse their indices
+ // rather than drawing another copy of the hull or rail behind the close one.
+ function alternate(base,end,extra,material,range,near){
+   const start=base.index.length,offset=base.size;
+   base.grow(extra.size);
+   base.buf.set(extra.buf.subarray(0,extra.size*11),offset*11);
+   base.size+=extra.size;
+   for(const id of extra.index)base.index.push(offset+id);
+   const all=base.build(),ids=all.index.array;
+   const layer=idx=>{
+     const g=new T.BufferGeometry();
+     for(const k in all.attributes)g.setAttribute(k,all.attributes[k]);
+     g.setIndex(new T.BufferAttribute(idx,1));g.boundingSphere=all.boundingSphere;
+     return g
+   };
+   const first=layer(ids.slice(0,start)),second=layer(ids.slice(end));
+   const model=mesh(root,near?second:first,material);
+   all.computeBoundingBox();
+   levels(model,all.boundingBox,[[range,near?first:second]])
+ }
+ alternate(hull,hullEnd,strakes,m.wood,21,true);
+ alternate(join,fineJoinEnd,distant,m.rail,39,false);
+ panels(rig,root,m.rail,false);cargo.put(root,m.plain);cloth.put(root,m.linen);
  root.traverse(c=>{if(c.isMesh)c.userData.ship=i});
  return root
 }

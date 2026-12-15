@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {courses,companion} from './src/courses.js';
 import {navigation,hearth,shrine,gustAt,dock} from './src/navigation.js';
 
-import {governor,thinning,cadence} from './src/pacing.js';
+import {governor,thinning,cadence,refreshRate} from './src/pacing.js';
 import {output8k} from './src/output.js';
 
 assert.deepEqual(output8k(1920,1080),{x:7680,y:4320,w:3840,h:2160});
@@ -34,6 +34,21 @@ const drive=(rate,clock,seconds,gap=period,mark=0)=>{
  // One very long frame is a stall, not a reason to give up detail.
  const before=rate.ratio;rate.sample(clock.t+=1100,period,marks,[0]);drive(rate,clock,1);
  assert.equal(rate.ratio,before)
+}
+{
+ const display=refreshRate();let now=0;
+ const step=(hz,n,playing=false)=>{for(let i=0;i<n;i++)display.see(now+=1000/hz,playing)};
+ step(120,42);assert.equal(display.hz,120);
+ step(130,40,true);step(60,300,true);assert.equal(display.hz,120);
+ step(120,40);assert.equal(display.hz,120);
+ step(144,20);assert.equal(display.hz,120);
+ for(let i=0;i<8;i++){step(144,6);step(120,14)}
+ assert.equal(display.hz,120);
+ step(144,42);assert.equal(display.hz,144);
+ step(120,400);assert.equal(display.hz,120);
+ step(60,60);assert.equal(display.hz,120);
+ step(60,160);assert.equal(display.hz,60);
+ step(120,42);assert.equal(display.hz,120)
 }
 for(const refresh of [60,75,90,100,120,144,165,240]){
  const due=cadence(),rate=governor({min:.587,max:2,start:1}),clock={t:0};

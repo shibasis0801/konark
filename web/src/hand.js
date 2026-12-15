@@ -12,7 +12,7 @@ export function hand(palm,brass,m,clock={value:0},glow={value:1}){
  const colors=new Float32Array(n*3);
  const skin=new T.BufferGeometry();
  skin.setAttribute('position',new T.BufferAttribute(Float32Array.from(coords,k=>k/32000),3));
- skin.setAttribute('uv',new T.BufferAttribute(Float32Array.from(tex,(k,i)=>i%2?k/65535:64+.5*k/65535),2));
+ skin.setAttribute('uv',new T.BufferAttribute(Float32Array.from(tex,(k,i)=>i%2?k/65535:64+k/(3*65535)),2));
  for(let k=0;k<n;k++){
     const r=Math.hypot(coords[k*3],coords[k*3+2])/32000;
     const shade=.57+.61*clamp((r-.039)/.053);
@@ -45,7 +45,7 @@ export function hand(palm,brass,m,clock={value:0},glow={value:1}){
    prevCompile.call(this,s,r);
    s.uniforms.handTime=clock;
    s.uniforms.handGlow=glow;
-   s.uniforms.poreMap={value:m.tex.patina};
+   s.uniforms.poreMap={value:m.tex.skinform};
    s.vertexShader='varying vec3 handLocal;\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
      handLocal=position;
    `);
@@ -59,7 +59,7 @@ export function hand(palm,brass,m,clock={value:0},glow={value:1}){
        float d2=dot(toWick,toWick);
        float flick=.93+.07*sin(handTime*10.4)+.04*cos(handTime*18.1);
        // Backlit ruby-amber subsurface transmission through thin finger edges & fingertips
-       float ndvH=max(0.,dot(normalize(vViewPosition),normal));
+       float ndvH=clamp(dot(normalize(vViewPosition),normal),0.,1.);
        float rimThin=pow(1.-ndvH,2.3)*smoothstep(.04,.11,length(handLocal.xz));
        float atten=1./(.012+d2*22.);
        outgoingLight+=handGlow*flick*atten*(vec3(.92,.24,.065)*rimThin*.44+diffuseColor.rgb*vec3(.78,.32,.075)*.26);

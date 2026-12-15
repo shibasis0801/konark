@@ -298,31 +298,36 @@ export function temple(parent,m){
     detail.frame()
  }
  // Wheels are modelled in relief with sixteen spokes, eight medallions and a projecting axle.
+ function wheelShape(level){
+ const near=level===0,far=level===2;
  const wheel=new Batch(2);
  function ring(radius,tube,z,c,n=48){
-   const g=new T.TorusGeometry(radius,tube,6,n);
+   const g=new T.TorusGeometry(radius,tube,near?14:far?4:6,near?n*2:far?Math.round(n*.59):n);
    wheel.add(g,0,0,z,1,1,1,c,null,false,TAU*radius/2,.3);g.dispose()
  }
  ring(1.426,.122,.14,sand,64);ring(1.29,.036,.235,edge);ring(1.466,.035,.276,edge,64);
- wheel.cyl(0,0,.217,.33,.33,.44,sand,72,[PI/2,0,0]);
+ wheel.cyl(0,0,.217,.33,.33,.44,sand,near?96:far?20:72,[PI/2,0,0]);
  ring(.3,.035,.425,edge);
- wheel.cyl(0,0,.59,.236,.114,.42,body,72,[PI/2,0,0]);
- wheel.cyl(0,0,.808,.139,.141,.079,edge,72,[PI/2,0,0]);
+ wheel.cyl(0,0,.59,.236,.114,.42,body,near?96:far?20:72,[PI/2,0,0]);
+ wheel.cyl(0,0,.808,.139,.141,.079,edge,near?96:far?20:72,[PI/2,0,0]);
  for(let i=0;i<16;i++){
    const a=i*PI/8,s=sin(a),c=cos(a);
    const point=(r,z)=>v(s*r,c*r,z);
-   wheel.beam(point(.25,.27),point(1.415,.14),i%2?.033:.069,body,i%2?.041:.07,8);
+   wheel.beam(point(.25,.27),point(1.415,.14),i%2?.033:.069,body,i%2?.041:.07,near?14:far?5:8);
    if(!(i%2)){
-     wheel.egg(.663*s,.663*c,.206,.185,.185,.087,edge,null,12);
-     wheel.egg(.663*s,.663*c,.266,.133,.133,.041,body);
-     for(let r of [.44,.97,1.11,1.18])wheel.egg(r*s,r*c,.181,.081,.057,.065,edge,[0,0,-a],6)
+     wheel.egg(.663*s,.663*c,.206,.185,.185,.087,edge,null,near?20:far?6:12);
+     wheel.egg(.663*s,.663*c,.266,.133,.133,.041,body,null,near?16:far?5:8);
+     if(!far)for(let r of [.44,.97,1.11,1.18])wheel.egg(r*s,r*c,.181,.081,.057,.065,edge,[0,0,-a],near?10:6)
    }
-   for(let j=0;j<5;j++){
+   if(!far)for(let j=0;j<5;j++){
      const b=a+j*PI/40;
-     wheel.egg(sin(b)*1.386,cos(b)*1.386,.228,.034,.041,.03,sand,[0,0,-b],5)
+     wheel.egg(sin(b)*1.386,cos(b)*1.386,.228,.034,.041,.03,sand,[0,0,-b],near?10:5)
    }
  }
  const wg=wheel.build();calibrateWheel(wg);
+ return wg
+ }
+ const wg=wheelShape(0);
  const wheels=new T.InstancedMesh(wg,m.rock,24);
  wheels.userData.wheel=true;
  let wi=0;
@@ -336,7 +341,31 @@ export function temple(parent,m){
    decoration.base(31.93,3.87*s,s===1?0:PI,8.91,.625,4.05);
    for(let x of [29.92,34.02])wheels.setMatrixAt(wi++,new T.Matrix4().makeRotationY(s===1?0:PI).setPosition(x,2.31,4.69*s))
  }
- wheels.castShadow=true;wheels.receiveShadow=true;group.add(wheels);carvings.install(group,wheels);
+ carvings.install(group,wheels);
+ // Keep all twenty-four axles and spoke sets. Resolve the beads and rounded
+ // mouldings independently per wheel, only rewriting a batch on a crossing.
+ const tiers=[wheels,...[1,2].map(k=>new T.InstancedMesh(wheelShape(k),m.rock,24))];
+ const fixed=wheels.instanceMatrix.array.slice(),local=v(),choice=new Int8Array(24).fill(-1);
+ for(const mesh of tiers){mesh.castShadow=mesh.receiveShadow=true;group.add(mesh)}
+ wheels.selectInstances=(camera,playing,bias)=>{
+   group.worldToLocal(local.copy(camera.position));
+   let changed=false;
+   for(let i=0;i<24;i++){
+     const j=i*16,d=(fixed[j+12]-local.x)**2+(fixed[j+13]-local.y)**2+(fixed[j+14]-local.z)**2;
+     const next=!playing||d<((choice[i]===0?9:8)*bias)**2?0:d<((choice[i]===2?37:42)*bias)**2?1:2;
+     if(choice[i]!==next){changed=true;choice[i]=next}
+   }
+   if(!changed)return;
+   for(const mesh of tiers)mesh.count=0;
+   for(let i=0;i<24;i++){
+      const mesh=tiers[choice[i]];
+      mesh.instanceMatrix.array.set(fixed.subarray(16*i,16*i+16),16*mesh.count++)
+   }
+   for(const mesh of tiers){
+     mesh.visible=mesh.count>0;
+     if(mesh.visible){mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere()}
+   }
+ };
  // Seven sculpted horses in two teams facing east.
  const mount=chariot(group,m);
  mount.position.set(-18,6.145,-24.212);mount.scale.set(.574,.638,.54);
@@ -427,4 +456,3 @@ export function temple(parent,m){
  figures.put(group,m.rock);dark.put(group,m.plain,false);
  return group
 }
-

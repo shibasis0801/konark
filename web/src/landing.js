@@ -3,7 +3,8 @@ import {v,at,PI,TAU,cos,sin,col,clamp,smooth,dice,Batch,mesh,grid} from './geome
 import {strew,craft} from './props.js';
 import {surface} from './surface.js';
 import {bellMetal,clayLamp} from './metal.js';
-import {citizen,company,actorMaterial,rigged} from './cast.js';
+import {citizen,company,actorMaterial,rigged,simplify} from './cast.js';
+import {levels} from './detail.js';
 import {elder} from './keeper.js';
 import {bone,restJoint} from './rig.js';
 import rig from './rig.json';
@@ -20,7 +21,11 @@ function rower(craft,m,seated){
  const outfit=new Batch(),side=seated?1:-1;
  citizen(outfit,0,0,0,0,1,seated?0xc9873d:0x328580,0xb5744a);
  const g=rigged(outfit);
- g.setAttribute('skinIndex',g.attributes.rigBones);g.setAttribute('skinWeight',g.attributes.rigWeights);
+ const mid=simplify(g),far=simplify(g,true);
+ for(const cut of [g,mid,far]){
+   cut.setAttribute('skinIndex',cut.attributes.rigBones);
+   cut.setAttribute('skinWeight',cut.attributes.rigWeights)
+ }
  const bones=rig.parents.map(()=>new T.Bone());
  const body=new T.SkinnedMesh(g,actorMaterial(m));
  for(const [i,parent] of rig.parents.entries()){
@@ -29,6 +34,8 @@ function rower(craft,m,seated){
    else{b.position.sub(restJoint(parent));bones[parent].add(b)}
  }
  body.bind(new T.Skeleton(bones));body.castShadow=body.receiveShadow=true;
+ g.computeBoundingBox();
+ levels(body,g.boundingBox,[[13,mid],[42,far]]);
  body.position.set(0,seated?-.443:.125,seated?1.536:-1.88);
  if(seated)for(const s of ['L','R']){
     bones[bone['thigh'+s]].rotation.x=1.53;
@@ -339,7 +346,7 @@ export function landing(world,m,clock,ground,fire,palm){
  const tapoi=at(world),body=new Batch();
  citizen(body,0,0,0,0,1,0x206f70,0xa36b47,'sister');
  const greet=elder(tapoi,m,body);
- tapoi.scale.set(.846,.962,.937);
+ tapoi.scale.set(.956,.965,.961);
  const model=offeringBoat().put(palm,m.plain,false);
  model.position.y=-.024;model.scale.setScalar(.305);model.rotation.y=-1.032;
  const bench=at(world,-16.972,ground(-16.972,71.06)+.018,71.06,.741),table=new Batch();

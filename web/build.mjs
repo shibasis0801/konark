@@ -32,7 +32,7 @@ if(!quick)for(const f of fs.readdirSync('assets')){
  if(source.length<280000||n==='skylight'){lite[n]=url;total+=source.length;continue}
  const info=execFileSync('sips',['-g','pixelWidth','-g','pixelHeight',file],{encoding:'utf8'});
  const w=+info.match(/pixelWidth: (\d+)/)[1],h=+info.match(/pixelHeight: (\d+)/)[1];
- const size=Math.min(Math.max(w,h),n==='faces'?2048:n==='amber'?2560:n==='sky'?1600:['carved','spoke04','spoke05','boss','rim','surya','door','props','propsform','propsarm','trade','tradeform','tradearm','teak','teakform'].includes(n)?1536:800);
+ const size=Math.min(Math.max(w,h),n==='faces'?3072:n==='amber'?2560:n==='sky'?1600:['carved','spoke04','spoke05','boss','rim','surya','door','props','propsform','propsarm','trade','tradeform','tradearm','teak','teakform'].includes(n)?1536:800);
  const preview=execFileSync('cwebp',['-quiet','-m','3','-resize',w>=h?String(size):'0',w>=h?'0':String(size),'-q','85',file,'-o','-'],{maxBuffer:4000000});
  if(preview.length<.82*source.length){full[n]=url;lite[n]=embed(n,preview,'webp');total+=preview.length}
  else{lite[n]=url;total+=source.length}
@@ -56,6 +56,13 @@ for(const inline of [false,true]){
  report.sailing=JSON.parse(read('benchmark/sailing.json'));
  report.native=JSON.parse(read('benchmark/native.json'));
  report.wide=JSON.parse(read('benchmark/wide.json'));
+ if(fs.existsSync('benchmark/panel.json')){
+   const panel=JSON.parse(read('benchmark/panel.json'));
+   if(panel.version===js)report.panel=panel
+ }
+ const portrait=fs.readFileSync('benchmark/harbour-cast.webp');
+ if(inline)report.portrait='data:image/webp;base64,'+portrait.toString('base64');
+ else active.add(report.portrait=embed('harbourcast',portrait,'webp'));
  report.paired=JSON.parse(read('benchmark/paired.json'));
  report.currentTiming=report.sailing.version===js&&report.wide.version===js;
  if(!inline&&!report.currentTiming)console.warn('Timing samples refer to a different game build. Rerun the public sailing and ultrawide tests.');

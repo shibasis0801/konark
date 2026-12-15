@@ -192,16 +192,40 @@ export function harbour(scene,world,ships,m,time,camera){
    posts.put(ship,brass,false);fire(ship,lamps,time,deckLit)
  }
  // A lashed pier. The top courses merge into the rising beach.
+ const facing=new Batch(2),under=new Batch(2);
  for(let j=0;j<96;j++){
    const z=83.7+j*.287,h=1.417+(r()-.5)*.022;
-   wood.box(12,h-.079,z,4.27+.13*r(),.15,.268+.009*r(),col(0xf6cf9a,.66+.43*r()),[0,.003*sin(j*2),0]);
-   for(let k of [-1,1])for(const dx of [.9,1.78])details.cyl(12+dx*k,h,z,.023,.024,.012,0x36261e,7)
+   const span=4.27+.13*r(),width=.268+.009*r(),color=col(0xf6cf9a,.66+.43*r()),angle=.003*sin(j*2);
+   under.box(12,h-.079,z,span,.15,width,color,[0,angle,0]);
+   // Worn arrises, a slightly bowed top, and broken corners. Orient the UVs
+   // along each board and keep the same area of timber across the bevel.
+   const profile=[[0,-.149],[0,-.022],[.004,-.011],[.011,-.006],[.021,-.004],[width*.5,-.003],
+      [width-.021,-.004],[width-.011,-.006],[width-.004,-.011],[width,-.022],[width,-.149]];
+   const board=grid(26,profile.length-1,(u,t,i,k)=>{
+     const [run,base]=profile[k],x=(u-.5)*span;
+     const loss=Math.pow(.5+.5*sin(j*13.53+i*1.337+k*1.27),6);
+     const edge=Math.min(i,26-i),notch=edge===0?.014*loss:edge===1?.003*loss:0;
+     const y=base-.003*loss+.0025*sin(4.8*u+j*1.12)-notch;
+     const d=width*.5-run+(k===0||k===10?0:.002*sin(i*5.21+j));
+     return [x,y,d,col(0xffffff,(.76+.24*smooth(-.023,-.004,y))*(1.-.081*loss)),(x+12)/2,(z+d)/2]
+   });
+   facing.add(board,12,h,z,1,1,1,color,[0,angle,0],false,1,1,true);board.dispose();
+   for(let k of [-1,1])for(const dx of [.9,1.78])details.cyl(12+dx*k,h,z,.023,.024,.012,0x36261e,10)
  }
+ const planks=facing.put(stage,pier);
+ planks.geometry.computeBoundingBox();
+ levels(planks,planks.geometry.boundingBox,[[15,under.build()]]);
  for(let s of [-1,1]){
    for(let dx of [.9,1.78])wood.box(12+s*dx,1.149,97.13,.16,.36,27.7,0x856441);
    for(let j=0;j<=10;j++){
      const x=12+1.985*s,z=84+j*2.665;
-     wood.cyl(x,.31,z,.162,.149,4.23,0xd6ab72,11);
+     wood.cyl(x,.31,z,.162,.149,4.23,0xd6ab72,28);
+     wood.cyl(x,2.432,z,.149,.137,.014,0xbf9563,28);
+     for(let k=0;k<6;k++){
+        const a=k*2.4+j,d=.07+.043*sin(k*2.7);
+        const start=v(x+.139*sin(a),2.439,z+.139*cos(a));
+        details.beam(start,v(x+d*sin(a+.018),2.439,z+d*cos(a+.018)),.0019,0x442816,.00029,4)
+     }
      imprint(x,z,.471,.453,.86);imprint(x,z,.227,.227,.95);
      const coil=grid(9,122,(u,t)=>{
        const a=TAU*(4.4+.41*cos(j*17+s))*t+s*j,k=TAU*u;
@@ -490,4 +514,3 @@ export function harbour(scene,world,ships,m,time,camera){
  }
  return {update}
 }
-

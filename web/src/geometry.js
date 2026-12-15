@@ -33,7 +33,7 @@ export class Batch {
  grow(add){
    if((add+this.size)*11>this.buf.length){const newb=new Float32Array(Math.max(this.buf.length*2,(this.size+add)*11));newb.set(this.buf);this.buf=newb}
  }
- add(geom,x,y,z,sx,sy,sz,c,rot=null,planar=true,us=1,vs=1){
+ add(geom,x,y,z,sx,sy,sz,c,rot=null,planar=true,us=1,vs=1,useVertexColors=false){
    if(rot?.isQuaternion)quat.copy(rot);
    else if(rot)quat.setFromEuler(euler.set(...rot));
    else quat.identity();
@@ -58,7 +58,8 @@ export class Batch {
      const up=Math.abs(n.y)>.65;
      const u=planar?((Math.abs(n.x)>.69 && !up?p.z:p.x)+this.offsetU)/this.unit:uv.getX(i)*us;
      const w=planar?((up?p.z:p.y)+this.offsetV)/this.unit:uv.getY(i)*vs;
-     this.store(p,n,color,u,w);
+     const paint=useVertexColors&&geom.attributes.color?tintColor.fromBufferAttribute(geom.attributes.color,i).multiply(color):color;
+     this.store(p,n,paint,u,w);
    }
    for(let i=0;i<(idx?idx.count:position.count);i++)this.index.push(start+(idx?idx.array[i]:i));
    return this

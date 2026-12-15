@@ -38,7 +38,17 @@ async function start(){
  renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;
  renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.01;
  const scene=new T.Scene(),camera=new T.PerspectiveCamera(35,1,.42,5500);
+ // Sample the display while the textures download and before the first
+ // full-size frame can stall the browser. Never wait for this warm-up.
+ const screenRate=refreshRate();
+ let calibration=0,ticks=0;
+ function measureRefresh(now){
+   screenRate.see(now);
+   if(++ticks<42)calibration=requestAnimationFrame(measureRefresh)
+ }
+ calibration=requestAnimationFrame(measureRefresh);
  const m=await materials(renderer,window.SCENE_TEXTURES);delete window.SCENE_TEXTURES;
+ cancelAnimationFrame(calibration);
  // The files are in, and building the scene takes the page a few seconds
  // more, many on a phone. Say so, and let that be painted first.
  document.getElementById('load').dataset.stage='raising';
@@ -72,7 +82,6 @@ async function start(){
  // Shaded pixels per frame, relative to each mode's opening size. 8K
  // reconstruction shades between 30% and 67% of the output grid per axis.
  const rate=governor({min:.587,max:2,start:1,crawl:handheld}),eightRate=governor({min:.6,max:1.34,start:.86}),fluidRate=governor({min:.66,max:2,start:1});
- const screenRate=refreshRate();
  const S={quality:'auto',view:'landfall',index:0,progress:.695,playing:!matchMedia('(prefers-reduced-motion: reduce)').matches,hidden:false,ultra:innerWidth>760&&!slim,busy:false,refine:false,frame:0,thin:handheld?thinned():0,half:false};
  const thin=handheld?thinning({start:S.thin}):null;
  // A device in the hands paces itself only on Auto. Every other setting draws
@@ -364,17 +373,19 @@ async function start(){
  let shown=0,pace=16.7,slowest=0,stamp=-1,readout=0,cost=0,drawn=-1;
  function tick(now){
    requestAnimationFrame(tick);
-   screenRate.see(now);
+   screenRate.see(now,S.game&&S.playing);
    if(document.hidden||S.busy||refining)return;
    if(S.game&&S.quality==='8k'&&screenRate.hz>=100&&eightSeed>0){
      const whole=output8k(innerWidth,innerHeight);
      if(eightSeed===whole.x*whole.y)size(true);
    }
-   // Highest settings (Graphics · 8K) follow the display refresh up to 120 fps
-   // so 120 Hz+ panels get 120 fps at full 8K output. Fluid follows any refresh.
+   // 8K targets the display refresh up to 120 fps. Fluid follows any refresh.
    const topHz=Math.min(120,Math.max(60,screenRate.hz));
    const hz=!S.game?45:S.quality==='fluid'&&!S.fluid60?Math.max(60,screenRate.hz):S.quality==='8k'?topHz:thin?.half&&S.quality==='auto'?30:60;
-   if(!due(now,hz))return;
+   // At the panel's own high refresh use each browser frame. Applying
+   // another clock then drops short callbacks that follow a late frame.
+   const nativePace=S.game&&hz>=90&&hz===screenRate.hz;
+   if(!due(now,hz)&&!nativePace)return;
    if(S.game&&S.playing&&!dirty&&game.reduced()){lastGame=now;return}
    if(!anim&&walker.update(now))dirty=true;
    if(dirty||S.playing||anim||drag)settle=(!S.game&&eight()&&!S.refine)?16:manual?12:1;

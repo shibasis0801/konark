@@ -142,6 +142,11 @@ p{max-width:85ch}
 <div class="bars"><span class="caption">Image luma &nbsp; · &nbsp; 5th / 50th / 95th percentile</span><div id="levels"></div></div>
 </aside>
 </main>
+<section class="details" id="display" hidden>
+<div class="line"><h3>On the Dell ultrawide</h3><span class="caption" id="panelInfo"></span></div>
+<div class="grid" id="panelResults"></div>
+<p class="note" id="panelRun"></p>
+</section>
 <section class="details">
 <div class="line"><h3 id="sailingLabel">Sailing performance</h3><span class="caption" id="machine"></span></div>
 <div class="grid" id="speeds"></div>
@@ -154,13 +159,21 @@ p{max-width:85ch}
 <div class="grid" id="wide"></div>
 <p class="note" id="wideRun"></p>
 </section>
+<section class="details" id="characters">
+<div class="line"><h3>Tapoi at the pier</h3><span class="caption">Same camera · 1,920 × 1,080 · detail</span></div>
+<div style="margin:auto;max-width:1080px">
+<div class="caption" style="display:grid;grid-template-columns:1fr 1fr;text-align:center;padding-block:12px"><span>Previous model</span><span>Revised model</span></div>
+<img id="portrait" alt="The previous and revised in-game models of Tapoi seen at the pier, with facial features, jasmine braid and woven shoulder cloth visible" loading="lazy" width="1400" height="810" style="display:block;width:100%;height:auto">
+</div>
+<p class="note">These matching crops come from the running 3D scene with the original textures loaded. The new figure uses a different body shape and skin map. Nearby, the mesh gains extra curves around the face and fingers. The braid, flowers, jewellery and folds are modelled in three dimensions. Tapoi’s appearance is an artistic interpretation.</p>
+</section>
 <section class="details">
-<div class="line"><h3>8K at five locations</h3><span class="caption">7,680 × 4,320 · time per frame</span></div>
+<div class="line"><h3>Earlier 8K test at five locations</h3><span class="caption">7,680 × 4,320 · time per frame</span></div>
 <p class="note">Both modes use the same camera and simulation steps at each location. Fixed draws 7,680 × 4,320 new samples per frame. This test holds temporal mode at 3,840 × 2,160 samples and combines detail across frames. In play, the sample count varies with the window and frame time.</p>
 <div class="tablewrap"><table>
 <thead><tr><th>Location</th><th>Fixed 8K</th><th>Temporal 8K</th><th>Time saved</th></tr></thead>
 <tbody id="paired"></tbody></table></div>
-<p class="note">Local test with the full textures loaded. Each number is the median of three 15-frame batches, divided by 15. A pixel read at the end of each batch includes queued GPU work. The live tests above let the game adapt its sample count as you move.</p>
+<p class="note">Local test with the full textures loaded. Each number is the median of three 15-frame batches, divided by 15. A pixel read at the end of each batch includes queued GPU work. The live temporal tests let the game adapt its sample count as you move.</p>
 </section>
 <section class="details">
 <div class="line"><h3>Earlier fixed 8K comparison</h3><span class="caption">7,680 × 4,320 · matched cameras</span></div>
@@ -185,7 +198,7 @@ p{max-width:85ch}
 <p>Local contrast gives the share of neighbouring horizontal and vertical sample pairs that differ by more than 20 luma levels. An area average at 480 samples across preserves each frame’s proportions. This allows comparison at a common viewing width. Rain, foam and compression can add edges, while fog, shallow focus or a blank sky can remove them. The result describes visible contrast at this scale, without measuring geometric accuracy.</p>
 <p>Live tests count updates of the game’s wind indicator, one per rendered frame in headless Chromium. The three-preset test uses a 1920 × 1080 viewport. The ultrawide test uses 3304 × 1418 at 2×. The measured resolution comes from the WebGL drawing buffer. P95 is the interval within which 95% of updates arrived. Monitor presentation, network startup and loading pauses between settings are outside these samples.</p>
 <p>The earlier fixed 8K test compares the same three views before and after the renderer optimisations. Each uses the median of three 18-frame batches with a GPU readback. The colour check samples sixteen 240 × 240 crops at native resolution per view. It measures absolute differences in 8-bit RGB channels. The game renders surfaces at full resolution and filters indirect shading and glow on a smaller grid. Tiled stills retain the higher-precision colour format.</p>
-<p>The 1080p scene comparison uses an earlier version of the coast as its visual baseline. Fixed camera timing covers Konark only. After a warm-up, three batches of 15 fixed steps run at each camera. A synchronous pixel read brackets each batch to include queued GPU work. The table gives the median batch time divided by 15. Triangle counts include other rendering passes such as shadows and reflections. Small time differences can reflect background work. Display refresh, browser composition, streaming, user input and thermal limits affect actual play. No frame rates for other games were tested.</p>
+<p>The seven 1080p scenes compare two earlier builds. The Tapoi detail above shows the new character work. Fixed camera timing covers Konark only. After a warm-up, three batches of 15 fixed steps run at each camera. A synchronous pixel read brackets each batch to include queued GPU work. The table gives the median batch time divided by 15. Triangle counts include other rendering passes such as shadows and reflections. Small time differences can reflect background work. Display refresh, browser composition, streaming, user input and thermal limits affect actual play. No frame rates for other games were tested.</p>
 <p>This is an artistic reconstruction of a 13th-century homecoming. The complete tower, coastline, people and ships involve interpretation. <a href="https://konark.shibasis.dev/references/">Explore the Konark photograph index</a>.</p></details>
 <div class="foot"><span>Konark &nbsp; / &nbsp; The first sign of home</span><a href="#top">Back to top ↑</a></div>
 <script>
@@ -284,7 +297,23 @@ for(const row of data.sailing.samples){
 }
 $('slowest').textContent=Math.max(...data.sailing.samples[2].intervalsMs).toFixed(1)+' ms';
 const grids=sample=>[...new Set(sample.sampling.map(line=>line.split(' · ')[1]?.replace(' samples','')).filter(Boolean))];
-$('temporalSource').textContent='Temporal 8K kept the output at 7,680 × 4,320. The renderer sampled these resolutions as the ship moved — '+grids(data.sailing.samples[0]).join(', ')+'. Another browser test shared the GPU during the 16:9 run.';
+$('temporalSource').textContent='Temporal 8K kept the output at 7,680 × 4,320. The renderer sampled these resolutions as the ship moved — '+grids(data.sailing.samples[0]).join(', ')+'.';
+$('portrait').src=data.portrait;
+if(data.panel){
+ const p=data.panel,f=p.fluid,screen=p.screen;
+ $('display').hidden=false;
+ $('panelInfo').textContent=screen.viewport.join(' × ')+' window · '+screen.devicePixelRatio+'× scale · '+screen.browserHz+' Hz';
+ for(const [name,value] of [['Temporal 8K',p],['High refresh',f],['120 fps target',null]]){
+   if(value===undefined)continue;
+   const el=document.createElement('div');
+   const details=value?'P95 '+value.p95Ms.toFixed(1)+' ms · '+value.within120Hz+' of '+value.count+' within budget':'Time available per frame at 120 Hz';
+   el.innerHTML='<span class="caption">'+name+(value?' · '+value.sizes[0]:'')+'</span><b>'+(value?value.fps.toFixed(1)+' fps':'8.33 ms')+'</b><p>'+details+'</p>';
+   $('panelResults').append(el)
+ }
+ $('panelRun').textContent='Chrome measured '+screen.browserHz+' Hz before loading the game. With all original textures loaded, temporal 8K reconstructed the picture from '+grids(p).join(', ')+' fresh samples per frame.'+
+   (f?' High refresh ran later on the same approach.':'')+
+   ' Timings measure browser game updates. Other applications shared the Mac’s GPU during testing.';
+}
 const wide=data.wide;
 const first=wide.sizes[0];
 const sampleSizes=grids(wide);
@@ -297,7 +326,8 @@ for(const [name,headline,caption] of [
   el.innerHTML='<span class="caption">'+name+'</span><b>'+headline+'</b><p>'+caption+'</p>';
   $('wide').append(el)
 }
-$('wideRun').textContent='A separate headless run matching the Dell window and pixel density. The renderer used these sample sizes during the run — '+sampleSizes.join(', ')+'. Native ran later in the voyage.';
+$('wideRun').textContent='A separate headless run at the Dell’s ultrawide aspect ratio and 2× pixel density. The renderer used these sample sizes during the run — '+sampleSizes.join(', ')+'. Native ran later in the voyage.';
+if(Number.isFinite(wide.within120Hz))$('wideRun').textContent+=' The 120 fps target allows 8.33 ms per frame. '+wide.within120Hz+' of '+wide.count+' observed game updates arrived within that interval. These timings include browser scheduling.';
 const places={sea:'Open water',court:'Courtyard',hall:'Great hall',sanctum:'Sanctum',village:'Weaver’s house'};
 for(const [view,name] of Object.entries(places)){
    const find=quality=>data.paired.find(r=>r.view===view&&r.quality===quality).ms;
@@ -319,7 +349,7 @@ for(const row of data.native){
 }
 $('colour').textContent='The same geometry rendered in both runs. Across '+total.toLocaleString('en-US')+' sampled pixels, the average colour channel changed by '+(error/total).toFixed(2)+' levels out of 255. The largest change was '+peak+' levels.';
 $('download').onclick=()=>{
-  const file=URL.createObjectURL(new Blob([JSON.stringify({...data.sailing,wide:data.wide,paired:data.paired},null,2)],{type:'application/json'}));
+  const file=URL.createObjectURL(new Blob([JSON.stringify({...data.sailing,wide:data.wide,panel:data.panel,paired:data.paired},null,2)],{type:'application/json'}));
   const a=document.createElement('a');a.href=file;a.download='Konark-sailing.json';a.click();
   setTimeout(()=>URL.revokeObjectURL(file),3000)
 };

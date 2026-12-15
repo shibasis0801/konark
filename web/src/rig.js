@@ -75,7 +75,13 @@ mat4 rigBone(float slot,float j){
  return mat4(a.x,b.x,c.x,0.,a.y,b.y,c.y,0.,a.z,b.z,c.z,0.,a.w,b.w,c.w,1.);
 }
 mat4 rigPose(float slot){
- return rigWeights.x*rigBone(slot,rigBones.x)+rigWeights.y*rigBone(slot,rigBones.y)+rigWeights.z*rigBone(slot,rigBones.z)+rigWeights.w*rigBone(slot,rigBones.w);
+ // Rigid ornaments, hair and much of the clothing have a single joint.
+ // Avoid three matrix reads per unused joint in all three skinning passes.
+ mat4 transform=rigWeights.x*rigBone(slot,rigBones.x);
+ if(rigWeights.y>0.)transform+=rigWeights.y*rigBone(slot,rigBones.y);
+ if(rigWeights.z>0.)transform+=rigWeights.z*rigBone(slot,rigBones.z);
+ if(rigWeights.w>0.)transform+=rigWeights.w*rigBone(slot,rigBones.w);
+ return transform;
 }
 `;
 // Adds the skeleton to a compiled material. `slot` is GLSL that declares

@@ -3,7 +3,7 @@ import json, struct
 from pathlib import Path
 import numpy as np
 
-def tailor(file):
+def tailor(file,profiles=None):
     buf = bytearray(file.read_bytes())
     n, f = struct.unpack_from('<II',buf)
     xyz = np.frombuffer(buf,dtype='<i2',count=n*9,offset=8).reshape(3,n,3)
@@ -34,7 +34,8 @@ def tailor(file):
     neighbours = np.searchsorted(seam,[adjacent[k] for k in seam])
     copies = [np.flatnonzero(remap==k) for k in seam]
     bind = xyz[0,[ii[0] for ii in copies]].copy()
-    for pose in xyz:
+    extra=bytearray(profiles.read_bytes()) if profiles else None
+    for pose in np.frombuffer(extra,dtype='<i2').reshape(-1,n,3) if profiles else xyz:
         p = pose[[ii[0] for ii in copies]].astype(float)
         origin = bind
         for _ in range(4):
@@ -44,6 +45,9 @@ def tailor(file):
             p[group] += .022*(p[group]-p[group].mean(axis=0))
         for point,indices in zip(p,copies):
             pose[indices] = np.rint(point).astype(np.int16)
+    if profiles:
+        profiles.write_bytes(extra)
+        return
     file.write_bytes(buf)
     Path('src/selvage.json').write_text(json.dumps([fabric[k] for k in ring])+'\n')
     print('Finished',len(ring),'seam edges')

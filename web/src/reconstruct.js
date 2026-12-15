@@ -17,21 +17,22 @@ export function reconstruction(renderer,camera,post,quad,screen,trail){
    vertexShader:'varying vec2 st;void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}'};
  const accumulate=new T.ShaderMaterial({...settings,uniforms:u,
    vertexShader:`
-    uniform mat4 previous;
+    uniform mat4 previous,localFromEye;
     uniform vec4 frustum,waterPlane;
     varying vec2 st;
-    varying vec3 vRayEye,vRayClip;
+    varying vec3 vDeckRay,vRayClip;
     varying float vWaterRay;
     void main(){
       st=uv;
-      vRayEye=vec3((uv*2.-1.)*frustum.xy,-1.);
+      vec3 vRayEye=vec3((uv*2.-1.)*frustum.xy,-1.);
+      vDeckRay=mat3(localFromEye)*vRayEye;
       vRayClip=(previous*vec4(vRayEye,0.)).xyw;
       vWaterRay=dot(waterPlane.xyz,vRayEye);
       gl_Position=vec4(position.xy,0.,1.);
     }`,
    fragmentShader:`
     varying vec2 st;
-    varying vec3 vRayEye,vRayClip;
+    varying vec3 vDeckRay,vRayClip;
     varying float vWaterRay;
     uniform sampler2D frame,depth,lastFrame,trail;
     uniform mat4 localFromEye,deckToClip;
@@ -124,7 +125,9 @@ export function reconstruction(renderer,camera,post,quad,screen,trail){
         lost=prevXYW.z<=0.;
         if(travel && z<138.){
           // Hull, mast and sail translate and roll independently of land.
-          vec4 deck=localFromEye*vec4(vRayEye*z,1.);
+          // Interpolate the ray in the ship's frame and apply the eye
+          // translation once at the sampled distance.
+          vec4 deck=vec4(vDeckRay*z+localFromEye[3].xyz,1.);
           if(deck.y>.27 && deck.y<29. && abs(deck.x)<(deck.y>5.2?10.8:4.2) && abs(deck.z)<15.6){
             vec4 dPrev=deckToClip*deck;
             uv=dPrev.xy/dPrev.w*.5+.5;wasCode=encode(dPrev.w);lost=dPrev.w<=0.;surf=0.;
@@ -157,7 +160,11 @@ export function reconstruction(renderer,camera,post,quad,screen,trail){
       float maxFast=max(dFast.r,max(dFast.g,dFast.b));
       if(reject<.05&&maxFast<.036&&surf<.15){
         float wFast=mix(.022,.42,hit);
-        gl_FragColor=vec4(mix(old.rgb,now,wFast),zCode);
+        // If the jittered centre landed on this output pixel, retain the
+        // actual texture sample. Bilinear filtering twice blurs fine relief.
+        vec3 centreRGB=texelFetch(frame,cell,0).rgb;
+        vec3 detail=clamp(centreRGB-now,vec3(-.037),vec3(.037));
+        gl_FragColor=vec4(mix(old.rgb,now+.78*hit*detail,wFast),zCode);
         return;
       }
       // Current centre and its nearest neighbours bound the colour of a

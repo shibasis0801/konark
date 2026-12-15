@@ -12,11 +12,15 @@ if(!local&&process.argv.includes('--fresh-dns')){
  const [ip]=await dns.resolve4(name);console.log('Browser using fresh A record for',name);
  gpu.push('--host-resolver-rules=MAP '+name+' '+ip);
 }
-const browser=await chromium.launch({headless:true,args:gpu,...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{channel:'chrome'})});
+// Run on the primary screen without a simulated viewport. Record the
+// browser cadence before loading the GPU, then measure rendered updates.
+const panel=process.argv.includes('--panel');
+if(panel)gpu.push('--window-position=0,25','--window-size=3352,1530','--mute-audio');
+const browser=await chromium.launch({headless:!panel,args:gpu,...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{channel:'chrome'})});
 try{
  const sample=process.argv.includes('--sample'),wide=process.argv.includes('--wide'),retina=wide||process.argv.includes('--retina');
  const narrow=process.argv.includes('--phone'),max=sample||process.argv.includes('--max'),pace=sample||process.argv.includes('--pace');
- const page=await browser.newPage(narrow?{viewport:{width:393,height:852},isMobile:true,hasTouch:true,deviceScaleFactor:2}:retina?{viewport:wide?{width:3304,height:1418}:{width:1920,height:1080},deviceScaleFactor:2}:{viewport:max&&!sample?{width:1280,height:720}:pace?{width:1920,height:1080}:{width:1360,height:795}});
+ const page=await browser.newPage(panel?{viewport:null}:narrow?{viewport:{width:393,height:852},isMobile:true,hasTouch:true,deviceScaleFactor:2}:retina?{viewport:wide?{width:3304,height:1418}:{width:1920,height:1080},deviceScaleFactor:2}:{viewport:max&&!sample?{width:1280,height:720}:pace?{width:1920,height:1080}:{width:1360,height:795}});
  page.setDefaultTimeout(16000);
  const errors=[];
  page.on('pageerror',e=>{errors.push(e.message);console.log(e.message.slice(0,200))});
@@ -27,6 +31,14 @@ try{
     if(!fs.existsSync('public/'+f))return route.fulfill({status:404,body:'Missing'});
     return route.fulfill({path:path.resolve('public',f)})
  });
+ const screen=panel?await page.evaluate(async()=>{
+   const stamps=[];
+   for(let i=0;i<=90;i++)stamps.push(await new Promise(resolve=>requestAnimationFrame(resolve)));
+   const gaps=stamps.slice(1).map((t,i)=>t-stamps[i]).sort((a,b)=>a-b);
+   return {width:window.screen.width,height:window.screen.height,screenX,screenY,devicePixelRatio,
+     browserHz:Math.round(1000/gaps[45]),viewport:[innerWidth,innerHeight]}
+ }):null;
+ if(panel)console.log('Primary display',screen);
  const t=Date.now();
  const response=await page.goto(host+'/',{waitUntil:'domcontentloaded',timeout:75000});
  assert.equal(response.status(),200);
@@ -80,17 +92,19 @@ try{
      t.splice(0,warmup);
      obs.disconnect();clearTimeout(limit);
      const ms=t.slice(1).map((at,i)=>at-t[i]).sort((a,b)=>a-b);
-     resolve({sampling,...(retina?{starts,count}:{}),...(sample?{count,warmup,intervalsMs:t.slice(1).map((at,i)=>+(at-t[i]).toFixed(2))}:{}),fps:count*1000/(t[count]-t[0]),medianMs:ms[Math.floor(count/2)],p95Ms:ms[Math.ceil(count*.95)-1],sizes});
+     resolve({sampling,...(retina||sample?{within120Hz:ms.filter(dt=>dt<=1000/120).length}:{}),...(retina?{starts,count}:{}),...(sample?{count,warmup,intervalsMs:t.slice(1).map((at,i)=>+(at-t[i]).toFixed(2))}:{}),fps:count*1000/(t[count]-t[0]),medianMs:ms[Math.floor(count/2)],p95Ms:ms[Math.ceil(count*.95)-1],sizes});
    });
    const limit=setTimeout(()=>{obs.disconnect();reject(Error('Only '+t.length+' frames'))},count>500||sample?60000:20000);
    obs.observe(document.getElementById('windNeedle'),{attributes:true,attributeFilter:['transform']});
- }),[count,warmup,sample,retina]);
+ }),[count,warmup,sample,retina||panel]);
  const samples=[];
  function record(mode,stats){
    const {intervalsMs,...summary}=stats;
    console.log(mode,summary);
    if(sample)samples.push({mode,...stats})
  }
+ // Start both high-refresh runs at sea, independent of download speed.
+ if(panel)await view.locator('body[data-textures="original"]').waitFor({state:'attached',timeout:90000});
  await ss('ready');
  if(process.argv.includes('--fleet')){
     const names=['Bali','Champa','Malay Peninsula','Java','Sumatra','Sri Lanka','Nicobars'];
@@ -107,6 +121,13 @@ try{
  }
  await click('#begin');await stage('sail');
  await page.waitForTimeout(2050);await ss('driving');
+ if(panel){
+    const stats=await measure(540,24);
+    record('Full textures on primary display',stats);
+    assert.deepEqual(stats.sizes,[x+'×'+y]);
+    const version=await view.locator('script[src*="landfall-"]').getAttribute('src');
+    fs.writeFileSync('review/panel-'+(local?'local':'live')+'.json',JSON.stringify({screen,version,browser:browser.version(),...stats},null,2)+'\n');
+ }
  if(retina){
     const timing=await measure(940);
     record('Temporal 8K on a 2× display',timing);
@@ -124,6 +145,19 @@ try{
  await pauseGame();await ss('menu');
  const first=await view.locator('#progressText').textContent();
  await page.waitForTimeout(450);assert.equal(await view.locator('#progressText').textContent(),first);
+ if(panel){
+    const option=view.locator('#resolution option[value="fluid"]');
+    if(await option.count()&&!await option.isDisabled()){
+      await view.locator('#resolution').selectOption('fluid');
+      await click('#resume');
+      const fluid=await measure(540,24);
+      record('High refresh on primary display',fluid);
+      const out='review/panel-'+(local?'local':'live')+'.json';
+      const stats=JSON.parse(fs.readFileSync(out,'utf8'));
+      fs.writeFileSync(out,JSON.stringify({...stats,fluid},null,2)+'\n');
+      await pauseGame()
+    }
+ }
  if(wide){
     await view.locator('#resolution').selectOption('native');
     await view.locator('body[data-textures="original"]').waitFor({state:'attached',timeout:75000});
@@ -170,7 +204,7 @@ try{
  await click('#resume');await toggleView();
  await ss('prow');await toggleView();
  if(narrow)await click('#use');else await press('e');
- if(retina||sample||process.argv.includes('--check')){
+ if(panel||retina||sample||process.argv.includes('--check')){
    if(process.argv.includes('--turn')){
      await down('d');await page.waitForTimeout(2420);await up('d');await ss('turning');
      await down('a');await page.waitForTimeout(3190);await up('a');await ss('wake');

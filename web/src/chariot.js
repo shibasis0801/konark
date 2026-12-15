@@ -1,9 +1,10 @@
 import * as T from 'three';
 import poses from './horses.bin';
+import alternate from './steeds.bin';
 import {v,col,PI,TAU,cos,sin,clamp,grid,Batch,at,mesh,dice} from './geometry.js';
 import {levels} from './detail.js';
 function figures(m){
- let offset=0;
+ let offset=0,cursor=0;
  return [-1,1].map(sign=>{
    const [n,k]=new Uint32Array(poses.buffer,poses.byteOffset+offset,2);offset+=8;
    const xyz=new Int16Array(poses.buffer,poses.byteOffset+offset,3*n);offset+=n*6;
@@ -21,6 +22,16 @@ function figures(m){
    geom.computeVertexNormals();geom.computeBoundingSphere();
    const group=new T.Group();
    mesh(group,geom,m.rock);
+   geom.computeBoundingBox();
+   const ranges=[16,53].map(distance=>{
+     const count=new DataView(alternate.buffer,alternate.byteOffset+cursor).getUint32(0,true);
+     const g=new T.BufferGeometry();
+     for(const name in geom.attributes)g.setAttribute(name,geom.attributes[name]);
+     g.setIndex(new T.BufferAttribute(new Uint16Array(alternate.buffer,alternate.byteOffset+cursor+4,count),1));
+     cursor+=4+count*2;
+     g.boundingBox=geom.boundingBox;g.boundingSphere=geom.boundingSphere;
+     return [distance,g]
+   });
    const detail=new Batch(2.3);
    // Index triangles by their projection on the flank. The harness only needs
    // intersections along Z, so it can be fitted without a full mesh traversal.
@@ -102,26 +113,31 @@ function figures(m){
      }
    }
    detail.put(group,m.rock);
-   return group
+   return {group,ranges}
  })
 }
 export function chariot(parent,m){
  const bodies=figures(m),base=new Batch();
- for(const side of [1,-1])for(let j=0;j<(side===1?4:3);j++){
-   const x=29.79+j*4.08,z=(6.91+.32*j)*side;
-   const g=bodies[j%2].clone();
-   g.position.set(x,0,z);g.scale.setScalar(1.028+.022*sin(j*2+side));
-   g.rotation.y=-side*(.028+.026*j);
-   g.children[0].userData.noMirror=true;
-   const harness=g.children[1];
-   harness.userData.noMirror=true;
+ // Share the buffers, but let each horse choose its own triangle list.
+ const copy=index=>{
+   const {group,ranges}=bodies[index],g=group.clone();
+   const [statue,harness]=g.children;
+   statue.userData.noMirror=harness.userData.noMirror=true;
+   levels(statue,statue.geometry.boundingBox,ranges);
    if(!harness.geometry.boundingBox)harness.geometry.computeBoundingBox();
    levels(harness,harness.geometry.boundingBox,[[44,new T.BufferGeometry()]]);
+   return g
+ };
+ for(const side of [1,-1])for(let j=0;j<(side===1?4:3);j++){
+   const x=29.79+j*4.08,z=(6.91+.32*j)*side;
+   const g=copy(j%2);
+   g.position.set(x,0,z);g.scale.setScalar(1.028+.022*sin(j*2+side));
+   g.rotation.y=-side*(.028+.026*j);
    parent.add(g);
    base.box(x,.123,z,3.97,.243,1.36,0xf3e5d7);
    base.box(x,.06,z,4.024,.089,1.442,0xffeee0)
  }
  base.put(parent,m.rock);
- return bodies[0]
+ return copy(0)
 }
 

@@ -1,4 +1,4 @@
-"""Fetch the three diffuse maps from the CC0 core pack using HTTP byte ranges.
+"""Fetch the five diffuse maps from the CC0 core pack using HTTP byte ranges.
 Launch from the web project. Regeneration only. No third-party Python packages.
 """
 from pathlib import Path
@@ -13,7 +13,7 @@ def read(span):
 
 tail=read('-1280000')
 index=zipfile.ZipFile(io.BytesIO(tail))
-wanted={'middleage_asian_male','young_african_male','old_asian_male'}
+wanted={'middleage_asian_male','young_african_male','old_asian_male','young_african_female','young_asian_female'}
 for entry in index.infolist():
  names=entry.filename.split('/')
  if len(names)!=3 or names[0]!='skins' or names[1] not in wanted or not names[2].endswith('.png'):

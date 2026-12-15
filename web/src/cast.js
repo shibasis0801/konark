@@ -1,23 +1,38 @@
 import * as T from 'three';
 import {spill,lamps} from './firelight.js';
 import bytes from './cast.bin';
+import profiles from './profiles.bin';
+import shade from './occlusion.bin';
+import {hairline,braid,ornaments,sari} from './finery.js';
 import {expressions,expressive,eyeContact} from './expression.js';
 import edgePairs from './selvage.json';
 import {Batch,grid,PI,TAU,dice,col,sin,cos,mix,v,clamp,smooth} from './geometry.js';
 import {bind,pose,shadow,trail,follow,crowd,idle,led} from './rig.js';
 
-// Three poses share one topology, including the garment seams. All distances
+// Five fits share one topology, including the garment seams. All distances
 // here are in metres. The portrait atlas and the dyed linen use separate UVs.
 const data=new DataView(bytes.buffer,bytes.byteOffset);
 const n=data.getUint32(0,true), f=data.getUint32(4,true);
 const tex=new Uint16Array(bytes.buffer,bytes.byteOffset+8+18*n,n*2);
 const indices=new Uint16Array(bytes.buffer,bytes.byteOffset+8+22*n,3*f);
-const bodies=[0,1,2].map(k=>{
+const bodies=[0,1,2,3,4].map(k=>{
  const g=new T.BufferGeometry();
- const points=new Int16Array(bytes.buffer,bytes.byteOffset+8+6*k*n,3*n);
+ const points=k<3?new Int16Array(bytes.buffer,bytes.byteOffset+8+6*k*n,3*n)
+                  :new Int16Array(profiles.buffer,profiles.byteOffset+6*(k-3)*n,3*n);
  g.setAttribute('position',new T.BufferAttribute(Float32Array.from(points,x=>x/16000),3));
  g.setAttribute('uv',new T.BufferAttribute(Float32Array.from(tex,x=>x/16000),2));
  g.setIndex(new T.BufferAttribute(indices,1));g.computeVertexNormals();
+ // Match the tangent planes on opposite sides of the skin's UV seams.
+ const shared=new Map(),normal=g.attributes.normal,avg=v();
+ for(let i=0;i<n;i++){
+   const key=(points[3*i]*65536+points[3*i+1])*65536+points[3*i+2];
+   const j=shared.get(key);
+   if(j===undefined)shared.set(key,i);
+   else if((tex[2*j]<24000)===(tex[2*i]<24000)){
+     avg.fromBufferAttribute(normal,i).add(v().fromBufferAttribute(normal,j)).normalize();
+     normal.setXYZ(i,avg.x,avg.y,avg.z);normal.setXYZ(j,avg.x,avg.y,avg.z)
+   }
+ }
  return g
 });
 // Skin lets sunlight a little way in. At the edge of a shadow the red part
@@ -43,9 +58,10 @@ const lighting=direct.replace(lambert,`
 export function portrait(s,m){
  s.uniforms.portraits={value:m.tex.faces};
  s.uniforms.weave={value:m.tex.linenform};
+ s.uniforms.dermis={value:m.tex.skinform};
  s.uniforms.lightingWave=lamps;
  s.uniforms.tentLights=m.tentLights;
- s.fragmentShader=spill+`uniform sampler2D portraits,weave;uniform vec3 tentLights[4];
+ s.fragmentShader=spill+`uniform sampler2D portraits,weave,dermis;uniform vec3 tentLights[4];
   float fleshy=0.,tressy=0.,strandLean=0.;vec3 strandAlong=vec3(0.,1.,0.);
   // The directions in which the two texture coordinates grow across a surface.
   mat3 surfaceFrame(vec3 at,vec3 n,vec2 uv){
@@ -53,7 +69,10 @@ export function portrait(s,m){
     vec3 a=cross(q1,n),b=cross(n,q0);
     vec3 t=a*s0.x+b*s1.x,u=a*s0.y+b*s1.y;
     float size=max(dot(t,t),dot(u,u));
-    float k=size==0.?0.:inversesqrt(size);
+    // Thin finger triangles can have no measurable UV gradient. Do not
+    // send a non-finite tangent into the half-float lighting pyramid.
+    if(!(size>1.e-22 && size<1.e14))return mat3(vec3(0.),vec3(0.),n);
+    float k=inversesqrt(size);
     return mat3(t*k,u*k,n);
   }
  `+s.fragmentShader
@@ -62,50 +81,82 @@ export function portrait(s,m){
     float part=max(0.,floor(vMapUv.x/64.+.008));
     bool exposed=part==1.,ocular=part==2.,tress=part==3.;
     vec2 st=vMapUv-vec2(64.*part,0.);
-    vec3 fibre=texture2D(map,st*5.).rgb;
-    vec3 tint=texture2D(portraits,st).rgb;
-    vec3 cloth=mix(vec3(.87),fibre*vec3(1.94,2.32,2.58),.72);
-    // Slope of the scanned threads in red and green, their height in blue.
-    vec3 thread=texture2D(weave,st*5.).rgb;
-    float seen=1.-smoothstep(.0006,.0038,length(fwidth(st)));
-    // Authentic Odisha handloom warp/weft slub variation and subtle woven kumbha hem detail
-    float warpSlub=.94+.12*sin(st.x*420.+thread.r*5.)*cos(st.y*380.+thread.g*5.);
-    float loomBand=smoothstep(.88,.94,fract(st.y*3.2))*smoothstep(.3,.7,sin(st.x*160.));
-    cloth*=mix(1.,warpSlub,.65*seen)*(1.+seen*(thread.b-.5)*.58);
-    cloth*=mix(vec3(1.),vec3(1.09,1.02,.89),loomBand*.28*seen);
-    vec2 p=st*vec2(8192.,4096.);
-    float pores=fract(52.982*fract(dot(floor(p),vec2(.06711,.00584))));
-    float close=1.-smoothstep(.72,2.2,length(fwidth(p)));
-    tint*=vec3(.96,.995,1.04)*(1.+close*(pores-.5)*.28);
-    vec3 surface=exposed?tint*vec3(1.04,.995,1.01):cloth;
+    bool gilt=part==4.,printCloth=part==5.,border=part==6.;
+    vec2 q=vec2(fract(st.x*3.),st.y);
+    bool woman=st.x>.66666,old=st.x>.33333&&!woman;
+    vec3 surface=vec3(1.),thread=vec3(.5),detail=vec3(.5);
+    float seen=1.-smoothstep(.00055,.0048,length(fwidth(st)));
+    float nearSkin=1.-smoothstep(.0007,.0028,length(fwidth(q)));
+    if(part<1.||border||printCloth){
+      vec2 clothUV=border?vec2(.018*st.x,st.y):st;
+      vec3 fibre=texture2D(map,clothUV*5.).rgb;
+      thread=texture2D(weave,clothUV*5.).rgb;
+      surface=mix(vec3(.87),fibre*vec3(1.94,2.32,2.58),.72);
+      surface*=1.+seen*(thread.b-.5)*.59;
+      if(printCloth){
+        // Staggered six-petal woven sprigs. Fade them out once too small
+        // for the narrow stems to resolve without shimmering.
+        vec2 repeatAt=clothUV*vec2(36.,32.);
+        float fade=1.-smoothstep(.07,.21,max(fwidth(repeatAt.x),fwidth(repeatAt.y)));
+        repeatAt.x+=.5*mod(floor(repeatAt.y),2.);
+        vec2 p=fract(repeatAt)-.5;
+        float radius=length(p),a=atan(p.y,p.x);
+        float petal=1.-smoothstep(.017,.083,abs(radius-.085-.062*cos(6.*a)));
+        float node=1.-smoothstep(.018,.048,radius);
+        surface+=fade*(petal*vec3(.26,.123,.056)+node*vec3(.88,.57,.32));
+      }
+      if(border){
+        // Interlocked diamonds, a raised central bud and two selvedges.
+        vec2 pt=vec2(abs(st.x-.5)*2.,abs(fract(st.y*48.)-.5)*2.);
+        float r=pt.x+pt.y;
+        float motif=step(.75,r)*step(r,.94)+step(r,.31)+step(.85,pt.x);
+        surface*=mix(vec3(.52,.18,.102),vec3(1.37,1.24,.96),min(1.,motif));
+      }
+    }
     if(exposed){
       fleshy=1.;
+      surface=texture2D(portraits,st).rgb;
+      if(nearSkin>.001){
+        detail=texture2D(dermis,mat2(34.,18.,-18.,34.)*q).rgb;
+        surface*=1.+nearSkin*(detail.b-.5)*vec3(.49,.62,.71);
+      }
+      // High-chroma areas are confined to the lip and cheek UV islands.
+      vec2 face=vec2(q.x,abs(q.y-.4831));
+      vec2 lip=vec2((face.x-.901)/.0115,face.y/.028);
+      float lipMask=1.-smoothstep(.41,1.13,length(lip));
+      float cheek=1.-smoothstep(.006,.038,length((face-vec2(.867,.051))*vec2(1.,.75)));
+      surface*=vec3(1.015,.986,.987)+lipMask*vec3(.124,-.18,-.077)+cheek*vec3(.08,-.032,-.024);
+      vec2 lid=(face-vec2(.8361,.0325))/vec2(.0059,.0165);
+      float rimLid=length(lid);
+      float line=1.-smoothstep(.25,.54,abs(rimLid-.91));
+      surface*=1.-line*(woman?.41:.27)*(1.-smoothstep(-.51,1.34,lid.x));
       // Brows, hair by hair, along the ridge above each eye. They are placed
       // on the skin's own map: across the face from its centre line, then down it.
-      vec2 q=vec2(fract(st.x*2.),st.y);
+
       float t=(abs(q.y-.4831)-.0163)/.0387;
       if(t>-.2&&t<1.15&&abs(q.x-.8225)<.012){
         float f=clamp(t,0.,1.);
-        float ridge=.821-.0034*sin(3.1416*f)*(1.-f)+.0063*f*f*f;
-        float across=(q.x-ridge)/mix(.0041,.0015,smoothstep(.15,1.,f));
-        float hairs=fract(sin(floor((q.y*sign(q.y-.4831)*.8+q.x*1.9)*2300.)*37.13)*9631.7);
+        float ridge=(woman?.8197:.8208)-(woman?.0037:.0034)*sin(3.1416*f)+.0056*f*f*f;
+        float across=(q.x-ridge)/mix(woman?.003:.0043,.00125,smoothstep(.15,1.,f));
+        float hairs=fract(sin(floor((q.y*sign(q.y-.4831)*.8+q.x*1.9)*2200.)*37.13)*9631.7);
         float brow=(1.-smoothstep(.45,1.,abs(across)))*smoothstep(-.14,.1,t)*(1.-smoothstep(.88,1.1,t));
-        vec3 dark=mix(vec3(.03,.022,.017),vec3(.21,.19,.17),step(.5,st.x));
+        vec3 dark=mix(vec3(.03,.022,.017),vec3(.21,.19,.17),old?.57:0.);
         surface=mix(surface,dark*(.7+.6*hairs),brow*(.5+.5*hairs));
       }
     }
     if(ocular){
       // The front of the eyeball, from -1 to 1 across it and in true proportion.
       vec2 e=(st-.5)/.49*vec2(1.,.876);
+      e.y+=.092;
       float r=length(e),turn=atan(e.y,e.x);
       float ray=.5+.5*sin(turn*41.+2.6*sin(turn*9.)+r*23.);
       float fleck=fract(sin(floor(turn*31.83+6.)*12.9898)*43758.5453);
-      vec3 iris=mix(vec3(.105,.052,.022),vec3(.33,.19,.085),smoothstep(.12,.33,r)*(.3+.7*ray)*(.55+.45*fleck));
+      vec3 iris=mix(vec3(.043,.018,.009),vec3(.26,.131,.053),smoothstep(.12,.33,r)*(.3+.7*ray)*(.55+.45*fleck));
       iris*=1.-.72*smoothstep(.26,.345,r);
       iris=mix(vec3(.006),iris,smoothstep(.095,.118,r));
-      vec3 white=mix(vec3(.43,.4,.37),vec3(.2,.15,.13),smoothstep(.36,.9,r));
+      vec3 white=mix(vec3(.389,.342,.302),vec3(.159,.119,.097),smoothstep(.36,.9,r));
       white*=1.-.1*(1.-smoothstep(.2,.8,abs(sin(turn*5.+r*9.))))*smoothstep(.45,.9,r);
-      surface=mix(iris,white,smoothstep(.335,.36,r));
+      surface=mix(iris,white,smoothstep(.339,.363,r));
       // The upper lid and its lashes keep the top of the eye in shade.
       surface*=mix(1.,.42,smoothstep(-.05,.62,e.y));
     }
@@ -113,8 +164,12 @@ export function portrait(s,m){
       // One tone and one tilt for each lock, and a finer one for each strand.
       float lock=fract(sin(floor(st.x*230.)*91.7)*43758.5453),fine=fract(sin(floor(st.x*900.)*17.31)*24634.63);
       strandLean=(lock-.5)*.3+(fine-.5)*.22;
-      surface=vec3(.6+.75*lock*fine);
-      if(st.x<1.){
+      surface=vec3(.54+1.14*lock*fine)*(.9+.16*sin(st.x*101.+sin(st.y*12.)));
+      if(st.x>3.5){
+        float root=mix(fine,lock,.38);
+        if(st.y<.023*root*root)discard;
+        surface*=.7+.3*smoothstep(0.,.115,st.y);
+      }else if(st.x<1.){
         // Along the brow the strands begin at different heights.
         float front=clamp(-1.7*sin(6.2832*(st.x-.01)/.98),0.,1.);
         if(front>.02&&smoothstep(.5,.64,st.y)<mix(lock,fine,.6)*front)discard;
@@ -123,40 +178,50 @@ export function portrait(s,m){
     diffuseColor.rgb*=surface;
   `)
   .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
-    // Natural matte-satin human skin (no plastic vinyl shine), crisp wet cornea, fibrous handloom cloth
-    roughnessFactor=exposed?clamp(.58+.14*tint.g+(pores-.5)*.08,.50,.78):ocular?.065:tress?.88:clamp(.86-(thread.b-.5)*.14,.74,.96);
+    roughnessFactor=exposed?.52+(detail.b-.5)*.25:ocular?.068:tress?.78:gilt?.27:border?.47:clamp(.81-(thread.b-.5)*.21,.64,.94);
+  `)
+  .replace('#include <metalnessmap_fragment>',`#include <metalnessmap_fragment>
+    if(gilt)metalnessFactor=.68;
+    if(border)metalnessFactor=.27;
   `)
   .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
     if(exposed){
-     vec3 dx=dFdx(-vViewPosition),dy=dFdy(-vViewPosition);
-     vec3 a=cross(dy,normal),b=cross(normal,dx);
-     float det=dot(dx,a);
-     vec2 diff=vec2(dFdx(tint.g),dFdy(tint.g));
-     normal=normalize(normal-.00059*sign(det)*(diff.x*a+diff.y*b)/max(abs(det),1.e-11));
+     mat3 frame=surfaceFrame(-vViewPosition,normal,mat2(34.,18.,-18.,34.)*vec2(st.x*3.,st.y));
+     vec2 slope=(detail.rg-.5)*.47*nearSkin;
+     vec3 shift=frame[0]*slope.x+frame[1]*slope.y;
+     vec3 candidate=normalize(normal+shift);
+     if(!any(isnan(candidate))&&!any(isinf(candidate)))normal=candidate;
     }else if(tress){
      mat3 lay=surfaceFrame(-vViewPosition,normal,vec2(fract(st.x),st.y));
      strandAlong=lay[1];tressy=1.;
      normal=normalize(normal+lay[0]*strandLean*.5);
-    }else if(!ocular){
+    }else if(!ocular&&!gilt){
      // The scanned weave, until its threads fall below a pixel.
      mat3 lay=surfaceFrame(-vViewPosition,normal,st);
-     normal=normalize(lay*vec3((thread.xy*2.-1.)*(1.35*seen),1.));
+     vec3 fibreNormal=lay*vec3((thread.xy*2.-1.)*(1.35*seen),1.);
+     if(dot(fibreNormal,fibreNormal)>.01)normal=normalize(fibreNormal);
     }
   `)
   .replace('#include <opaque_fragment>',`
     vec3 worldP=cameraPosition-(vec4(vViewPosition,0.)*viewMatrix).xyz;
     vec3 worldN=(vec4(normal,0.)*viewMatrix).xyz;
-    float ndvC=max(0.,dot(normal,normalize(vViewPosition)));
+    float ndvC=clamp(dot(normal,normalize(vViewPosition)),0.,1.);
     float rim=pow(1.-ndvC,2.2);
     // Warm human skin translucency & shadow lift; crisp wet-cornea catchlight on eyes;
     // soft grazing microfiber fuzz (Charlie sheen) on handloom silk-cotton folds.
-    if(exposed)outgoingLight+=diffuseColor.rgb*(vec3(.095,.034,.014)*rim+vec3(.032,.011,.004));
+    if(exposed)outgoingLight+=diffuseColor.rgb*(vec3(.095,.034,.014)*rim+vec3(.061,.041,.03));
+    else if(gilt){
+      vec3 reflected=reflect(-normalize(vViewPosition),normal);
+      float glint=pow(max(0.,dot(reflected,normalize(vec3(-.65,.44,.471)))),18.);
+      outgoingLight+=diffuseColor.rgb*(.16+.59*smoothstep(-.26,.64,reflected.y)+2.55*glint);
+    }
     else if(ocular){
       vec3 eyeR=reflect(-normalize(vViewPosition),normal);
-      float catchlight=pow(max(0.,dot(eyeR,normalize(vec3(.35,.68,.62)))),96.)*.95;
+      float catchlight=pow(max(0.,dot(eyeR,normalize(vec3(.30,.13,.947)))),138.)*2.17;
+      catchlight+=.055*smoothstep(.15,.53,eyeR.y);
       outgoingLight+=vec3(1.,.96,.90)*catchlight+vec3(.12,.16,.22)*pow(1.-ndvC,3.);
     }
-    else if(part<1.)outgoingLight*=1.+.42*pow(1.-ndvC,2.8);
+    else if(part<1.||printCloth)outgoingLight*=1.+.42*pow(1.-ndvC,2.8);
     #if NUM_HEMI_LIGHTS > 0
     if(tress){
       float c=dot(normalize(strandAlong+normal*strandLean),normalize(hemisphereLights[0].direction+normalize(vViewPosition)));
@@ -180,6 +245,10 @@ export function portrait(s,m){
        }
        outgoingLight+=light*(diffuseColor.rgb+vec3(.034,.029,.023)*rim);
     }
+    // A grazing, degenerate UV derivative must never poison the neighbours
+    // gathered by bloom or indirect light. Retain diffuse light at that texel.
+    if(any(isnan(outgoingLight))||any(isinf(outgoingLight)))
+      outgoingLight=diffuseColor.rgb*(vec3(.46,.43,.41)+warmth(worldP));
     #include <opaque_fragment>
    `)
 }
@@ -203,12 +272,15 @@ function label(b,from,segs,code,at){
 }
 const tuft=(b,from,segs)=>label(b,from,segs,3,(x,y,u,w)=>[1.01+.98*u,w]);
 export function citizen(b,x,y,z,yaw,scale,cloth,skin,role=''){
- const sister=role==='sister',elder=role==='keeper',load=role==='porter',pose=elder?2:load?1:0;
+ const sister=role==='sister',elder=role==='keeper',load=role==='porter';
+ const woman=sister||role==='weaver',grey=elder||role==='senior';
+ const pose=elder?2:load?1:woman?3:grey?4:0;
+ if(sister||elder)b.principal={count:n,sister};
  const phase=x*75.13+z*26.21+yaw*6.006;
- const trim=sister?0xf4bd6c:sin(phase*5)>.12?0x972a1b:0xe9b960;
- const sash=sister?0xb32730:elder?0xe6752a:cos(phase*1.85)>.34?0x973728:0xf0d69a;
- const coat=sister?0x7d232b:elder?0xba5925:sin(phase*8)>.17?col(cloth,.96):0xe2cca1;
- const pigment=col(coat,.98),tone=col(0xffffff,sister?1.08:elder?1.01:.81+.216*sin(phase)+.07*cos(phase*13));
+ const trim=woman?0xf4bd6c:sin(phase*5)>.12?0x972a1b:0xe9b960;
+ const sash=sister?0x962335:woman?0x226962:elder?0xe6752a:cos(phase*1.85)>.34?0x973728:0xf0d69a;
+ const coat=sister?0x762834:woman?0x174744:elder?0xba5925:sin(phase*8)>.17?col(cloth,.96):0xe2cca1;
+ const pigment=col(coat,.98),tone=col(0xffffff,sister?1.065:elder?1.01:.91+.216*sin(phase)+.07*cos(phase*13));
  const first=b.size;
  // Record which part of the body each run of vertices belongs to, for the skeleton.
  let mark=b.size;
@@ -220,14 +292,8 @@ export function citizen(b,x,y,z,yaw,scale,cloth,skin,role=''){
    const k=(i+first)*11,skin=b.buf[k+9]<1.5;
    const Y=p.getY(i),X=p.getX(i),Z=p.getZ(i);
    if(skin){
-     b.buf[k+9]=64+(elder?.5:0)+b.buf[k+9]*.5;
-     if(sister&&Y>1.454){
-       // Keep the eyes and hairline registered to their own meshes.
-       const jaw=smooth(1.462,1.497,Y)*(1-smooth(1.506,1.584,Y));
-       b.buf[k]-=.147*X*jaw;
-       b.buf[k+2]-=.0046*jaw;
-     }
-     const occ=Y<.2?.64+Y*1.8:Y>1.44&&Y<1.491?.72:1;
+     b.buf[k+9]=64+((woman?2:grey?1:0)+b.buf[k+9])/3;
+     const occ=(Y<.2?.67+Y*1.65:1)*shade[pose*n+i]/255;
      b.buf[k+6]=tone.r*occ;b.buf[k+7]=tone.g*occ;b.buf[k+8]=tone.b*occ
    }else{
      const crease=sin(Y*62+sin(X*16+Y)+Z*16)+.46*sin(Y*142+Z*19-X*34);
@@ -236,11 +302,11 @@ export function citizen(b,x,y,z,yaw,scale,cloth,skin,role=''){
      const dx=norm.getX(i),dz=norm.getZ(i);
      b.buf[k]+=bias*scale*(cos(yaw)*dx+sin(yaw)*dz);b.buf[k+2]+=bias*scale*(cos(yaw)*dz-sin(yaw)*dx);
      b.buf[k+9]=X+.47*Z;b.buf[k+10]=Y;
-     const light=(.91+.078*crease)*(.81+.19*smooth(.94,1.1,Y));
+     const light=(.92+.078*crease)*(.81+.19*smooth(.94,1.1,Y))*(.42+.58*shade[pose*n+i]/255);
      b.buf[k+6]=pigment.r*light;b.buf[k+7]=pigment.g*light;b.buf[k+8]=pigment.b*light
    }
  }
- // Bind the short sleeves to the exact arm contours of all three poses.
+ // Bind the short sleeves to the exact arm contours of each pose.
  // Join the two layers so a raised arm never exposes the inside of the shirt.
  const seam=bodies[pose].attributes.normal;
  const point=i=>v().fromBufferAttribute(p,i);
@@ -268,10 +334,10 @@ export function citizen(b,x,y,z,yaw,scale,cloth,skin,role=''){
  }
  // Wound lower garment. A second panel crosses the waistband and creates
  // a real overlapping edge running down into the accordion pleats.
- const hem=sister?.097:elder?.109:.204+.05*sin(phase*5.21);
+ const hem=woman?.097:elder?.109:.204+.05*sin(phase*5.21);
  function fold(u,t,extra=0){
    const a=TAU*u,swirl=a+.166*sin(t*2+a*3)+.183*sin(phase)*t;
-   const crease=.011*sin(13*swirl)+.005*sin(23*swirl)+.008*cos(6*swirl);
+   const crease=(.011*sin(13*swirl)+.005*sin(23*swirl)+.008*cos(6*swirl))*(1-.73*smooth(.8,.95,t));
    const r=extra+crease*(1.1-.54*t);
    const h=hem+.039*sin(a*2+phase)+.018*cos(a+2);
    return [(mix(.222,.179,t)+r+.006*sin(PI*t))*sin(a),
@@ -283,112 +349,92 @@ export function citizen(b,x,y,z,yaw,scale,cloth,skin,role=''){
  const bands=[0,.029,.056,.083,.094,.91,.921,1];
  for(let i=1;i<bands.length;i++){
    const a=bands[i-1],z=bands[i];
-   surface(64,Math.max(1,Math.round((z-a)*14)),(u,t)=>fold(u,mix(a,z,t)),i%2?cloth:trim)
+   surface(sister?112:64,Math.max(1,Math.round((z-a)*(sister?24:14))),(u,t)=>fold(u,mix(a,z,t)),i%2?cloth:trim)
  }
  surface(16,16,(u,t)=>{
-   const a=.426+.162*u-.042*t;
+   t*=.887;const a=.426+.162*u-.042*t;
    const p=fold(a,t,.012+.009*cos(30*u+t*3));p[1]+=.057*u*(1-t);return p
  },col(cloth,.87));
  surface(52,8,(u,t)=>{
-   const a=TAU*u,r=.004*cos(16*t+sin(a*5));
-   return [(.203+r)*sin(a),.896+.085*t+.016*sin(a+2),(.166+r)*cos(a)+.01]
+   const a=TAU*u,r=.004*cos(16*t+sin(a*5))+.009;
+   return [(.204+r-.015*t)*sin(a),.885+.121*t+.013*sin(a+2),(.175+r-.009*t)*cos(a)+.01]
  },sash);
  tag('skirt');
+ // A short gusset joins the collar to each shoulder over the sleeve seam.
+ for(const side of [-1,1]){
+   surface(14,16,(u,t)=>{
+     const x=.038+.112*u,z=(t-.44)*.119;
+     const y=(woman?1.451:1.461)-.011*u-.024*u**3+.002*cos(u*15+t*8)
+       -(.037-.013*u)*(2*t-1)**2;
+     return [side*x,y,z+.013*u]
+   },pigment)
+ }
+ // Raised binding closes the neckline around the two shoulder seams.
+ const collar=(u,t)=>{
+   const a=TAU*u,r=.0016*sin(23*a)*sin(PI*t);
+   return [(.126-.067*t+r)*sin(a),1.405+.056*t-.007*(1-t)*cos(a)-.008*sin(a)**2,.004+(.060-.004*t+r)*cos(a)]
+ };
+ if(woman){
+   surface(56,6,collar,coat);
+   surface(56,1,(u,t)=>collar(u,1+.069*t),trim)
+ }
+ tag('chest');
+ if(woman){
+   sari(b,sash,trim,sister);tag('torso')
+ }else{
  // Draped uttariya crosses one shoulder and passes round the back.
  surface(38,8,(u,t)=>{
    const a=TAU*u,r=.004*cos(t*17+a*.42);
-   return [(.121-.053*t+r)*sin(a),1.398+.064*t+.014*cos(a),-.007+(.105-.04*t+r)*cos(a)]
+   return [(.124-.06*t+r)*sin(a),1.398+.064*t+.014*cos(a),-.007+(.086-.025*t+r)*cos(a)]
  },col(coat,.764));
  tag('chest');
  const side=cos(phase*4)>-.25?1:-1;
  const drape=(u,t,lift=0)=>{
    const a=TAU*u,dy=cos(a);
-   const w=(sister?.106:.068)*(2*t-1),x=side*(.014+.137*dy+w);
+   const w=.068*(2*t-1),x=side*(.014+.137*dy+w);
    const r=.177+.009*sin(22*t+sin(a*3))+.006*cos(8*a+2*t)+lift;
    return [x,1.169+.262*dy-w*.33, .006+(r-Math.pow(Math.abs(x),2)*.68)*Math.sign(sin(a))*Math.pow(Math.abs(sin(a)),.55)]
  };
  surface(44,9,(u,t)=>drape(u,t),sash);
  for(const i of [.045,.87])surface(44,1,(u,t)=>drape(u,i+.059*t,.0025),trim);
  tag('torso');
- const hair=elder?0x443833:0x1d1512;
+ }
+ const hair=grey?0x443833:0x1d1512;
  // Eyes and ear ornaments. The shader draws the brows on the skin.
- const eyes=elder?1.595:1.601,depth=elder?-.09527:-.09928;
+ const eyes=woman?1.59825:grey?1.59744:1.60137,depth=woman?-.09419:grey?-.09527:-.09928;
+ const rings=elder||sister?32:18;
  for(const sign of [-1,1]){
-   const cx=sign*.029;
+   const cx=sign*(woman?.0306:.029);
    // The shader draws the iris, the pupil and the wet shine on one ball.
    const ball=b.size;
-   b.egg(cx,eyes,depth,.0177,.0155,.01755,0xffffff,null,16);
-   label(b,ball,16,2,(x,y)=>[.5+.49*x,.5+.49*y]);
-   if(elder||sister||sin(phase)>.3){
+   b.egg(cx,eyes,depth,.01755,.01576,.01748,0xffffff,null,rings);
+   label(b,ball,rings,2,(x,y)=>[.5+.49*x,.5+.49*y]);
+   if(!woman&&(grey||sin(phase)>.3)){
      const loop=new T.TorusGeometry(.013,.002,5,13);
      b.add(loop,.072*sign,1.543,-.011,1,1.22,1,0xd79a43,[0,.64*sign,0],false);
      loop.dispose()
    }
  }
- const wrapped=!sister&&(elder||cos(phase*2.3)>-.16);
+ const wrapped=!woman&&(elder||cos(phase*2.3)>-.16);
  const turban=elder?0xb83a12:cos(phase*4)>.15?cloth:0xddba87;
- // The cap of hair thins to single strands along the brow.
- let lock=b.size;
- b.egg(0,1.66,-.012,.079,.063,.104,hair,null,44);
- label(b,lock,44,3,(x,y,u,w)=>[.01+.98*u,w]);
- lock=b.size;b.egg(0,1.609,.035,.076,.082,.051,hair,null,14);tuft(b,lock,14);
  if(wrapped){
+   const lock=b.size;
+   b.egg(0,1.642,-.012,.079,.073,.103,hair,null,26);tuft(b,lock,26);
    b.egg(0,1.684,-.019,.097,.059,.116,turban,null,18);
    for(let i=0;i<5;i++){
      const a=i*.76+phase;
-     surface(36,6,(u,t)=>{
-       const f=TAU*u,w=.011*sin(PI*t)+.002*cos(f*7)+.007*sin(i*.93);
+     surface(elder?80:36,elder?13:6,(u,t)=>{
+       const f=TAU*u,w=.009*sin(PI*t)+.002*cos(f*7)+.006*sin(i*.93)+.0016*sin(17*t+sin(4*f)+i)*sin(PI*t);
        return [(.091+w)*sin(f),1.624+.014*i+.037*t+.014*cos(f+a)+.014*(i%2?1:-1)*sin(f),(.112+w)*cos(f)-.02]
      },col(turban,.71+.092*i))
    }
  }else{
-   // Oiled hair drawn back into a knot.
-   lock=b.size;b.egg(0,1.637,.093,.057,.048,.05,hair,null,24);tuft(b,lock,24);
+   hairline(b,woman,grey,sister,phase)
  }
- if(sister){
-   // Centre part, curved locks over the temples and a jasmine-covered
-   // braid drawn forward over the left shoulder.
-   for(const side of [-1,1]){
-     lock=b.size;
-     b.egg(side*.045,1.657,-.018,.048,.078,.112,hair,[.173,0,side*.472],26);
-     tuft(b,lock,26);
-     for(let i=0;i<10;i++){
-       const a=i*.156;
-       b.egg(side*(.078+.013*sin(a)),1.546+.052*cos(a),.018-.106*sin(a),.009,.011,.009,i%4?0xfff1d9:0xfaac53)
-     }
-   }
-   for(let i=0;i<35;i++){
-     const t=i/34,a=t*23,dist=.029-.012*t;
-     const x=-.13-.028*sin(PI*t)+.102*(1-smooth(0,.19,t));
-     const z=.068-.229*smooth(0,.346,t);
-     lock=b.size;
-     b.egg(x+.008*cos(a),1.638-.54*t,z+.006*sin(a),dist,.035,dist,hair,[.37,-a,.337*cos(a)],11);
-     tuft(b,lock,11);
-     if(i%4===0)for(let k=-1;k<=1;k++)b.egg(x+k*.018,1.641-.54*t,z-.022,.012,.01,.011,k?0xffe3c1:0xfff8db)
-   }
-   // A pleated wrap continues the shoulder sash past the waist.
-   const wrap=(u,t)=>{
-     const w=(u-.5)*(.205+.176*t),rise=.017*cos(47*u+1.37*t)+.006*sin(t*12+u*17);
-     return [w-.072+.082*t,1.425-.591*t+.047*u,-.162-.03*sin(t*PI)+rise+.14*w*w]
-   };
-   surface(46,18,wrap,sash);
-   for(const j of [0,.04,.92,.965])surface(2,24,(u,t)=>wrap(j+.021*u,t),trim);
-   b.egg(0,1.633,-.118,.005,.006,.003,0x972026,null,10);
-   for(let i=0;i<17;i++){
-     const a=TAU*i/17;
-     b.egg(.06*cos(a),1.644+.046*sin(a),.105,.012,.011,.014,i%5===0?0xe34a59:0xffedcc,null,8)
-   }
-   for(const d of [-1,1]){
-     b.egg(.082*d,1.531,-.012,.009,.012,.009,0xe9aa47,null,10);
-     for(let k=0;k<4;k++)b.egg((.074+k*.005)*d,1.519,-.012,.003,.004,.004,0xffe7aa)
-   }
-   tag('head');
-   for(let i=0;i<=34;i++){
-     const a=i*PI/34;
-     b.egg(.121*cos(a),1.424-.113*sin(a),-.005-.179*sin(a),.007,.008,.007,i%4?0xe3af61:0xf9dfad)
-   }
-   b.egg(0,1.29,-.184,.014,.022,.005,0xe9b95c,null,12);
-   tag('chest')
+ if(woman){
+   ornaments(b,sister);
+   if(sister)braid(b);
+   tag('head')
  }
  if(elder){
    b.egg(0,1.626,-.123,.0048,.011,.002,0xd66d1b,null,10);
@@ -448,7 +494,7 @@ export function simplify(source,far=false){
  for(let i=0;i<pos.length;i+=11){
     const kind=Math.max(0,Math.floor(pos[i+9]/64)),q=far?(kind?12:8):(kind?37:21);
     const x=Math.round(pos[i]*q),y=Math.round(pos[i+1]*q),z=Math.round(pos[i+2]*q);
-    const key=((x*128+y)*128+z)*4+kind;
+    const key=((x*128+y)*128+z)*8+kind;
     let j=cells.get(key);
     if(j===undefined){j=fused.length/11;cells.set(key,j);fused.push(...pos.subarray(i,i+11));sums.push(1);origin.push(i/11)}
     else{
@@ -479,7 +525,7 @@ function uniform(k,c){
  const key=k*16777216+c;
  if(!outfits.has(key)){
    const b=new Batch(),a=k*.619;
-   citizen(b,0,0,0,a,1,c,0x915337);
+   citizen(b,0,0,0,a,1,c,0x915337,k===1||k===4?'weaver':k===3?'senior':'');
    const g=rigged(b,a);
    outfits.set(key,[expressions(g),simplify(g),simplify(g,true)])
  }

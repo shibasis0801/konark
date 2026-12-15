@@ -32,7 +32,7 @@ export function travellers(world,m,time){
  const fabrics=[0xbc4c25,0xe1ac4e,0x3c8187,0xf4d59c,0x97343a,0x57765c];
  for(let k=0;k<4;k++){
    const body=new Batch(),variant=k*.352,carrying=k===1||k===2;
-   sailor(body,0,0,0,variant,1,fabrics[k],k%2?0xa45e3b:0x94532f,carrying?'porter':'');
+   sailor(body,0,0,0,variant,1,fabrics[k],k%2?0xa45e3b:0x94532f,carrying?'porter':k===3?'weaver':'');
    const geometry=rigged(body,variant);
    const count=routes.length/4;
    const material=walkingMaterial(m,false,carrying);
