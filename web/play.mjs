@@ -276,16 +276,20 @@ try{
    await near(15);await down('s');
    await wait(()=>document.getElementById('use').classList.contains('urgent'),9000);
    await up('s');await ss('dock');
+   // Pointer lock measures from the last browser mouse position. Establish
+   // the start of the test stroke before landing resets the walking camera.
+   await page.mouse.move(445,342);
    await press('e');await stage('foot');await page.waitForTimeout(700);await ss('jetty');
    // Use the goal marker to verify first-person axes and a held gaze on the pier.
    const marker=async()=>{
-      await page.waitForTimeout(130);
+      await view.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
       return view.locator('#targets .pin').first().evaluate(el=>el.style.transform.match(/-?\d+(?=px)/g).map(Number))
    };
    const grabbed=await view.evaluate(()=>!!document.pointerLockElement);
    const home=await marker();
-   if(!grabbed){await page.mouse.move(445,342);await page.mouse.down()}
+   if(!grabbed)await page.mouse.down();
    await page.mouse.move(550,281);const turned=await marker();
+   console.log('Marker after looking right and up',home,turned,grabbed?'locked':'drag');
    assert.ok(turned[0]<home[0]-48&&turned[1]>home[1]+26,'Look right and up on foot');
    await page.mouse.move(445,342);if(!grabbed)await page.mouse.up();
    assert.deepEqual(await marker(),home);
