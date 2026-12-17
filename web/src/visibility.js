@@ -8,14 +8,15 @@ export function clipBatch(mesh,padding=0,range=Infinity){
  return mesh
 }
 
-function batch(mesh,camera){
+function batch(mesh,camera,allocate){
  const matrix=mesh.instanceMatrix,capacity=matrix.count;
  const {padding,range}=mesh.eyeBatch;
  const columns=[matrix,...Object.values(mesh.geometry.attributes).filter(a=>a.isInstancedBufferAttribute)];
  if(mesh.instanceColor)columns.push(mesh.instanceColor);
  const copies=columns.map(a=>a.array.slice()),ids=mesh.userData.stones?.slice();
- const indices=new Uint32Array(capacity),visible=new Uint8Array(capacity);
- const balls=Array.from({length:capacity},()=>new T.Sphere());
+ const native=allocate?.(capacity);
+ const indices=native?.order??new Uint32Array(capacity),visible=native?null:new Uint8Array(capacity);
+ const balls=native?null:Array.from({length:capacity},()=>new T.Sphere());
  const place=new T.Matrix4(),local=new T.Matrix4(),frustum=new T.Frustum();
  let version=-1,form=null,total=0;
  const before=mesh.onBeforeRender,after=mesh.onAfterRender;
@@ -40,20 +41,24 @@ function batch(mesh,camera){
    if(fresh){
      for(let i=0;i<columns.length;i++)copies[i].set(columns[i].array);
      version=matrix.version;
-     visible.fill(1)
+     visible?.fill(1)
    }
    if(fresh||form!==mesh.geometry){
      form=mesh.geometry;
      if(!form.boundingSphere)form.computeBoundingSphere();
      const shape=form.boundingSphere;
-     for(let i=0;i<total;i++){
+     if(native)native.place(copies[0],total,shape,padding,fresh);
+     else for(let i=0;i<total;i++){
        place.fromArray(copies[0],16*i);
        balls[i].copy(shape).applyMatrix4(place);
        balls[i].radius+=padding
      }
    }
    let n=0,changed=false;
-   for(let i=0;i<total;i++){
+   if(native){
+     const result=native.select(frustum,total);
+     n=result&65535;changed=!!(result&65536)
+   }else for(let i=0;i<total;i++){
      const inView=frustum.intersectsSphere(balls[i])?1:0;
      if(inView)indices[n++]=i;
      if(inView!==visible[i]){visible[i]=inView;changed=true}
@@ -61,7 +66,7 @@ function batch(mesh,camera){
    mesh.eyeCount=n;
    if(!changed||!n)return;
    let tail=n;
-   for(let i=0;i<total;i++)if(!visible[i])indices[tail++]=i;
+   if(!native)for(let i=0;i<total;i++)if(!visible[i])indices[tail++]=i;
    for(let k=0;k<columns.length;k++){
      const attr=columns[k],width=attr.itemSize,src=copies[k],dest=attr.array;
      for(let i=0;i<total;i++){
@@ -75,9 +80,9 @@ function batch(mesh,camera){
  }
 }
 const placePoint=new T.Vector3();
-export function visibleBatches(scene,camera){
+export function visibleBatches(scene,camera,allocate){
  const batches=[],clip=new T.Matrix4();
- scene.traverse(o=>{if(o.eyeBatch)batches.push(batch(o,camera))});
+ scene.traverse(o=>{if(o.eyeBatch)batches.push(batch(o,camera,allocate))});
  return ()=>{
    clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
    for(const choose of batches)choose(clip,camera.position)

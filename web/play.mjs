@@ -1,6 +1,7 @@
 import {output8k} from './src/output.js';
 import {chromium} from 'playwright-core';
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {hands} from './touching.mjs';
@@ -15,6 +16,7 @@ if(!local&&process.argv.includes('--fresh-dns')){
 // Run on the primary screen without a simulated viewport. Record the
 // browser cadence before loading the GPU, then measure rendered updates.
 const panel=process.argv.includes('--panel');
+if(process.argv.includes('--uncapped'))gpu.push('--disable-frame-rate-limit','--disable-gpu-vsync');
 if(panel)gpu.push('--window-position=0,25','--window-size=3352,1530','--mute-audio');
 const browser=await chromium.launch({headless:!panel,args:gpu,...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{channel:'chrome'})});
 try{
@@ -24,8 +26,28 @@ try{
  const page=await browser.newPage(panel?{viewport:null}:narrow?{viewport:{width:393,height:852},isMobile:true,hasTouch:true,deviceScaleFactor:2}:retina?{viewport:wide?{width:3304,height:1418}:{width:1920,height:1080},deviceScaleFactor:2}:{viewport:max&&!sample?{width:1280,height:720}:pace?{width:1920,height:1080}:{width:1360,height:795}});
  page.setDefaultTimeout(16000);
  const errors=[];
+ const fallback=process.argv.includes('--fallback');
+ if(process.argv.includes('--simd')&&!fallback){
+   await page.addInitScript(size=>{
+     window.Worker=class extends Worker{
+       constructor(...args){
+         super(...args);
+         this.addEventListener('message',({data})=>{
+           if(data instanceof Uint8Array&&data.byteLength===size)
+             window.restored=crypto.subtle.digest('SHA-256',data).then(bytes=>
+               Array.from(new Uint8Array(bytes),v=>v.toString(16).padStart(2,'0')).join(''))
+         })
+       }
+     }
+   },fs.statSync('src/field.bin').size)
+ }
+ if(fallback)await page.addInitScript(()=>{
+   for(const key of ['WebAssembly','Worker'])Object.defineProperty(window,key,{value:undefined});
+   const gl=WebGL2RenderingContext.prototype,get=gl.getExtension;
+   gl.getExtension=function(name){return name==='WEBGL_multi_draw'?null:get.call(this,name)}
+ });
  page.on('pageerror',e=>{errors.push(e.message);console.log(e.message.slice(0,200))});
- page.on('console',m=>{if(m.type()==='error'){console.error(m.text().slice(0,2400));errors.push(m.text().slice(0,160))}});
+ page.on('console',m=>{if(m.type()==='error'||/GL_INVALID|GL_OUT_OF_MEMORY|WebGL: too many errors/.test(m.text())){console.error(m.text().slice(0,2400));errors.push(m.text().slice(0,160))}});
  page.on('response',r=>{if(r.status()>=400)errors.push(r.status()+' '+r.url().slice(0,128))});
  if(local)await page.route(host+'/**',route=>{
     let f=new URL(route.request().url()).pathname.slice(1);if(!f||f.endsWith('/'))f+='index.html';
@@ -59,6 +81,14 @@ try{
    assert.deepEqual(actual,[x,y,false]);console.log('Default 8K drawing buffer',x,y)
  }
  const label=(local?'':'published-')+(narrow?'touch':'play');
+ const features=await view.evaluate(()=>['simd','ocean-tiles','relief-worker'].map(k=>performance.getEntriesByName('konark-'+k).length>0));
+ if(fallback||process.argv.includes('--simd'))assert.deepEqual(features,Array(3).fill(!fallback));
+ console.log('SIMD, ocean tiles, relief worker',features,await view.locator('script[src*="landfall-"]').getAttribute('src'));
+ if(process.argv.includes('--simd')&&!fallback){
+    const expected=createHash('sha256').update(fs.readFileSync('src/field.bin')).digest('hex');
+    assert.equal(await view.evaluate(()=>window.restored),expected,'stone relief mismatch');
+    console.log('Relief SHA-256 matches the source')
+ }
  const ss=async name=>{
     await page.waitForTimeout(345);
     const stamp=await view.evaluate(()=>[document.getElementById('timeScore').textContent,document.getElementById('progressText').textContent,document.getElementById('use').textContent]);
@@ -93,7 +123,7 @@ try{
      t.splice(0,warmup);
      obs.disconnect();clearTimeout(limit);
      const ms=t.slice(1).map((at,i)=>at-t[i]).sort((a,b)=>a-b);
-     resolve({sampling,...(retina||sample?{within120Hz:ms.filter(dt=>dt<=1000/120).length}:{}),...(retina?{starts,count}:{}),...(sample?{count,warmup,intervalsMs:t.slice(1).map((at,i)=>+(at-t[i]).toFixed(2))}:{}),fps:count*1000/(t[count]-t[0]),medianMs:ms[Math.floor(count/2)],p95Ms:ms[Math.ceil(count*.95)-1],sizes});
+     resolve({sampling,p99Ms:ms[Math.ceil(count*.99)-1],...(retina||sample?{within120Hz:ms.filter(dt=>dt<=1000/120).length}:{}),...(retina?{starts,count}:{}),...(sample?{count,warmup,intervalsMs:t.slice(1).map((at,i)=>+(at-t[i]).toFixed(2))}:{}),fps:count*1000/(t[count]-t[0]),medianMs:ms[Math.floor(count/2)],p95Ms:ms[Math.ceil(count*.95)-1],sizes});
    });
    const limit=setTimeout(()=>{obs.disconnect();reject(Error('Only '+t.length+' frames'))},count>500||sample?60000:20000);
    obs.observe(document.getElementById('windNeedle'),{attributes:true,attributeFilter:['transform']});
@@ -287,4 +317,3 @@ try{
    console.log('Played the whole voyage, including pause, landing, steps, offering, free roam, photo mode and replay.')
  }
 }finally{await browser.close()}
-

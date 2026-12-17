@@ -38,7 +38,7 @@ const plugins=trial?[{name:'trial',setup(b){
    return {contents:text,resolveDir:resolve('src')}
  })
 }}]:[];
-const compiled=await build({plugins,loader:{'.bin':'binary'},stdin:{contents:entry,resolveDir:resolve('src')},bundle:true,format:'iife',minify:true,write:false,target:'es2020'});
+const compiled=await build({plugins,loader:{'.bin':'binary','.wasm':'binary'},stdin:{contents:entry,resolveDir:resolve('src')},bundle:true,format:'iife',minify:true,write:false,target:'es2020'});
 const js='window.SCENE_TEXTURES='+JSON.stringify(lite)+';window.ORIGINAL_TEXTURES='+JSON.stringify(full)+';'+compiled.outputFiles[0].text;
 const browser=await chromium.launch({headless:true,args:['--use-angle=metal','--enable-gpu'],channel:'chrome'});
 try{

@@ -1,3 +1,4 @@
+import {waterTiles} from './water-tiles.js';
 import * as T from 'three';
 import {sternField} from './wake.js';
 import {cloudProjection} from './skylight.js';
@@ -238,19 +239,35 @@ export function atmosphere(scene,m,renderer,clock){
  }
  return {sky,...sunlit,setTime,air}
 }
-export function ocean(scene,m,boats,clock){
+export function ocean(scene,m,boats,clock,multi=false){
  // A dense patch follows the viewer. The outer strips stretch to the true horizon.
  const axis=t=>{const x=Math.abs(2*t-1);return Math.sign(t-.5)*(x*105+Math.pow(x,5)*372+Math.pow(x,32)*4700)};
  const geo=grid(224,224,(u,w)=>[axis(u),axis(w),0]);
  const water=new Water(geo,{textureWidth:2048,textureHeight:1152,waterNormals:m.tex.waternormals,side:T.FrontSide,sunDirection:sun,fog:true});
  water.renderOrder=3;water.rotation.x=-PI/2;water.frustumCulled=false;water.receiveShadow=true;
  let shader=water.material;
+ if(multi){
+    // Keep the original Water object, mirror, eye and photo hooks. Only
+    // the child draws colour. Hiding the parent hides both in the mirror.
+    water.add(waterTiles(geo,shader));
+    geo.setDrawRange(0,0);
+    performance.mark('konark-ocean-tiles')
+ }
  shader.uniforms.lightLevel=lightLevel;
  shader.uniforms.waterBias={value:0};
  shader.uniforms.highSky={value:m.tex.sky};
  shader.uniforms.spectrum={value:m.tex.spectrum};
  shader.uniforms.sunDirection.value=sun;
  shader.uniforms.time=clock;shader.uniforms.boats={value:boats};
+ // Rotate the 7 hull frames once per draw instead of once per water pixel.
+ const axes=boats.map(()=>new T.Vector2());
+ shader.uniforms.hullAxes={value:axes};
+ shader.onBeforeRender=()=>{
+   for(let i=0;i<boats.length;i++){
+     const {z:angle,w:scale}=boats[i];
+     axes[i].set(sin(angle)/(scale||1),cos(angle)/(scale||1))
+   }
+ };
  shader.uniforms.motion={value:new Float32Array(7).fill(1)};
  shader.uniforms.inshore=m.inshore;
  shader.uniforms.landShift={value:0};shader.uniforms.speed={value:1};
@@ -265,7 +282,12 @@ export function ocean(scene,m,boats,clock){
  float surge(vec2 p){return .1*sin(time*.81+.047*p.x+1.4*sin(p.x*.019))+.045*sin(time*1.37-.11*p.x);}
  `;
  shader.vertexShader=shader.vertexShader.replace('void main() {',waves+`
-    void main() {`).replace('worldPosition = mirrorCoord.xyzw;',`
+    void main() {
+    // All patch positions are already local to this single water plane.
+    #ifdef USE_BATCHING
+      mat4 batchingMatrix=mat4(1.);
+    #endif
+    `).replace('worldPosition = mirrorCoord.xyzw;',`
       vec2 xz=mirrorCoord.xz;
       float off=xz.y-coast(xz.x);
       float a=(swell(xz)+disturbed(xz))*(.35+.65*smoothstep(-2.,17.,off));
@@ -291,6 +313,7 @@ export function ocean(scene,m,boats,clock){
       return mix(mix(foamHash(i),foamHash(i+vec2(1.,0.)),f.x),mix(foamHash(i+vec2(0.,1.)),foamHash(i+1.),f.x),f.y);
    }
    uniform vec4 boats[7];
+   uniform vec2 hullAxes[7];
    uniform float landShift;
    uniform vec4 inshore[6];
    uniform float speed,lightLevel,waterBias,ownHaze;
@@ -427,8 +450,8 @@ export function ocean(scene,m,boats,clock){
    if(dist<420.)for(int i=0;i<7;i++){
      vec4 info=boats[i];vec2 rel=p-info.xy;
      if(abs(rel.x)<52. && abs(rel.y)<83.){
-       vec2 dir=vec2(sin(info.z),cos(info.z));
-       vec2 q=vec2(abs(dot(rel,vec2(dir.y,-dir.x))),dot(rel,dir))/info.w;
+       vec2 dir=hullAxes[i];
+       vec2 q=vec2(abs(dot(rel,vec2(dir.y,-dir.x))),dot(rel,dir));
        float y=q.y, dx=q.x;
        if(late>.24)lamplight+=exp(-.71*abs(y-5.83)-.31*abs(dx-3.4))+.69*exp(-.73*abs(y+7.7)-.46*abs(dx-2.15));
        // All three hull terms vanish outside the stern fan and bow.
@@ -501,4 +524,3 @@ export function ocean(scene,m,boats,clock){
  scene.add(water);
  return water;
 }
-

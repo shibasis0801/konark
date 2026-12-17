@@ -10,8 +10,8 @@ import {bloomChain,hdrRGB} from './bloom.js';
 // One colour/depth pass supplies contact shadows, the air between the eye
 // and each surface, lens bloom and falloff. The mobile path uses the direct
 // antialiased renderer and the fog built into each material.
-export function finish(renderer,scene,camera,light){
-  const selectBatches=visibleBatches(scene,camera);
+export function finish(renderer,scene,camera,light,allocate){
+  const selectBatches=visibleBatches(scene,camera,allocate);
   const key=light.key,air=light.air;
   // The scene itself. Every placement in it is worked out once, here, for
   // whatever is drawn ahead of the picture (the water's mirror, see
@@ -41,7 +41,8 @@ export function finish(renderer,scene,camera,light){
   // surface, visibility test, sharpening and display transform stay native.
   const illumination=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,depthBuffer:false});
   // Pack SSGI bounce into 32-bit R11G11B10F when supported (half bandwidth of RGBA16F)
-  const bounce=new T.WebGLRenderTarget(1,1,{...hdrRGB(renderer),depthBuffer:false});
+  const rgb=hdrRGB(renderer);
+  const bounce=new T.WebGLRenderTarget(1,1,{...rgb,depthBuffer:false});
   const options={
     depthWrite:false,depthTest:false,toneMapped:false,
     uniforms:{sceneSize:{value:new T.Vector2()},edgeFilter:{value:false},lighting:{value:illumination.texture},bounceMap:{value:bounce.texture},lightSize:{value:new T.Vector2()},giSize:{value:new T.Vector2()},star:{value:sun},lightLevel,shadowAtlas:{value:null},sunView:{value:key.shadow.matrix},
@@ -437,14 +438,14 @@ export function finish(renderer,scene,camera,light){
     if(reconstruct)u.edgeFilter.value=false;
     const area=resolution.x*resolution.y;
     const samples=fast||area>3900000?0:Math.min(4,renderer.capabilities.maxSamples);
-    // Opaque HDR scene colour. Whenever MSAA is off in live play, always pack
-    // to 32-bit R11G11B10F (half the memory bandwidth of RGBA16F at identical HDR precision).
-    const packed=playing&&samples===0;
-    const colour=packed?T.RGBFormat:T.RGBAFormat;
+    // The same framebuffer test gates the scene and the lighting passes.
+    // Retain RGBA16F when this GPU cannot draw to R11G11B10F.
+    const packed=playing&&samples===0&&rgb.format===T.RGBFormat;
+    const colour=packed?rgb.format:T.RGBAFormat;
     if(samples!==rt.samples||colour!==rt.texture.format){
       rt.dispose();rt.samples=samples;
       rt.texture.format=colour;
-      rt.texture.type=packed?T.UnsignedInt101111Type:T.HalfFloatType
+      rt.texture.type=packed?rgb.type:T.HalfFloatType
     }
     rt.setSize(resolution.x,resolution.y);
     const upscale=output8k&&reconstruct;
@@ -493,4 +494,3 @@ export function finish(renderer,scene,camera,light){
   },{post:true});
   return run
 }
-

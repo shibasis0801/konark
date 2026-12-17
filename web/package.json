@@ -4,6 +4,8 @@
   "description": "An interactive maritime reconstruction of Konark",
   "main": "src/main.js",
   "scripts": {
+    "test:native": "node visibility-test.mjs && node water-test.mjs && node play-session.mjs",
+    "native": "node native.mjs",
     "test": "node verify.mjs",
     "build": "node build.mjs"
   },

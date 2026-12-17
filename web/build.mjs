@@ -45,7 +45,7 @@ console.log('Verified all',heights.length,'relief samples in',packed.length,'byt
 const relief={name:'relief',setup(b){
  b.onLoad({filter:/[/\\]field\.bin$/},()=>({contents:packed,loader:'binary'}));
 }};
-const code=(await build({plugins:[relief],define:{PACKED_RELIEF:'true'},loader:{'.bin':'binary'},entryPoints:['src/main.js'],bundle:true,format:'iife',minify:true,legalComments:'none',write:false,target:'es2020'})).outputFiles[0].text;
+const code=(await build({plugins:[relief],define:{PACKED_RELIEF:'true'},loader:{'.bin':'binary','.wasm':'binary'},entryPoints:['src/main.js'],bundle:true,format:'iife',minify:true,legalComments:'none',write:false,target:'es2020'})).outputFiles[0].text;
 const js=embed('landfall','/* '+read('THREE-LICENSE.txt')+'\n'+read('FFLATE-LICENSE.txt')+' */\nwindow.SCENE_TEXTURES='+JSON.stringify(lite)+';window.ORIGINAL_TEXTURES='+JSON.stringify(full)+';'+code,'js');
 const views=['Landfall','Deck','Ship','Fleet','Temple','Court','Wheel','Paving','Spoke','Rim','Horses','Surya','Gate','Doorway','Lanterns','Wishes'];
 const active=new Set([js,...Object.values(lite),...Object.values(full)]);
@@ -126,4 +126,3 @@ for(const name of deployed){
  if(fs.statSync(output+'/'+name).size>25*1024*1024)throw Error('Oversized asset '+name)
 }
 console.log('Built',deployed.length,'files, initial textures',(total/1e6).toFixed(2),'MB, original upgrades',Object.keys(full).length);
-

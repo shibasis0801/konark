@@ -1,3 +1,4 @@
+import {captureMouse} from './play-session.js';
 // Only game play owns the mouse. The title, menus and photo tools keep a
 // normal cursor. A rejected lock leaves pointer capture available for drags.
 // A finger drags the view, two fingers pinch it nearer, and two quick taps
@@ -6,6 +7,7 @@ import {handheld} from './stage.js';
 export function mouseLook(canvas,{active,turn,interact,center,pause,pinch}){
  const id=name=>document.getElementById(name);
  const panel=id('lookOptions'),speed=id('sensitivity'),invert=id('invertY'),capture=id('captureMouse');
+ const raw=id('rawMouse');
  const hand=id('handOptions'),quick=id('touchSpeed');
  const fine=matchMedia('(any-pointer: fine)'),key='konark.mouse.v1';
  const locked=()=>document.pointerLockElement===canvas;
@@ -21,12 +23,14 @@ export function mouseLook(canvas,{active,turn,interact,center,pause,pinch}){
    if(Number.isFinite(prefs?.speed))speed.value=prefs.speed;
    if(Number.isFinite(prefs?.touch))quick.value=prefs.touch;
    invert.checked=prefs?.invert===true;
+   raw.checked=prefs?.raw!==false;
    capture.checked=prefs?.capture!==false
  }catch{}
  capture.disabled=!canvas.requestPointerLock;
  if(capture.disabled)capture.checked=false;
  const byTouch=()=>handheld?fingers:!fine.matches;
  function show(){
+   raw.disabled=capture.disabled||!capture.checked;
    panel.hidden=!fine.matches||byTouch();hand.hidden=!handheld;
    speed.style.setProperty('--p',100*(speed.valueAsNumber-speed.min)/(speed.max-speed.min)+'%');
    id('speedValue').textContent=speed.value+'%';
@@ -36,7 +40,7 @@ export function mouseLook(canvas,{active,turn,interact,center,pause,pinch}){
  }
  const keep=()=>{
    show();
-   try{localStorage.setItem(key,JSON.stringify({speed:+speed.value,touch:+quick.value,invert:invert.checked,capture:capture.checked}))}catch{}
+   try{localStorage.setItem(key,JSON.stringify({speed:+speed.value,touch:+quick.value,invert:invert.checked,capture:capture.checked,raw:raw.checked}))}catch{}
  };
  panel.addEventListener('input',keep);quick.addEventListener('input',keep);
  fine.addEventListener('change',show);show();
@@ -66,7 +70,7 @@ export function mouseLook(canvas,{active,turn,interact,center,pause,pinch}){
     if(!active()||byTouch()||!fine.matches||!capture.checked||locked()||wanted)return;
     wanted=true;
     // Some browsers use events alone, others return a promise as well.
-    try{canvas.requestPointerLock()?.catch(failed)}catch{failed()}
+    captureMouse(canvas,raw.checked,()=>wanted&&active(),failed)
  }
  function failed(){
    if(!locked()){wanted=false;id('captureHelp').textContent='Click to capture the mouse or drag to look';show()}

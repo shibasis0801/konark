@@ -7,7 +7,7 @@ import {readFileSync as read} from 'node:fs';
 import {resolve} from 'node:path';
 const args=process.argv.slice(2),flag=k=>args.includes('--'+k),value=(k,d)=>args.find(s=>s.startsWith('--'+k+'='))?.slice(k.length+3)??d;
 const {lite,full}=JSON.parse(read('maps.json'));
-const compiled=await build({loader:{'.bin':'binary'},entryPoints:['src/main.js'],bundle:true,format:'iife',minify:true,write:false,target:'es2020'});
+const compiled=await build({loader:{'.bin':'binary','.wasm':'binary'},entryPoints:['src/main.js'],bundle:true,format:'iife',minify:true,write:false,target:'es2020'});
 const js='window.SCENE_TEXTURES='+JSON.stringify(lite)+';window.ORIGINAL_TEXTURES='+JSON.stringify(full)+';'+compiled.outputFiles[0].text;
 const browser=await chromium.launch({headless:!flag('headed'),args:['--use-angle=metal','--enable-gpu'],channel:'chrome'});
 try{

@@ -51,7 +51,15 @@ try{
  };
  await lock(false);await click('gameSound');
  if(drag){
-   await click('pauseGame');await page.locator('#captureMouse').uncheck();await click('resume')
+   await click('pauseGame');
+   const raw=page.locator('#rawMouse');
+   assert.equal(await raw.isChecked(),true);
+   await raw.uncheck();
+   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('konark.mouse.v1')).raw),false);
+   await raw.check();
+   await page.locator('#captureMouse').uncheck();
+   assert.equal(await raw.isDisabled(),true);
+   await click('resume')
  }
  await click('begin');await page.waitForTimeout(1750);await lock(!drag);
  console.log('Started',drag?'drag mode':'captured mouse',await page.evaluate(()=>[innerWidth,innerHeight]));

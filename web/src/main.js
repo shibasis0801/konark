@@ -1,3 +1,6 @@
+import {relief} from './field.js';
+import code from './shoal.wasm';
+import {shoal} from './shoal.js';
 import * as T from 'three';
 import './still.js';
 import {output8k} from './output.js';
@@ -47,7 +50,8 @@ async function start(){
    if(++ticks<42)calibration=requestAnimationFrame(measureRefresh)
  }
  calibration=requestAnimationFrame(measureRefresh);
- const m=await materials(renderer,window.SCENE_TEXTURES);delete window.SCENE_TEXTURES;
+ const native=shoal(code);
+ const [m]=await Promise.all([materials(renderer,window.SCENE_TEXTURES),relief()]);delete window.SCENE_TEXTURES;
  cancelAnimationFrame(calibration);
  // The files are in, and building the scene takes the page a few seconds
  // more, many on a phone. Say so, and let that be painted first.
@@ -63,14 +67,16 @@ async function start(){
  const fishing=strand(exterior,m,clock);
  const birdsFly=birds(exterior);
  const {ships,uniforms,move,peers,helm}=fleet(scene,m,clock);
- const water=ocean(scene,m,uniforms,clock);
+ const water=ocean(scene,m,uniforms,clock,renderer.extensions.has('WEBGL_multi_draw'));
  const wake=wakeHistory(renderer,water,uniforms,clock);
  const life=harbour(scene,exterior,ships,m,clock,camera);
  village(exterior,m,clock,fire);
  const echo=interiors(world,m,clock,fire);
  skylight(world,m,clock,sun);
  const wakes=water.material.uniforms.motion.value;
- const frame=finish(renderer,scene,camera,light);
+ const allocate=await native;
+ if(allocate)performance.mark('konark-simd');
+ const frame=finish(renderer,scene,camera,light,allocate);
  // After each picture, remember the moment it showed.
  const draw=Object.assign((...a)=>{frame(...a);past.value=clock.value},frame);
  const selectDetail=detailControl(scene,camera,handheld),playShadows=movingFilter(scene);
@@ -544,4 +550,3 @@ start().catch(e=>{
  const load=document.getElementById('load');load.hidden=false;
  load.innerHTML='<b>KONARK</b><p>This scene needs WebGL 2 and hardware acceleration. Open it in a compatible browser or explore the stills.</p><p><!-- FALLBACK --></p><a href="/references/">Photographic index</a>'.replace('<!-- FALLBACK -->',document.getElementById('stills').innerHTML)
 })
-

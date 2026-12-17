@@ -1,3 +1,4 @@
+import {screenAwake} from './play-session.js';
 // Where the game is shown. On a phone or tablet the page that was opened
 // becomes a shell (the script at the top of page.html) that holds this
 // document in a frame and keeps it in landscape, turning it a quarter when
@@ -74,14 +75,6 @@ if(handheld){
  document.addEventListener('touchstart',e=>{if(e.cancelable&&e.target.closest?.('canvas,#touchPad'))e.preventDefault()},{passive:false,capture:true})
 }
 // Keep the screen lit while the game is played without touching it.
-let lock=null;
-export async function awake(on){
- try{
-   if(on&&!lock&&document.visibilityState==='visible'){
-     lock=await navigator.wakeLock?.request('screen')||null;
-     lock?.addEventListener('release',()=>{lock=null})
-   }else if(!on&&lock){const held=lock;lock=null;await held.release()}
- }catch{lock=null}
-}
+export const awake=screenAwake(navigator.wakeLock);
 // A short buzz where the device has one and no controller is doing it.
 export function buzz(ms){try{if(handheld)navigator.vibrate?.(ms)}catch{}}

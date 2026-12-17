@@ -6,6 +6,9 @@ import {course} from './rig.js';
 const pattern=[[1,-3],[-1,3],[-3,-1],[3,1],[-3,3],[3,-3],[1,1],[-1,-1],
                [3,-1],[-3,1],[1,3],[-1,-3],[-3,-3],[3,3],[-1,1],[1,-1]];
 export function reconstruction(renderer,camera,post,quad,screen,trail){
+ // The game's opaque WebGL surface has no destination alpha channel.
+ // Avoid a second 33-million-pixel write after presenting an 8K frame.
+ const opaque=renderer.getContext().getContextAttributes()?.alpha===false;
  const make=()=>new T.WebGLRenderTarget(1,1,{depthBuffer:false});
  const history=[make(),make()],surface=make();
  const last=new T.Matrix4(),prevModel=new T.Matrix4(),eye=new T.Vector3(),look=new T.Quaternion();
@@ -261,9 +264,8 @@ export function reconstruction(renderer,camera,post,quad,screen,trail){
    u.lastFrame.value=history[1-index].texture;
    const target=history[index];index=1-index;
    screen.material=accumulate;renderer.setRenderTarget(target);renderer.render(post,quad);
-   // Fast hardware GPU blit from the 8K temporal history directly to the display
-   // backbuffer, then force backbuffer alpha=1.0 via hardware colorMask fast-clear
-   // so the depth code stored in history.a never composites as transparency.
+   // History alpha is a logarithmic depth code. Only a transparent output
+   // surface needs a separate clear to avoid compositing that code.
    const fbo=renderer.properties.get(target)?.__webglFramebuffer;
    if(fbo&&gl.blitFramebuffer){
      const w=target.width,h=target.height;
@@ -272,7 +274,7 @@ export function reconstruction(renderer,camera,post,quad,screen,trail){
      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,null);
      gl.blitFramebuffer(0,0,w,h,0,0,w,h,gl.COLOR_BUFFER_BIT,gl.NEAREST);
      gl.bindFramebuffer(gl.READ_FRAMEBUFFER,null);
-     // Restore opaque alpha=1.0 without gl.getParameter() IPC GPU sync stalls
+     if(opaque)return;
      gl.colorMask(false,false,false,true);
      gl.clearColor(0,0,0,1);
      gl.clear(gl.COLOR_BUFFER_BIT);
