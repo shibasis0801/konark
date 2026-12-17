@@ -138,10 +138,12 @@ export function mouseLook(canvas,{active,turn,interact,center,pause,pinch}){
     if(drag?.id===e.pointerId)drag=null;
     if(!touches.delete(e.pointerId))return;
     span=0;
-    if(touches.size||e.type!=='pointerup'||strayed>14||e.timeStamp-pressed>260){tapped=-1e9;return}
+    // Even a stationary tap can span several long frames on a phone. Allow
+    // the release to lag, but still reject a hold, a pinch or a drag.
+    if(touches.size||e.type!=='pointerup'||strayed>14||e.timeStamp-pressed>390){tapped=-1e9;return}
     // Measure the gap between taps. The second finger may already be
     // down while a slow frame delays its release.
-    if(pressed-tapped<360&&Math.hypot(e.clientX-tapX,e.clientY-tapY)<40){tapped=-1e9;if(active())center()}
+    if(pressed-tapped<400&&Math.hypot(e.clientX-tapX,e.clientY-tapY)<40){tapped=-1e9;if(active())center()}
     else{tapped=e.timeStamp;tapX=e.clientX;tapY=e.clientY}
  }
  canvas.addEventListener('lostpointercapture',end);

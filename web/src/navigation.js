@@ -30,7 +30,7 @@ export function navigation(emit){
    Object.assign(g,{phase:'ready',part:-1,poured:null,crossed:false,garland:false,exploring:false,ring:null,ship,course,parcels:course.parcels.map(p=>[...p]),x,z,yaw:Math.atan2(x-dock[0],z-dock[1]),speed:0,rudder:0,power:0,throttle:0,
      wind:0,gust:0,rowing:false,run:0,ashore:0,release:null,stride:0,helm:0,cargo:0,celebrate:0,found:[false,false,false],order:[],
      skiff:{x:sx,z:sz,yaw:turn,state:'adrift'},rescued:false,landing:0,spills:0,impact:0,
-     time:0,gift:-30,lastCall:-30,signal:-30,brake:false,notice:0,lastImpact:-6,chain:0,
+     time:0,gift:-30,lastCall:-30,replies:[],signal:-30,brake:false,notice:0,lastImpact:-6,chain:0,
      air:0,lift:0,vx:0,vz:0,landed:-9,thud:0,carrying:false,offered:null});
  }
  reset();

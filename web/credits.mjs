@@ -6,6 +6,7 @@ const link=(name,url)=>'<a href="'+escape(url)+'" rel="noopener noreferrer" targ
 const h=name=>'<h3>'+name+'</h3>',p=s=>'<p>'+s+'</p>';
 const item=(a,b)=>'<div class="sourcePair"><div>'+a+'</div><div>'+b+'</div></div>';
 const songs=[
+ ['Conch, middle','pbimal',570665],['Conch, ending','pbimal',570666],
  ['Indian Temple Bell.WAV','ganiket',466652],['Bells at a Hindu temple 1','barryshamir',876447],
  ['R28-03-Large Wood Ship Creaking.wav','craigsmith',483355],['Gentle small waves lapping on shore.wav','Alex_hears_things',352356]
 ];
@@ -27,7 +28,7 @@ export function credits(html){
  byType(0,'Sky and light')+byType(1,'Stone, wood and cloth')+byType(2,'Objects and plants'),
  h('People of the harbour')+p(notes[15])+p(link('CMU Graphics Lab Motion Capture Database','https://mocap.cs.cmu.edu/')+' · Walking, working and greeting motions adapted from 07_01, 07_04, 113_21, 18_08, 19_08, 13_14 and 143_25. The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.')+
  h('Facial animation')+p('Mika Suominen · '+link('Faceunits 01','https://static.makehumancommunity.org/assets/assetpacks/faceunits01.html')+' and '+link('Visemes 01','https://static.makehumancommunity.org/assets/assetpacks/visemes01.html')+' · '+link('MakeHuman Community, CC0','https://static.makehumancommunity.org/assets/assetpacks.html')+'. We adapted eyelid, brow, cheek and mouth movements to the dressed figures. The conversations are silent.')+
- h('Field recordings')+p('Freesound · '+cc0+'. Excerpts were trimmed, mixed and layered with synthesised wind, footsteps, conch calls, drums and bell tones.')+
+ h('Field recordings')+p('Freesound · '+cc0+'. Excerpts were trimmed, mixed and layered with synthesised wind, footsteps, drums and bell tones. The conch calls fall back to synthesis when decoding is unavailable.')+
  songs.map(([n,a,id])=>item(link(n,'https://freesound.org/people/'+a+'/sounds/'+id+'/'),a)).join(''),
  h('Kalinga · c. 1280 CE')+p('The festival remembers voyages across the Bay of Bengal. The seven ships, their simultaneous homecoming, sail designs, harbour and lost temple spaces are artistic interpretations. The later sailing directions describe a landmark centuries after this story.')+
  h('One tide, two seasons')+

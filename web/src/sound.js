@@ -4,7 +4,10 @@ import timber from './sounds/beam.bin';
 import temple from './sounds/bell.bin';
 import chime from './sounds/chime.bin';
 
-// Synthesised sound cues are scheduled in audio time, independently of frame rate.
+import conch from './sounds/conch.bin';
+import tail from './sounds/conch-tail.bin';
+
+// Recorded and synthesised sound cues are scheduled in audio time, independently of frame rate.
 export function voices(){
  let c,master,surf,last=-4,lastFoot=-1,lastGull=3;
  let shore,creak=3,nextBell=0,enabled=false;
@@ -35,7 +38,7 @@ export function voices(){
    const hiss=c.createBufferSource(),filter=c.createBiquadFilter();
    hiss.buffer=buffer;hiss.loop=true;
    filter.type='lowpass';filter.frequency.value=930;hiss.connect(filter).connect(surf);hiss.start();
-   for(const [name,clip] of Object.entries({waves,timber,temple,chime})){
+   for(const [name,clip] of Object.entries({waves,timber,temple,chime,conch,tail})){
      c.decodeAudioData(clip.slice().buffer).then(b=>{
        bank[name]=b;
        if(name==='waves')shore=sample('waves',0,1,0,0,true)
@@ -59,16 +62,24 @@ export function voices(){
  function bell(f,wait=0,g=.24){
     for(const [m,amp,d] of [[1,1,6],[2.012,.37,3.2],[2.64,.22,2.5],[3.98,.19,1.87],[5.21,.12,1.36],[6.5,.13,1.8]])tone(f*m,amp*g,d,wait)
  }
- function horn(wait=0,p=1){
+ function horn(wait=0,p=1,level=1,pan=0){
+    if(bank.tail&&sample('conch',.74*level,p,pan,wait)){
+      sample('tail',.67*level,p,pan,wait+1.78/p);
+      return
+    }
     for(let i=1;i<=6;i++){
       const n=192*i*p;
-      tone(n*.918,.398/i,3.64,wait,n*1.124,'sine',.55);
-      tone(n*.992,.084/i,4.1,wait+.225,1.047*n,'sine',.74)
+      tone(n*.918,.398*level/i,3.64,wait,n*1.124,'sine',.55);
+      tone(n*.992,.084*level/i,4.1,wait+.225,1.047*n,'sine',.74)
     }
  }
- function cue(what){
+ function cue(what,replies=[]){
     if(!c)return;
-    if(what==='conch'||what==='hoist'){horn();horn(2.42,.785)}
+    if(what==='conch'||what==='hoist'){
+       horn();
+       if(what==='hoist')horn(2.42,.785,.68);
+       else for(const r of replies)horn(r.delay,r.rate,r.level,r.pan)
+    }
     if(what==='bell'&&c.currentTime>=nextBell){
        nextBell=c.currentTime+.31;
        const pitch=.9+Math.random()*.09;

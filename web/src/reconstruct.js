@@ -18,6 +18,55 @@ export function reconstruction(renderer,camera,post,quad,screen,trail){
    frustum:{value:new T.Vector4()}};
  const settings={toneMapped:false,depthTest:false,depthWrite:false,
    vertexShader:'varying vec2 st;void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}'};
+ // A contour has one orientation and two end points per source cell.
+ // Trace once there. All the 8K pixels inside that cell keep their own
+ // subpixel position, motion, depth rejection and final coverage.
+ const contours=make();
+ contours.texture.minFilter=contours.texture.magFilter=T.NearestFilter;
+ const trace=new T.ShaderMaterial({...settings,uniforms:{frame:u.frame,size:u.size},fragmentShader:`
+    uniform sampler2D frame;
+    uniform vec2 size;
+    float tone(vec3 c){return dot(c,vec3(.299,.587,.114));}
+    void main(){
+      ivec2 cell=ivec2(gl_FragCoord.xy),end=ivec2(size)-1;
+      vec2 px=1./size,mid=gl_FragCoord.xy*px;
+      vec3 m=texelFetch(frame,cell,0).rgb;
+      vec3 w=texelFetch(frame,max(cell-ivec2(1,0),ivec2(0)),0).rgb;
+      vec3 e=texelFetch(frame,min(cell+ivec2(1,0),end),0).rgb;
+      vec3 s=texelFetch(frame,max(cell-ivec2(0,1),ivec2(0)),0).rgb;
+      vec3 n=texelFetch(frame,min(cell+ivec2(0,1),end),0).rgb;
+      float lm=tone(m),lw=tone(w),le=tone(e),ls=tone(s),ln=tone(n);
+      float lo=min(lm,min(min(lw,le),min(ls,ln))),hi=max(lm,max(max(lw,le),max(ls,ln)));
+      float range=hi-lo;
+      if(range<max(.02,hi*.11)){gl_FragColor=vec4(0.);return;}
+      float lnw=tone(texture2D(frame,mid+vec2(-px.x,px.y)).rgb),lne=tone(texture2D(frame,mid+px).rgb);
+      float lsw=tone(texture2D(frame,mid-px).rgb),lse=tone(texture2D(frame,mid+vec2(px.x,-px.y)).rgb);
+      bool level=abs(lnw+lsw-2.*lw)+2.*abs(ln+ls-2.*lm)+abs(lne+lse-2.*le)>=
+                 abs(lnw+lne-2.*ln)+2.*abs(lw+le-2.*lm)+abs(lsw+lse-2.*ls);
+      float l1=level?ls:lw,l2=level?ln:le;
+      bool first=abs(l1-lm)>=abs(l2-lm);
+      float limit=.25*max(abs(l1-lm),abs(l2-lm));
+      float mean=.5*((first?l1:l2)+lm),side=first?-1.:1.;
+      vec2 across=level?vec2(0.,px.y*side):vec2(px.x*side,0.),along=level?vec2(px.x,0.):vec2(0.,px.y);
+      vec2 start=mid+across*.5;
+      float back=1.,ahead=1.;
+      float e1=tone(texture2D(frame,start-along).rgb)-mean,e2=tone(texture2D(frame,start+along).rgb)-mean;
+      bool end1=abs(e1)>=limit,end2=abs(e2)>=limit;
+      for(int i=0;i<4;i++){
+        if(end1&&end2)break;
+        if(!end1){back+=2.0;e1=tone(texture2D(frame,start-along*back).rgb)-mean;end1=abs(e1)>=limit;}
+        if(!end2){ahead+=2.0;e2=tone(texture2D(frame,start+along*ahead).rgb)-mean;end2=abs(e2)>=limit;}
+      }
+      // Where the step ends by this cell's row changing, the outline has
+      // come half way into the cell. Where the row beyond changes, it has
+      // gone half way out. Between the two it crosses in a straight line.
+      // The two signed extents are integers in [1,9]. Store both
+      // endpoints and the two orientation bits exactly in RGBA8.
+      float left=((e1<0.)==(lm<mean))?-back:back;
+      float right=((e2<0.)==(lm<mean))?-ahead:ahead;
+      gl_FragColor=vec4((vec2(left,right)+10.)/255.,(float(level)+2.*float(first))/255.,smoothstep(.11,.3,range/hi));
+    }`});
+ u.contours={value:contours.texture};
  const accumulate=new T.ShaderMaterial({...settings,uniforms:u,
    vertexShader:`
     uniform mat4 previous,localFromEye;
@@ -46,50 +95,24 @@ export function reconstruction(renderer,camera,post,quad,screen,trail){
     // Alpha preserves the distance of the visible surface in logarithmic
     // metres (matches rig.js trail depth encoding identically).
     float encode(float z){return log2(max(.05,z))*.058+.262;}
-    float tone(vec3 c){return dot(c,vec3(.299,.587,.114));}
-    // A figure in motion leaves no useful past behind its outline, so the
-    // coarse grid of this frame would show there as a staircase. Find the
-    // step the outline makes through this cell, measure how far that step
-    // runs each way, and draw the outline as the slope those runs imply.
-    vec3 mend(vec2 at,vec2 mid,vec2 px,float fine,vec3 m,vec3 w,vec3 e,vec3 s,vec3 n){
-      vec3 soft=texture2D(frame,at).rgb;
-      float lm=tone(m),lw=tone(w),le=tone(e),ls=tone(s),ln=tone(n);
-      float lo=min(lm,min(min(lw,le),min(ls,ln))),hi=max(lm,max(max(lw,le),max(ls,ln)));
-      float range=hi-lo;
-      if(range<max(.02,hi*.11))return soft;
-      float lnw=tone(texture2D(frame,mid+vec2(-px.x,px.y)).rgb),lne=tone(texture2D(frame,mid+px).rgb);
-      float lsw=tone(texture2D(frame,mid-px).rgb),lse=tone(texture2D(frame,mid+vec2(px.x,-px.y)).rgb);
-      bool level=abs(lnw+lsw-2.*lw)+2.*abs(ln+ls-2.*lm)+abs(lne+lse-2.*le)>=
-                 abs(lnw+lne-2.*ln)+2.*abs(lw+le-2.*lm)+abs(lsw+lse-2.*ls);
-      float l1=level?ls:lw,l2=level?ln:le;
-      bool first=abs(l1-lm)>=abs(l2-lm);
+    uniform sampler2D contours;
+    vec3 mend(ivec2 cell,vec2 rel,float fine,vec3 soft,vec3 m,vec3 w,vec3 e,vec3 s,vec3 n){
+      vec4 shape=texelFetch(contours,cell,0);
+      if(shape.a==0.)return soft;
+      vec2 reach=round(shape.xy*255.)-10.;
+      int flags=int(round(shape.z*255.));
+      bool level=(flags&1)!=0,first=flags>=2;
+      float side=first?-1.:1.;
       vec3 beyond=level?(first?s:n):(first?w:e);
-      float limit=.25*max(abs(l1-lm),abs(l2-lm));
-      float mean=.5*((first?l1:l2)+lm),side=first?-1.:1.;
-      vec2 across=level?vec2(0.,px.y*side):vec2(px.x*side,0.),along=level?vec2(px.x,0.):vec2(0.,px.y);
-      vec2 start=mid+across*.5;
-      float back=1.,ahead=1.;
-      float e1=tone(texture2D(frame,start-along).rgb)-mean,e2=tone(texture2D(frame,start+along).rgb)-mean;
-      bool end1=abs(e1)>=limit,end2=abs(e2)>=limit;
-      for(int i=0;i<4;i++){
-        if(end1&&end2)break;
-        if(!end1){back+=2.0;e1=tone(texture2D(frame,start-along*back).rgb)-mean;end1=abs(e1)>=limit;}
-        if(!end2){ahead+=2.0;e2=tone(texture2D(frame,start+along*ahead).rgb)-mean;end2=abs(e2)>=limit;}
-      }
-      // Where the step ends by this cell's row changing, the outline has
-      // come half way into the cell. Where the row beyond changes, it has
-      // gone half way out. Between the two it crosses in a straight line.
-      vec2 rel=(at-mid)/px;
       float run=level?rel.x:rel.y,rise=(level?rel.y:rel.x)*side;
-      float d1=back+run,d2=ahead-run;
-      float lean=.5-min(d1,d2)/(d1+d2);
-      if(((d1<d2?e1:e2)<0.)==(lm<mean))lean=-lean;
+      float d1=abs(reach.x)+run,d2=abs(reach.y)-run;
+      float lean=(.5-min(d1,d2)/(d1+d2))*sign(d1<d2?reach.x:reach.y);
       vec3 drawn=mix(m,beyond,smoothstep(-fine,fine,rise-.5+lean));
-      return mix(soft,drawn,smoothstep(.11,.3,range/hi));
+      return mix(soft,drawn,shape.a);
     }
     void main(){
       vec2 samplePos=st*size+offset,base=clamp(floor(samplePos)+.5,vec2(.5),size-.5),px=1./size;
-      vec2 centre=base*px,err=samplePos-base;
+      vec2 err=samplePos-base;
       float fine=.62*fwidth(samplePos.x);
       ivec2 cell=ivec2(base);
       float value=texelFetch(depth,cell,0).r;
@@ -187,7 +210,7 @@ export function reconstruction(renderer,camera,post,quad,screen,trail){
       float diff=abs(dot(c-prior,vec3(.21,.69,.10)));
       float react=smoothstep(.076,.34,diff);
       float w=mix(.017,.423,hit)+(.036+.098*react)*moving;
-      if(reject>.52||(reject>.3&&moving>.08))now=mend(samplePos*px,centre,px,fine,c,a,b,d,e);
+      if(reject>.52||(reject>.3&&moving>.08))now=mend(cell,err,fine,now,c,a,b,d,e);
       vec3 sampleRGB=mix(c,now,clamp(.075+.25*moving+.23*react+reject,.0,1.));
       sampleRGB=mix(sampleRGB,now,surf*.94);
       w=mix(w,.39+.27*react,surf);
@@ -218,7 +241,7 @@ export function reconstruction(renderer,camera,post,quad,screen,trail){
    }`});
  let index=0,sequence=0,active=false,fov=0,shipId=-1;
  function reset(){
-   if(active)for(const target of [surface,...history])target.setSize(1,1);
+   if(active)for(const target of [surface,contours,...history])target.setSize(1,1);
    active=false;sequence=0
  }
  function begin(scene,display,raw,ship){
@@ -229,7 +252,7 @@ export function reconstruction(renderer,camera,post,quad,screen,trail){
    const camStill=sequence>0&&!ship&&Math.abs(fov-camera.fov)<1e-4&&eye.distanceToSquared(camera.position)<1e-8&&Math.abs(look.dot(camera.quaternion))>.9999998;
    active=true;fov=camera.fov;shipId=id;
    for(const target of history)target.setSize(display.x,display.y);
-   surface.setSize(raw.x,raw.y);
+   surface.setSize(raw.x,raw.y);contours.setSize(raw.x,raw.y);
    eye.copy(camera.position);look.copy(camera.quaternion);
    u.size.value.copy(raw);u.depth.value=scene.depthTexture;
    u.previous.value.multiplyMatrices(last,camera.matrixWorld);
@@ -260,6 +283,7 @@ export function reconstruction(renderer,camera,post,quad,screen,trail){
    const gl=renderer.getContext();
    u.hasMovers.value=hasMovers;
    renderer.setRenderTarget(surface);renderer.render(post,quad);
+   screen.material=trace;renderer.setRenderTarget(contours);renderer.render(post,quad);
    camera.updateProjectionMatrix();
    u.lastFrame.value=history[1-index].texture;
    const target=history[index];index=1-index;

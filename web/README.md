@@ -27,7 +27,7 @@ Choose **Set sail** or press **W** to captain the ship from Bali. Use the arrows
 
 - On a desktop, **Set sail** captures the mouse. Move it to look around. The sailing camera holds your chosen angle relative to the ship. Press **R** or the middle button to reset the view. Ashore this levels the view while keeping your heading.
 - **Left click** performs the action shown on screen while the mouse is captured. **E** does the same. Hold **right click** for a closer view and release to return. Use the wheel to adjust zoom. **M** toggles sound.
-- You set how much sail the ship carries, and her speed follows it. Hold **W** to raise the sail and **S** to lower it, and let go to keep it there. A tap changes it by a few per cent. The gauge beside the speed shows the sail you asked for as a mark and the sail that is drawing as a bar. Holding **S** with the sail down checks her way quickly. Hold **A** or **D** to steer. **V** switches between the chase and bow cameras. Pass close to the three small cargo rafts to take their parcels aboard. **E** sounds the conch and briefly marks cargo that remains.
+- You set how much sail the ship carries, and her speed follows it. Hold **W** to raise the sail and **S** to lower it, and let go to keep it there. A tap changes it by a few per cent. The gauge beside the speed shows the sail you asked for as a mark and the sail that is drawing as a bar. Holding **S** with the sail down checks her way quickly. Hold **A** or **D** to steer. **V** switches between the chase and bow cameras. Pass close to the three small cargo rafts to take their parcels aboard. **E** sounds the conch and briefly marks cargo that remains. Up to three ships within 550 metres answer in turn. Watch for a forked pennant to dip just before the sound reaches your deck.
 - Patches of stronger wind cross the bay. They show as darker, ruffled water and the sail reading changes to **Gust**. A gust gives up to 29% more drive than a lull, and the ship heels further while it lasts.
 - A fisher’s skiff is adrift on every route, marked **Fisher adrift**. Pass within 24 metres at less than 7.6 metres per second and press **E** to throw a line. The tow takes a fifth off your speed and dulls the helm. Tie up with the skiff still astern and the fisher’s family meets you at the head of the jetty.
 - Meet another ship or the jetty at a closing speed above 5.6 metres per second and the tow line parts. Without a tow, the parcel you stowed last goes back into the water about 27 metres astern. A glancing touch costs no cargo. Take the line or the parcel again.
@@ -76,6 +76,8 @@ The pointer alone is not enough. A phone with a pen in it, a Galaxy S23 Ultra fo
 ## Resolution
 
 **8K is the default on every device that can draw it**, phones, tablets and foldables included. The game keeps a stable output of 7,680 × 4,320 at 16∶9. Other shapes fit inside the same bounds without stretching. At 3,304 × 1,418 the game draws a 7,680 × 3,296 image. The browser scales the result to the panel. Press **Esc** to see both the output size and the number of fresh scene samples per frame.
+
+The temporal renderer traces each contour once per input pixel. An RGBA8 texture holds the two ends, direction and strength of the edge for neighbouring output pixels to share. At 2,304 × 1,296 this costs 11.4 MiB. The final sample placement, motion checks and frame history still use the full output grid.
 
 At 60 Hz the temporal renderer starts with 2,862 × 1,228 fresh samples inside the 7,680 × 3,296 image. At 120 Hz it starts at 30% of each output dimension, rounded to even pixels. At 16∶9, photo mode starts with 3,840 × 2,160. It follows the camera and the moving hull across a sixteen-position sampling sequence. It checks depth at newly exposed edges, rejects old reflections as the sea moves and keeps more of the original sample where the moving grid aligns with the output pixel. In play the sample grid can change between 30% and 67% of the output along each axis as it targets the display rate up to 120 fps. It steps down after dropped frames and tries the next step up after a quiet spell. A frame counts as dropped by the display’s own refresh, so the uneven steps of a 75, 90, 100, 144 or 165 Hz panel are not mistaken for drops. A rise that fails is counted once before the next attempt waits longer. The game never changes the 8K output size to follow the frame rate. Frame times depend on hardware, scene, browser and other activity on the device.
 
@@ -195,6 +197,8 @@ node offline.mjs
 node verify.mjs --local
 node verify.mjs --offline
 node voyage.mjs
+node signals-test.mjs --audio
+node credits-test.mjs
 node passage.mjs
 node controls.mjs
 node controls.mjs --drag

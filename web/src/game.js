@@ -5,6 +5,7 @@ import {v,clamp,PI,sin,cos,mix,smooth} from './geometry.js';
 import {ports} from './fleet.js';
 import {navigation} from './navigation.js';
 import {ground} from './harbour.js';
+import {signalFleet} from './signals.js';
 import {voices} from './sound.js';
 import {mouseLook} from './mouselook.js';
 import {handheld,able,shell,owner,android,fullscreen,mark,awake,buzz,weary} from './stage.js';
@@ -134,7 +135,11 @@ export function gameplay(S,api){
     id('changeover').animate([{opacity:.95},{opacity:.83,offset:.18},{opacity:0}],{duration:810,easing:'ease-out'})
  }
  function event(type,txt){
-   if(activeSound)voice.cue(type);
+   if(type==='conch'){
+     const right=camera.matrixWorld.elements;
+     g.replies=signalFleet(g,ships,right[0],right[8])
+   }
+   if(activeSound)voice.cue(type,g.replies);
    switch(type){
      case 'hoist':
        blend=reduced.matches?1:0;

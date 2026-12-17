@@ -33,7 +33,9 @@ try{
       await snap('load-error');throw error
     }
     console.log(name,'default',await view.locator('#resolution').inputValue());
-    await click('#begin');await wait('#pauseGame');await page.waitForTimeout(670);
+    await click('#begin');await wait('#voyage[data-stage="sail"]');await page.waitForTimeout(670);
+    // A captured mouse replaces the desktop pause button with the Escape hint.
+    if(phone)await wait('#pauseGame');
     if(!phone)await page.keyboard.press('Escape');else await click('#pauseGame');
     await wait('#pauseMenu[open]');await snap('pause');await click('#credits');await wait('#gameCredits[open]');
     await snap('credits');
@@ -44,6 +46,9 @@ try{
        new Set(links.filter(a=>a.href.startsWith('https://polyhaven.com/a/')).map(a=>a.href)).size]
     });
     assert.deepEqual(check,[true,true,true,60]);
+    for(const clip of [570665,570666]){
+      assert.equal(await view.locator('#creditRoll a[href="https://freesound.org/people/pbimal/sounds/'+clip+'/"]').count(),1)
+    }
     const start=await view.locator('#progressText').textContent();
     for(let i of [1,2,3,4,0]){
        await click('#creditNav button:nth-child('+(i+1)+')');

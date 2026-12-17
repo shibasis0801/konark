@@ -1,3 +1,4 @@
+import {salute} from './signals.js';
 import {translucent} from './thin.js';
 import {outfit,printSail} from './shipwright.js';
 import {panels,levels} from './detail.js';
@@ -44,6 +45,7 @@ function ship(parent,m,i,time,call){
  const pos=(t,h,s)=>v(s*beam(t)*(bilge+(1.12-bilge)*h-.13*h*h),mix(-draught+(draught-.75)*t*t,rail(t),h),-lengths*t);
  const [origin,,accent,x,z,scale,yaw]=ports[i],root=at(parent,x,0,z,yaw);
  const hoist=root.userData.hoist={value:1};
+ const answer=root.userData.answer={value:0};
  const wind=root.userData.wind={value:new T.Vector3(1,0,i*1.87)};
  root.userData.reefs=[];root.userData.oars=[];
  root.name=origin;root.scale.setScalar(scale);
@@ -328,15 +330,33 @@ function ship(parent,m,i,time,call){
    levels(panel,sail.boundingBox,[[22,sailMesh(40,26)],[62,sailMesh(16,12)]]);
    const depth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,side:T.DoubleSide});
    depth.onBeforeCompile=shapeSail;panel.customDepthMaterial=depth;
-   // Long split pennants flutter in the same prevailing wind.
-   const penn=grid(16,4,(u,w)=>[u*3.66-.01,h-.35+(w-.5)*.795*(1-.72*u)-u*.58,u*.69+.15*sin(u*7),col(accent),u,w]);
+   // Keep the luff pinned. Both swallowtail tips share the pressure and
+   // crosswind used to deform the sail, with a tighter wave at the fly.
+   const penn=grid(32,12,(u,w)=>{
+     const tip=Math.abs(2*w-1),reach=u*(1-.21*(1-tip));
+     const braid=w===0||w===1||u===1||u===.0625;
+     return [reach*3.66-.01,h-.35+(w-.5)*.795*(1-.51*reach),0,
+       braid?col(0xe2ad50):col(accent),reach,w]
+   });
    const flagMat=m.plain.clone();
    flagMat.onBeforeCompile=sh=>{
-     sh.uniforms.chrono=time;sh.vertexShader='uniform float chrono;\nattribute vec2 flagUV;\n'+sh.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
-      transformed.z += .36*flagUV.x*sin(10.*flagUV.x-chrono*4.);
-      transformed.y += .26*flagUV.x*cos(7.*flagUV.x-chrono*2.5);`);
+     Object.assign(sh.uniforms,{chrono:time,breeze:wind,answer});
+     sh.vertexShader='uniform float chrono,answer;\nuniform vec3 breeze;\nattribute vec2 flagUV;\n'+sh.vertexShader
+       .replace('#include <beginnormal_vertex>',`#include <beginnormal_vertex>
+         float reach=flagUV.x;
+         float ripple=10.*reach-4.2*chrono+breeze.z;
+         float pleat=18.*reach-6.4*chrono+2.*flagUV.y+breeze.z;
+         float crosswind=.32+.66*breeze.y;
+         float sway=crosswind+breeze.x*(.34*sin(ripple)+.062*sin(pleat));
+         float slope=sway+reach*breeze.x*(3.4*cos(ripple)+1.116*cos(pleat));
+         float twist=.124*reach*breeze.x*cos(pleat);
+         objectNormal=normalize(cross(vec3(3.66,-.45,slope),vec3(0.,.795*(1.-.51*reach),twist)));`)
+       .replace('#include <begin_vertex>',`#include <begin_vertex>
+         transformed.y+=reach*(.49*breeze.x-.93+.12*cos(ripple*.73))-1.62*answer;
+         transformed.z+=reach*sway;`)
    };
    penn.setAttribute('flagUV',penn.attributes.uv);
+   penn.computeBoundingSphere();penn.boundingSphere.radius+=2.6;
    mesh(at(root,0,0,z,1.74),penn,flagMat,false)
  }
  mast(-1.4,19.2+[0,1.22,-.16,1.6,-1.22,.42,-.22][i],14.6+[0,-1.24,.89,-2.05,.63,-.72,1.79][i],4.81,(i===0?.145:.37+rand()*.28),1);
@@ -391,7 +411,7 @@ export function fleet(scene,m,time){
  function move(p,t){
    call.value=40;gustWind.value.set(sin(.25)*gustPace,cos(.25)*gustPace,t,.55);
    for(const b of ships){
-      b.userData.hoist.value=1;
+      b.userData.hoist.value=1;b.userData.answer.value=0;
       for(const [oar] of b.userData.oars)oar.rotation.set(0,0,0);
       b.userData.wind.value.set(1+.056*sin(.98*t+b.position.z*.063),sin(t*.41+b.position.x*.097)*.34,b.userData.wind.value.z);
       for(const [spar] of b.userData.reefs){spar.position.y=0;spar.scale.y=1}
@@ -414,6 +434,7 @@ export function fleet(scene,m,time){
    gustWind.value.set(sin(g.course.wind)*gustPace,cos(g.course.wind)*gustPace,g.run,1);
    const sea=g.phase==='sail'||g.phase==='ready';
    ships.forEach((b,i)=>{
+     b.userData.answer.value=salute(g,i);
      const s=ports[i][5];
      let turn,x,z;
      if(i===g.ship){
