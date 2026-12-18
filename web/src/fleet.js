@@ -291,8 +291,13 @@ function ship(parent,m,i,time,call){
        vec3 bentNormal=normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition)));
        normal=normalize(mix(normal,bentNormal,.72));
      `).replace('#include <opaque_fragment>',`
-       float pane = abs(fract(vMapUv.x*10.+.5)-.5);
-       float stitches = 1.-smoothstep(.006,.028,pane);
+       // Integrate the raised and recessed lips of the same ten panels
+       // over the projected footprint of the sail, including edge-on views.
+       float warpThread=vMapUv.x*10.;
+       float edgeWidth=max(.002,fwidth(warpThread)*.5);
+       float edgePhase=fract(warpThread+.5)-.5;
+       float pane=abs(edgePhase);
+       float stitches=(1.-smoothstep(.006,.028+edgeWidth,pane))*(.034/(.034+edgeWidth));
        vec2 uv=vMapUv;
        float fold=sin((uv.x*.81+uv.y*.31)*90.+sin(uv.y*8.)+chrono*1.37);
        float pull=pow(abs(uv.x*2.-1.),2.)+pow(abs(uv.y*2.-1.),6.);
@@ -308,8 +313,9 @@ function ship(parent,m,i,time,call){
        float trans=thin*(.15+.145*patina+.13*weave)*(1.-.39*stitches);
        outgoingLight=outgoingLight*.89+diffuseColor.rgb*vec3(1.22,.914,.58)*trans;
        outgoingLight*=.814+.40*weave+.262*mottling;
-       float seam=1.-smoothstep(.004,.013,abs(pane-.033));
-       outgoingLight*=1.-.095*seam;
+       float seam=(1.-smoothstep(.004,.013+edgeWidth,abs(pane-.033)))*(.017/(.017+edgeWidth));
+       float welt=(1.-smoothstep(.013,.046+edgeWidth,abs(edgePhase-.058)))*(.059/(.059+edgeWidth));
+       outgoingLight*=1.-.155*seam+.089*welt;
        // Slightly different lots of yarn in each gores' warp. Edge dirt,
        // overlapping seams and needle holes diminish with projected size.
        float clothId=floor(uv.x*10.);

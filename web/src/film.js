@@ -1,3 +1,4 @@
+import {filmColor,sampleFilm} from './film-color.js';
 import * as T from 'three';
 import {visibleBatches} from './visibility.js';
 import {reconstruction} from './reconstruct.js';
@@ -43,17 +44,30 @@ export function finish(renderer,scene,camera,light,allocate){
   // Pack SSGI bounce into 32-bit R11G11B10F when supported (half bandwidth of RGBA16F)
   const rgb=hdrRGB(renderer);
   const bounce=new T.WebGLRenderTarget(1,1,{...rgb,depthBuffer:false});
+  const gradeShader=`
+      #include <tonemapping_pars_fragment>
+      // Reference Rec.2020 AgX (Three.js tonemapping_pars_fragment) + Punchy filmic look.
+      // Calibrated for deep cinematic contrast, crisp sunrise amber gradients, rich
+      // velvety Kartika Purnima skies and incandescent oil flames without neon shift.
+      vec3 grade(vec3 hdr){
+        vec3 c=AgXToneMapping(max(hdr,vec3(0.))*1.19);
+        c=pow(max(c,vec3(0.)),vec3(1.135));
+        float y=dot(c,vec3(.2126,.7152,.0722));
+        c=max(vec3(0.),mix(vec3(y),c,1.15));
+        return sRGBTransferOETF(vec4(clamp(c,0.,1.),1.)).rgb;
+      }
+  `;
   const options={
     depthWrite:false,depthTest:false,toneMapped:false,
     uniforms:{footprint:{value:1},sceneSize:{value:new T.Vector2()},edgeFilter:{value:false},lighting:{value:illumination.texture},bounceMap:{value:bounce.texture},lightSize:{value:new T.Vector2()},giSize:{value:new T.Vector2()},star:{value:sun},lightLevel,shadowAtlas:{value:null},sunView:{value:key.shadow.matrix},
       bloom:{value:null},bloomGain:{value:.05},frame:{value:0},skyGlow:air.probe,airBeam:air.beam,airShape:air.shape,airDust:air.dust,
-      toneMappingExposure:{value:renderer.toneMappingExposure},
+      toneMappingExposure:{value:1},exposure:{value:renderer.toneMappingExposure},
       unproject:{value:camera.projectionMatrixInverse},eyeWorld:{value:camera.matrixWorld},crop:{value:crop},image:{value:rt.texture},depthMap:{value:rt.depthTexture},res:{value:resolution},nearFar:{value:new T.Vector2(camera.near,camera.far)}},
     vertexShader:`varying vec2 screenUV;
       void main(){screenUV=uv;gl_Position=vec4(position.xy,0.,1.);}`,
     fragmentShader:`
       #include <packing>
-      #include <tonemapping_pars_fragment>
+      ${gradeShader}
       uniform sampler2D image,depthMap,shadowAtlas,lighting,bounceMap,bloom;
       uniform samplerCube skyGlow;
       uniform vec2 lightSize,giSize,sceneSize;
@@ -62,7 +76,7 @@ export function finish(renderer,scene,camera,light,allocate){
       uniform vec4 airShape;
       uniform float lightLevel,bloomGain,frame,airDust;
       uniform bool edgeFilter;
-      uniform float footprint;
+      uniform float footprint,exposure;
       uniform vec2 res,nearFar;
       uniform vec4 crop;
       varying vec2 screenUV;
@@ -78,16 +92,7 @@ export function finish(renderer,scene,camera,light,allocate){
         vec3 c=2.7552*albedo+.6903;
         return max(vec3(vis),((vis*a+b)*vis+c)*vis);
       }
-      // Reference Rec.2020 AgX (Three.js tonemapping_pars_fragment) + Punchy filmic look.
-      // Calibrated for deep cinematic contrast, crisp sunrise amber gradients, rich
-      // velvety Kartika Purnima skies and incandescent oil flames without neon shift.
-      vec3 agxPunchy(vec3 hdr){
-        vec3 c=AgXToneMapping(max(hdr,vec3(0.))*1.19);
-        c=pow(max(c,vec3(0.)),vec3(1.135));
-        float y=dot(c,vec3(.2126,.7152,.0722));
-        c=max(vec3(0.),mix(vec3(y),c,1.15));
-        return clamp(c,0.,1.);
-      }
+      ${sampleFilm}
       // Sea mist lies against the ground and a thinner haze reaches far
       // higher. Both thin exponentially with height, so the amount of air
       // along any ray has a closed form. Nothing is added below the sea.
@@ -338,11 +343,11 @@ export function finish(renderer,scene,camera,light,allocate){
         // Reuse the detail taps so small displays retain fine ropes and
         // edges without aliasing. Photo tiles keep the original filter.
         float coverage=smoothstep(1.2,3.6,footprint);
-        vec2 span=coverage>0.?vec2(.28,.28)*min(footprint,6.):vec2(1.,0.);
+        vec2 span=coverage>0.?vec2(.25)*min(footprint,6.):vec2(1.,0.);
         vec2 dx=span/res,dy=vec2(-span.y,span.x)/res;
         vec3 avg=(texture2D(image,coord+dx).rgb+texture2D(image,coord-dx).rgb+
                     texture2D(image,coord+dy).rgb+texture2D(image,coord-dy).rgb)*.25;
-        vec3 hdr=mix(texture2D(image,coord).rgb,avg,.83*coverage);
+        vec3 hdr=mix(texture2D(image,coord).rgb,avg,.89*coverage);
         float surfaceMask=step(depth,.99998);
         // Approximate surface reflectance tint for multi-bounce AO and SSGI coupling
         float maxC=max(hdr.r,max(hdr.g,hdr.b));
@@ -374,13 +379,14 @@ export function finish(renderer,scene,camera,light,allocate){
         float clear=exp(-opticalDepth(eye.y,ray.y,reach)),veil=1.-clear;
         float toSun=dot(ray,star);
         // Dual-lobe Henyey-Greenstein Mie forward scatter for luminous sun shafts
-        float forward=.029/pow(1.6084-1.56*toSun,1.5)+.014/pow(1.1225-.7*toSun,1.5)+.009*(1.+toSun*toSun);
+        vec2 phase=vec2(1.6084,1.1225)-vec2(1.56,.7)*toSun;
+        float forward=dot(vec2(.029,.014),inversesqrt(phase)/phase)+.009*(1.+toSun*toSun);
         vec3 airInscatter=vec3(0.);
         if(veil>.0015){
           vec3 horizonGlow=textureLod(skyGlow,vec3(ray.x,max(ray.y,0.)*.6+.07,ray.z),2.4).rgb;
           vec3 domeGlow=textureLod(skyGlow,vec3(0.,1.,0.),5.).rgb;
           // Preserve distant silhouette contrast into the rising sun without haze washout
-          float glareTrim=1.-.16*pow(max(0.,toSun),3.)*(1.-clamp(lightLevel-1.,0.,1.));
+          float glareTrim=1.-.23*max(0.,toSun)*toSun*toSun*(1.-clamp(lightLevel-1.,0.,1.));
           airInscatter=mix(horizonGlow,domeGlow,.27)*veil*glareTrim;
         }
         hdr=hdr*clear+airInscatter+airBeam*forward*(max(0.,veil-deficit)+dust*airDust*1.44);
@@ -401,7 +407,7 @@ export function finish(renderer,scene,camera,light,allocate){
         vec2 off=st-.5;
         hdr*=1.-.38*pow(dot(off,off),1.16);
         // Unified AgX Punchy filmic display transform across all render paths
-        gl_FragColor=sRGBTransferOETF(vec4(agxPunchy(hdr),1.));
+        gl_FragColor=vec4(filmSample(max(hdr,vec3(0.))*exposure),1.);
         gl_FragColor.rgb=(gl_FragColor.rgb-.5)*1.018+.5;
         float noise=fract(52.982*fract(dot(floor(st*res*crop.zw)+frame*vec2(17.,31.),vec2(.06711056,.00583715))));
         gl_FragColor.rgb+=(noise-.5)*(
@@ -422,6 +428,8 @@ export function finish(renderer,scene,camera,light,allocate){
   const screen=new T.Mesh(new T.PlaneGeometry(2,2),single);
   post.add(screen);
   const u=options.uniforms;
+  const color=filmColor(renderer,post,quadCamera,screen,gradeShader);
+  Object.assign(u,color.uniforms);
   const moved=trails(renderer,camera);
   const aa=temporal(renderer,camera,post,quadCamera,screen,moved.texture);
   const glare=bloomChain(renderer,post,quadCamera,screen);
@@ -431,7 +439,7 @@ export function finish(renderer,scene,camera,light,allocate){
     // A device that could not keep up draws straight to the screen from here on.
     if(!run.post){renderer.setRenderTarget(null);view(run);return}
     u.nearFar.value.set(camera.near,camera.far);u.edgeFilter.value=fast;
-    u.toneMappingExposure.value=renderer.toneMappingExposure;
+    u.toneMappingExposure.value=1;u.exposure.value=renderer.toneMappingExposure;
     u.bloomGain.value=.052+.05*Math.min(1,Math.max(0,lightLevel.value-1));
     u.frame.value=playing?(u.frame.value+1)%64:0;
     const box=camera.view;
@@ -441,6 +449,9 @@ export function finish(renderer,scene,camera,light,allocate){
     const reconstruct=playing&&raw&&!box?.enabled;
     resolution.copy(reconstruct?raw:display);
     u.footprint.value=maximum&&!box?.enabled?display.x/Math.max(1,innerWidth*devicePixelRatio):1;
+    // Exposure is folded into the table coordinates. Photo tiles and
+    // 1:1 native displays retain the continuous analytical curve.
+    color.select(u.footprint.value>1.2);
     u.sceneSize.value.copy(resolution);
     if(reconstruct)u.edgeFilter.value=false;
     const area=resolution.x*resolution.y;

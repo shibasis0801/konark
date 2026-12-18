@@ -67,7 +67,7 @@ async function start(){
  const fishing=strand(exterior,m,clock);
  const birdsFly=birds(exterior);
  const {ships,uniforms,move,peers,helm}=fleet(scene,m,clock);
- const water=ocean(scene,m,uniforms,clock,renderer.extensions.has('WEBGL_multi_draw'));
+ const water=ocean(scene,m,uniforms,clock,light,renderer.extensions.has('WEBGL_multi_draw'));
  const wake=wakeHistory(renderer,water,uniforms,clock);
  const life=harbour(scene,exterior,ships,m,clock,camera);
  village(exterior,m,clock,fire);

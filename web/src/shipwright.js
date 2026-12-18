@@ -44,7 +44,8 @@ export function printSail(sh,accent,i,width,height,main){
     vec2 patchDist=abs(woven-patchOrigin)-vec2(.085,.058);
     float edgePatch=max(patchDist.x,patchDist.y);
     float fix=1.-smoothstep(-dx,dx,edgePatch);
-    float running=step(.34,fract(117.*(woven.x+woven.y)));
+    float patchThread=117.*(woven.x+woven.y);
+    float running=mix(step(.34,fract(patchThread)),.66,smoothstep(.21,.8,fwidth(patchThread)));
     float stitchFix=1.-smoothstep(.0007,.002+dx,abs(edgePatch+.005));
     outgoingLight*=mix(vec3(1.),vec3(.85,.77,.69),fix*.87)*(1.-stitchFix*(.14+.26*running));
     float wear=clamp(.67+.37*patina+.24*(mottling-.5)+.14*(weave-.5)-.23*stitches,0.,1.);

@@ -48,7 +48,16 @@ export function sunlight(scene,renderer,sun,phone){
    scene.add(l,l.target);l.castShadow=true;
    l.position.copy(sun).multiplyScalar(depth*.5);
    const shadow=l.shadow;
+   res=Math.min(res,renderer.capabilities.maxTextureSize);
    shadow.mapSize.setScalar(res);shadow.autoUpdate=false;shadow.needsUpdate=true;
+   // Sample the depth attachment on the water and retain the packed
+   // colour attachment for Three's standard materials and sun shafts.
+   const depthMap=new T.DepthTexture(res,res,T.UnsignedIntType);
+   depthMap.minFilter=depthMap.magFilter=T.LinearFilter;
+   depthMap.compareFunction=T.LessEqualCompare;
+   shadow.map=new T.WebGLRenderTarget(res,res,{
+     minFilter:T.NearestFilter,magFilter:T.NearestFilter,depthTexture:depthMap
+   });
    Object.assign(shadow.camera,{near:.2,far:depth});
    return l;
  };

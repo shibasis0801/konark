@@ -228,7 +228,7 @@ export function atmosphere(scene,m,renderer,clock){
    scene.fog.color.setHex(k?0xe8c4a5:0xc7ced4).lerp(new T.Color(0x645573),late);
    if(!phone){
      air.beam.value.set(key.color.r,key.color.g,key.color.b).multiplyScalar(key.intensity*(k?.214:.2));
-     air.shape.value.set(k?mix(.00059,.00122,late):.00038,k?mix(.00015,.00019,late):.00011,1/(k?mix(17,24,late):26),1/520);
+     air.shape.value.set(k?mix(.000514,.00122,late):.000355,k?mix(.00015,.00019,late):.00011,1/(k?mix(17,24,late):26),1/520);
      air.dust.value=k?.0021:.0009;
      if(probePhase<0||Math.abs(phase-probePhase)>=.038){
        probePhase=phase;
@@ -239,7 +239,24 @@ export function atmosphere(scene,m,renderer,clock){
  }
  return {sky,...sunlit,setTime,air}
 }
-export function ocean(scene,m,boats,clock,multi=false){
+// Store the stationary scalar lattice once. Cubic interpolation in UV
+// preserves the shape of the foam cells and the mip chain averages distant
+// bubbles instead of letting sub-pixel white specks crawl over the waves.
+function foamLattice(){
+ const data=new Uint8Array(512*512);
+ let state=0x763a1103;
+ for(let i=0;i<data.length;i++){
+   state^=state<<13;state^=state>>>17;state^=state<<5;
+   data[i]=state>>>24
+ }
+ const map=new T.DataTexture(data,512,512,T.RedFormat);
+ map.wrapS=map.wrapT=T.RepeatWrapping;
+ map.generateMipmaps=true;
+ map.minFilter=T.LinearMipmapLinearFilter;map.magFilter=T.LinearFilter;
+ map.needsUpdate=true;
+ return map
+}
+export function ocean(scene,m,boats,clock,light,multi=false){
  // A dense patch follows the viewer. The outer strips stretch to the true horizon.
  const axis=t=>{const x=Math.abs(2*t-1);return Math.sign(t-.5)*(x*105+Math.pow(x,5)*372+Math.pow(x,32)*4700)};
  const geo=grid(224,224,(u,w)=>[axis(u),axis(w),0]);
@@ -255,6 +272,9 @@ export function ocean(scene,m,boats,clock,multi=false){
  }
  shader.uniforms.lightLevel=lightLevel;
  shader.uniforms.waterBias={value:0};
+ shader.uniforms.foamLattice={value:foamLattice()};
+ shader.uniforms.coastDepth={value:light.key.shadow.map.depthTexture};
+ shader.uniforms.deckDepth={value:light.detail.shadow.map.depthTexture};
  shader.uniforms.highSky={value:m.tex.sky};
  shader.uniforms.spectrum={value:m.tex.spectrum};
  shader.uniforms.sunDirection.value=sun;
@@ -303,14 +323,42 @@ export function ocean(scene,m,boats,clock,multi=false){
    ${slopeShader}
    uniform sampler2D highSky;
    // Advection of surface air and bubbles at three scales.
-   float foamHash(vec2 st){
-      vec3 p=fract(st.xyx*vec3(.1031,.1030,.0973));
-      p+=dot(p,p.yzx+33.33);
-      return fract((p.x+p.y)*p.z);
+   uniform sampler2D foamLattice;
+   float cloud(vec2 p,float lod){
+      vec2 f=fract(p);
+      return textureLod(foamLattice,(floor(p)+f*f*(3.-2.*f)+.5)/512.,max(0.,lod)).r;
    }
-   float cloud(vec2 p){
-      vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
-      return mix(mix(foamHash(i),foamHash(i+vec2(1.,0.)),f.x),mix(foamHash(i+vec2(0.,1.)),foamHash(i+1.),f.x),f.y);
+   #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS == 2
+   uniform highp sampler2DShadow coastDepth,deckDepth;
+   float visibility(highp sampler2DShadow atlas,DirectionalLightShadow light,vec4 coord){
+     vec3 p=coord.xyz/coord.w;
+     p.z+=light.shadowBias;
+     if(any(greaterThan(abs(p-.5),vec3(.5))))return 1.;
+     // Nine bilinear depth samples cover the penumbra without unpacking
+     // 17 full RGBA values per water pixel. Keep the same light radius.
+     vec2 strideUV=.74*light.shadowRadius/light.shadowMapSize;
+     float sum=0.;
+     for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++)
+       sum+=texture(atlas,vec3(p.xy+vec2(float(x),float(y))*strideUV,p.z));
+     return mix(1.,sum/9.,light.shadowIntensity);
+   }
+   #endif
+   // Water and stone see the same sun. Multiplying both shadow masks
+   // double-darkened the overlap and ran two full PCF kernels everywhere.
+   float seaShade(){
+   #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS == 2
+     if(!receiveShadow)return 1.;
+     vec4 inset=vDirectionalShadowCoord[1];
+     vec3 q=abs(inset.xyz/inset.w-.5);
+     float w=1.-smoothstep(.425,.494,max(q.x,max(q.y,q.z)));
+     float farVis=1.,nearVis=1.;
+     DirectionalLightShadow a=directionalLightShadows[0],b=directionalLightShadows[1];
+     if(w<.999)farVis=visibility(coastDepth,a,vDirectionalShadowCoord[0]);
+     if(w>.001)nearVis=visibility(deckDepth,b,inset);
+     return mix(farVis,nearVis,w);
+   #else
+     return getShadowMask();
+   #endif
    }
    uniform vec4 boats[7];
    uniform vec2 hullAxes[7];
@@ -329,6 +377,9 @@ export function ocean(scene,m,boats,clock,multi=false){
    vec2 p=worldPosition.xz;
    vec3 look=normalize(eye-worldPosition.xyz);
    float dist=length(eye-worldPosition.xyz);
+   vec2 tx=dFdx(p),ty=dFdy(p);
+   float footprint2=max(dot(tx,tx),dot(ty,ty));
+   float foamLod=.5*log2(max(footprint2,1.e-9));
    float shore=p.y-coast(p.x)+landShift;
    vec2 warped=p+vec2(1.32*sin(.126*p.y+.051*p.x),1.04*cos(.094*p.x-.057*p.y));
    vec3 g1=texture2D(normalSampler,warped*.101+vec2(-.012,.016)*time).xzy*2.-1.;
@@ -353,20 +404,20 @@ export function ocean(scene,m,boats,clock,multi=false){
    height+=waveLift;
    float chop=1.-.47*smoothstep(94.,740.,dist);
    // A gust ruffles the surface with fine cat's-paw capillary ripples without turning muddy.
-   float ruffle=gustField(p);
+   float ruffle=gust.w>0.?gustField(p):0.;
    vec2 grad=((ripple.xy*.48+mat2(.825,.565,-.565,.825)*detail.xy*.34+fine.xy*.18)*(1.+.52*ruffle)+g1.xz*.09-deriv*.82)*chop;
    vec3 norm=normalize(vec3(grad.x,1.,grad.y));
    float f=clamp(dot(norm,look),0.,1.);
    vec2 uv=mirrorCoord.xy/mirrorCoord.w;
-   vec2 dv=vec2(grad.x,.67*grad.y)*(.138+.54/max(dist,14.));
+   vec2 dv=vec2(grad.x,.67*grad.y)*(.12+.56/max(dist,14.));
    vec2 st=clamp(uv+dv,vec2(.004),vec2(.996));
    vec2 blur=vec2(.0009,.00165)*(1.+smoothstep(28.,203.,dist));
    // 3-tap triangular anisotropic mirror filter: smoother on rippled water and 40% less texture bandwidth.
    vec3 reflected=(texture2D(mirrorSampler,st).rgb*2.+texture2D(mirrorSampler,st+vec2(blur.x,.5*blur.y)).rgb+texture2D(mirrorSampler,st+vec2(-blur.x,-.5*blur.y)).rgb)*.25;
    float amber=step(.5,lightLevel),late=max(0.,lightLevel-1.);
    float birdEye=smoothstep(55.,200.,eye.y);
-   vec3 deep=mix(vec3(.004,.058,.086),vec3(.006,.038,.054),amber);
-   vec3 shallow=vec3(.024,.134,.118);
+   vec3 deep=mix(vec3(.003,.052,.073),vec3(.004,.037,.052),amber);
+   vec3 shallow=vec3(.024,.147,.125);
    // Both perturbations together are bounded by 14 metres. Beyond
    // the blend band even the strongest ripple has the deep-water colour.
    vec3 water=deep;
@@ -383,7 +434,8 @@ export function ocean(scene,m,boats,clock,multi=false){
    water+=sssCol*crestThin*(.18+.82*backSun*(1.-late))*(.28+.72*(1.-f));
    water+=vec3(.007,.046,.040)*smoothstep(.07,.47,height+.45*ripple.z);
    water*=mix(1.,.24,late);
-   float fr=.028+.86*pow(1.-f,4.35);
+   float grazing=1.-f;
+   float fr=.021+.957*grazing*grazing*grazing*grazing*grazing;
    // The beach continues under the water with the profile of the land.
    // A hand's depth of water is clear; a metre of it is turquoise.
    float bank=-shore;
@@ -392,10 +444,10 @@ export function ocean(scene,m,boats,clock,multi=false){
    float clearWater=exp(-max(depth,0.)*2.15)*(1.-smoothstep(5.,11.,shore));
    // Use the same shadow sample for bottom caustics and surface glints.
    bool sunlit=late<.68 && dist<=165. && shore<=195.;
-   float dry=late<.68 && (sunlit || clearWater>.004)?mix(getShadowMask(),1.,smoothstep(.19,.68,late)):1.;
+   float dry=late<.68 && (sunlit || clearWater>.004)?mix(seaShade(),1.,smoothstep(.19,.68,late)):1.;
    if(clearWater>.004){
      vec2 q=p+.22*norm.xz;
-     float mottle=cloud(q*2.7)*.55+cloud(q*.37)*.5+cloud(q*11.)*.22;
+     float mottle=cloud(q*2.7,foamLod+1.43)*.55+cloud(q*.37,foamLod-1.43)*.5+cloud(q*11.,foamLod+3.46)*.22;
      vec3 skyFill=getHemisphereLightIrradiance(hemisphereLights[0],hemisphereLights[0].direction);
      // Refraction gathers sunlight into a moving net on the bottom.
      float net=texture2D(spectrum,q/3.1+vec2(.031,.047)*time).b+texture2D(spectrum,q.yx/2.3-vec2(.043,.021)*time).b;
@@ -406,19 +458,22 @@ export function ocean(scene,m,boats,clock,multi=false){
      water=mix(water,floorLight,clearWater);
    }
    vec3 lit=mix(water,reflected*mix(vec3(.88,.941,1.),vec3(.92,.873,.828),amber),fr);
-   float cloudShadow=cloud(p*.013+vec2(.004,.0026)*time);
+   float cloudShadow=cloud(p*.013+vec2(.004,.0026)*time,foamLod-6.27);
    lit*=.91+.143*smoothstep(.29,.67,cloudShadow);
    vec3 halfV=normalize(look+sunDirN);
    float facing=max(0.,dot(norm,halfV));
    vec3 microNorm=normalize(norm+vec3(fine.x,0.,fine.y)*.28*chop);
-   float microFace=max(0.,dot(microNorm,halfV));
+   float microFace=clamp(dot(microNorm,halfV),0.,1.);
+   // Convolve narrow glints with the projected water footprint. Transfer
+   // energy from the peak to its shoulders as the ripple becomes subpixel.
+   float lobe=inversesqrt(1.+min(24.,footprint2*103.));
    vec3 glint=mix(vec3(1.,.86,.68),vec3(1.,.52,.18),amber)*(1.-smoothstep(.16,.85,late))*
-       (pow(facing,84.)*.38+pow(facing,520.)*2.55+pow(microFace,2400.)*(21.+11.*ruffle));
+       (pow(facing,84.)*.38+pow(facing,520.)*2.55+pow(microFace,2400.*lobe)*lobe*(21.+11.*ruffle));
    if(late>.42){
       vec3 moonH=normalize(look+${moon});
       float fMoon=max(0.,dot(norm,moonH));
       float fMoonMicro=max(0.,dot(microNorm,moonH));
-      glint+=smoothstep(.42,.87,late)*vec3(.56,.72,1.)*(.068*pow(fMoon,140.)+.68*pow(fMoon,1320.)+2.8*pow(fMoonMicro,3400.));
+      glint+=smoothstep(.42,.87,late)*vec3(.56,.72,1.)*(.068*pow(fMoon,140.)+.68*pow(fMoon,1320.)+2.8*lobe*pow(fMoonMicro,3400.*lobe));
    }
    // Skip costly PCF shadow lookups on distant open ocean far from all casters
    float shadow=sunlit?dry:1.;
@@ -436,7 +491,7 @@ export function ocean(scene,m,boats,clock,multi=false){
       // The leading edge of each sheet carries a line of bubbles. Behind
       // it the foam breaks into lace and is gone within a few metres.
       float lead=1.-smoothstep(.0,.075,depth+.018*turbulence);
-      float sheet=(1.-smoothstep(.04,.46,depth))*smoothstep(.33,.78,cloud(p*1.9+vec2(.31*time,.07*time))+.27*turbulence+.6*ripple.z);
+      float sheet=(1.-smoothstep(.04,.46,depth))*smoothstep(.33,.78,cloud(p*1.9+vec2(.31*time,.07*time),foamLod+.926)+.27*turbulence+.6*ripple.z);
       froth+=.86*lead+.3*sheet;
       froth+=.3*(1.-smoothstep(.04,.71,abs(tidal-1.)))*(.63+.49*g3.z)*smoothstep(.2,.5,depth);
       float pierX=abs(p.x-12.);
@@ -484,11 +539,11 @@ export function ocean(scene,m,boats,clock,multi=false){
    c=mix(c,vec3(.077,.218,.197)*(1.-.77*late),clamp(.714*draft*speed,0.,.6));
    if (foam>.008){
       vec2 q=p+vec2(0.,.436*time)+.46*norm.xz+.26*vec2(g3.x,g1.z);
-      float wisps=cloud(q*vec2(1.2,.64))+cloud(q*3.84)*.58+cloud(q*12.8)*.29+cloud(q*27.6)*.185;
+      float wisps=cloud(q*vec2(1.2,.64),foamLod+.26)+cloud(q*3.84,foamLod+1.94)*.58+cloud(q*12.8,foamLod+3.68)*.29+cloud(q*27.6,foamLod+4.79)*.185;
       float lace=.085+.86*smoothstep(.691,1.36,wisps+.55*turbulence+.42*rip+1.59*detail.z);
       float foamDensity=clamp(foam*(.08+.47*wisps)+smoothstep(.09,.68,foam)*lace,0.,.97);
       // Foam is a raft of bubbles. It thins and tears as it spreads.
-      float bubbles=cloud(q*37.)*.56+cloud(q*88.)*.44;
+      float bubbles=cloud(q*37.,foamLod+5.21)*.56+cloud(q*88.,foamLod+6.46)*.44;
       foamDensity*=.5+.62*smoothstep(.2,.66,bubbles+.72*foam-.3*detail.z);
       vec3 foamCol=mix(vec3(.78,.87,.92),vec3(.69,.61,.50),amber);
       c=mix(c,foamCol*(.76+.30*wisps)*(1.-.71*late)*(.76+.24*shadow),foamDensity);

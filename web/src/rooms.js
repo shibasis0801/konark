@@ -98,15 +98,9 @@ function flags(room,x0,x1,z0,z1,scale=1,drain=false){
 function lay(room){
  for(let j=0;j<4;j++){
    const list=room.joints[j];if(!list.length)continue;
-   if(!slabs[j]){
-     // A coarser tessellation retains the chipped returns on every side.
-     const g=cutStone(900+j),idx=[],rows=[0,1,2,3,5,10,16,21,23,24,25,26],cols=[0,1,2,3,5,10,17,23,28,30,31,32,33];
-     for(let i=1;i<rows.length;i++)for(let k=1;k<cols.length;k++){
-       const p=rows[i-1]*34+cols[k-1],q=rows[i]*34+cols[k-1],d=cols[k]-cols[k-1];
-       idx.push(p,p+d,q,p+d,q+d,q)
-     }
-     g.setIndex(idx);slabs[j]=g
-   }
+   // Rooms are culled at their entrances. Keep the complete chipped
+   // edges and uneven centre of each slab when the floor is visible.
+   if(!slabs[j])slabs[j]=cutStone(900+j);
    const mesh=new T.InstancedMesh(slabs[j],room.paint.floor,list.length);
    list.forEach(([transform,tint],i)=>{mesh.setMatrixAt(i,transform);mesh.setColorAt(i,tint)});
    mesh.receiveShadow=true;room.parent.add(mesh)
