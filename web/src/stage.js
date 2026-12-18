@@ -11,10 +11,8 @@ import {screenAwake} from './play-session.js';
 // player can choose (Graphics · Auto, Picture · Light).
 export const handheld=document.documentElement.classList.contains('handheld');
 // The lighter picture: drawn straight to the screen, with no film pass.
-// On a desk it is for a window as narrow as a phone. A phone or tablet
-// takes it only when it cannot draw the full picture, when the player
-// chooses it, or once it has shown on Auto that it cannot keep up with it
-// (see weary below).
+// Only an explicit player selection survives a reload. Older Auto sessions
+// could write a light picture preference in response to a temporary stall.
 const floats=()=>{
  try{
    const gl=document.createElement('canvas').getContext('webgl2'),ok=!!gl?.getExtension('EXT_color_buffer_float');
@@ -22,16 +20,14 @@ const floats=()=>{
    return ok
  }catch{return false}
 };
-// v4 since 15 Dec 2026, when the highest settings became the default in the
-// hands too: what a device was given before that is forgotten.
-const tired='konark.v4.light';
+const tired='konark.v5.light';
 const recall=()=>{try{return localStorage.getItem(tired)==='1'}catch{return false}};
 // Whether the full picture can be drawn here at all.
 export const able=!handheld||floats();
-export const slim=handheld?recall()||!able:matchMedia('(max-width:700px)').matches;
+export const slim=handheld&&(recall()||!able);
 // Room, and strength, for the full picture.
-export const roomy=()=>handheld?!slim:innerWidth>700;
-// Remember that this device could not hold the full picture, or forget it.
+export const roomy=()=>!slim;
+// Save an explicit Picture selection.
 export function weary(on=true){try{on?localStorage.setItem(tired,'1'):localStorage.removeItem(tired)}catch{}}
 // How far this device had to thin what it draws to keep its pace (see
 // detail.js). Told a level, it keeps it; asked, it gives one step short of

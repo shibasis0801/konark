@@ -1,6 +1,6 @@
 // Local-only: play the built game as a visitor would, with the browser's own
 // frame clock, and print the frame-rate readout once a second.
-//   node live.mjs [--wide] [--seconds=24] [--quality=8k|auto|fluid] [--place=sea|hall|court] [--headed]
+//   node live.mjs [--wide] [--seconds=24] [--quality=7680|8k|auto|fluid] [--place=sea|hall|court] [--headed]
 import {chromium} from 'playwright-core';
 import {build} from 'esbuild';
 import {readFileSync as read} from 'node:fs';
@@ -24,7 +24,7 @@ try{
  await page.addInitScript(()=>{try{localStorage.setItem('konark.rate','1')}catch{}});
  await page.goto(host+'/',{waitUntil:'domcontentloaded',timeout:45000});
  await page.waitForSelector('#begin',{state:'visible',timeout:45000});
- const quality=value('quality','8k');
+ const quality=value('quality','7680');
  await page.evaluate(q=>{const s=document.getElementById('resolution');if(s.value!==q){s.value=q;s.dispatchEvent(new Event('change'))}},quality);
  const place=value('place','sea');
  if(place==='sea')await page.click('#begin');

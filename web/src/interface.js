@@ -75,8 +75,8 @@ export function install(S,{change,scrub,canvas,paint,size,save}){
  };
  const toggleFleet=on=>{if(on)toggleCamera(false);menu.hidden=!on;by('fleet').setAttribute('aria-expanded',on)};
  if(S.photo8k){
-   by('ultra').textContent='8K live';
-   by('ultra').title='Reconstruct an 8K view in motion';
+   by('ultra').textContent='8K fixed';
+   by('ultra').title='Draw a full-resolution 8K view in motion';
    by('ultra8').textContent='8K still';
    by('refineHint').textContent='8K still pauses the scene and renders every tile at full detail.'
  }

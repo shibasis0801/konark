@@ -133,14 +133,14 @@ export function detailControl(scene,camera,handheld=false){
    sift?.mirror(on)
  };
  let sifted=false;
- return Object.assign((game,height,thin=0,paced=false)=>{
+ return Object.assign((game,height,thin=0,paced=false,maximum=false)=>{
    paced=handheld&&paced;
    const focal=height/(2*Math.tan(camera.fov*Math.PI/360));
-   const bias=Math.max(paced?.5:.79,Math.min(2.5,focal/1030))*(paced?reach[thin]:1);
+   const bias=Math.max(paced?.5:.79,Math.min(maximum?4:2.5,focal/1030))*(paced?reach[thin]:1);
    for(const o of animated)o.selectInstances(camera,game,bias);
    // Half of them each frame while playing: a tier changes over metres.
    half^=1;
-   for(let i=game?half:0,step=game?2:1;i<parts.length;i+=step){
+   for(let i=game&&!maximum?half:0,step=game&&!maximum?2:1;i<parts.length;i+=step){
       const o=parts[i],d=o.screenDetail;
       if(!game&&d.level===-1)continue;
       let level=-1;
@@ -158,9 +158,8 @@ export function detailControl(scene,camera,handheld=false){
       show(o,d,level)
    }
    // Left once it is no longer wanted, everything it left out comes back.
-   // On all platforms during live play, apply ultra-conservative sub-pixel culling
-   // (< 1.5 px on 8K, < 11 px in blurred water mirrors) for zero visible loss.
-   if(game){sifted=true;sift.choose(true,focal,paced?thin:-1)}
+   // Keep small ornaments and rigging in the maximum picture and mirror.
+   if(game&&!maximum){sifted=true;sift.choose(true,focal,paced?thin:-1)}
    else if(sifted){sifted=false;sift.choose(false,focal,0)}
  },{coarse})
 }

@@ -16,12 +16,12 @@ export function reflections(water,state){
    if(ahead===c){ahead=null;return}
    const now=u.time.value,s=state();
    const fast=s.game&&!s.busy&&(s.quality==='auto'||s.quality==='smooth'||s.quality==='fluid');
-   // Rippled live reflections blur across waves; 1024 px wide is visually
-   // identical in motion while halving mirror fill cost. Stills keep full 2048.
-   const play=s.game&&!s.busy&&s.playing;
+   // Maximum keeps the original mirror, the main eye's geometry and a
+   // fresh projection for every frame, including during fast camera turns.
+   const play=s.game&&!s.busy&&s.playing&&!s.maximum;
    const width=fast?(r.domElement.width*r.domElement.height<1150000?896:1024):play&&s.quality==='8k'?1024:2048;
    if(width!==mirror.width){mirror.setSize(width,width*9/16);last=-1}
-   if(s.game&&!s.busy&&s.playing&&now>=last&&now-last<.0501&&Math.abs(fov-c.fov)<.21&&aspect===c.aspect&&
+   if(play&&now>=last&&now-last<.0501&&Math.abs(fov-c.fov)<.21&&aspect===c.aspect&&
       Math.abs(phase-u.lightLevel.value)<.018&&Math.abs(orientation.dot(c.quaternion))>.99996&&
       eye.distanceToSquared(c.position)<.59){
       u.eye.value.copy(c.position);

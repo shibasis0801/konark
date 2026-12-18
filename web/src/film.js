@@ -45,7 +45,7 @@ export function finish(renderer,scene,camera,light,allocate){
   const bounce=new T.WebGLRenderTarget(1,1,{...rgb,depthBuffer:false});
   const options={
     depthWrite:false,depthTest:false,toneMapped:false,
-    uniforms:{sceneSize:{value:new T.Vector2()},edgeFilter:{value:false},lighting:{value:illumination.texture},bounceMap:{value:bounce.texture},lightSize:{value:new T.Vector2()},giSize:{value:new T.Vector2()},star:{value:sun},lightLevel,shadowAtlas:{value:null},sunView:{value:key.shadow.matrix},
+    uniforms:{footprint:{value:1},sceneSize:{value:new T.Vector2()},edgeFilter:{value:false},lighting:{value:illumination.texture},bounceMap:{value:bounce.texture},lightSize:{value:new T.Vector2()},giSize:{value:new T.Vector2()},star:{value:sun},lightLevel,shadowAtlas:{value:null},sunView:{value:key.shadow.matrix},
       bloom:{value:null},bloomGain:{value:.05},frame:{value:0},skyGlow:air.probe,airBeam:air.beam,airShape:air.shape,airDust:air.dust,
       toneMappingExposure:{value:renderer.toneMappingExposure},
       unproject:{value:camera.projectionMatrixInverse},eyeWorld:{value:camera.matrixWorld},crop:{value:crop},image:{value:rt.texture},depthMap:{value:rt.depthTexture},res:{value:resolution},nearFar:{value:new T.Vector2(camera.near,camera.far)}},
@@ -62,6 +62,7 @@ export function finish(renderer,scene,camera,light,allocate){
       uniform vec4 airShape;
       uniform float lightLevel,bloomGain,frame,airDust;
       uniform bool edgeFilter;
+      uniform float footprint;
       uniform vec2 res,nearFar;
       uniform vec4 crop;
       varying vec2 screenUV;
@@ -333,7 +334,15 @@ export function finish(renderer,scene,camera,light,allocate){
         #ifdef LIGHTING
           gl_FragColor=vec4(visibility,deficit,z,dust);
         #else
-        vec3 hdr=texture2D(image,coord).rgb;
+        // Integrate the native raster over the physical display pixel.
+        // Reuse the detail taps so small displays retain fine ropes and
+        // edges without aliasing. Photo tiles keep the original filter.
+        float coverage=smoothstep(1.2,3.6,footprint);
+        vec2 span=coverage>0.?vec2(.28,.28)*min(footprint,6.):vec2(1.,0.);
+        vec2 dx=span/res,dy=vec2(-span.y,span.x)/res;
+        vec3 avg=(texture2D(image,coord+dx).rgb+texture2D(image,coord-dx).rgb+
+                    texture2D(image,coord+dy).rgb+texture2D(image,coord-dy).rgb)*.25;
+        vec3 hdr=mix(texture2D(image,coord).rgb,avg,.83*coverage);
         float surfaceMask=step(depth,.99998);
         // Approximate surface reflectance tint for multi-bounce AO and SSGI coupling
         float maxC=max(hdr.r,max(hdr.g,hdr.b));
@@ -345,10 +354,7 @@ export function finish(renderer,scene,camera,light,allocate){
         float shadeWeight=surfaceMask*(1.-smoothstep(.35,1.65,maxC));
         hdr+=giBounce*approxAlbedo*.62*shadeWeight;
         // A small four-way high pass preserves weave and stone pores.
-        vec2 dx=vec2(1./res.x,0.),dy=vec2(0.,1./res.y);
-        vec3 avg=(texture2D(image,coord+dx).rgb+texture2D(image,coord-dx).rgb+
-                    texture2D(image,coord+dy).rgb+texture2D(image,coord-dy).rgb)*.25;
-        vec3 contrast=hdr-avg*visibility;
+        vec3 contrast=(hdr-avg*visibility)*(1.-coverage);
         #ifdef RESOLVE
           if(edgeFilter){
             // Use the same four taps as the sharpener to soften subpixel
@@ -421,7 +427,7 @@ export function finish(renderer,scene,camera,light,allocate){
   const glare=bloomChain(renderer,post,quadCamera,screen);
   const superRes=reconstruction(renderer,camera,post,quadCamera,screen,moved.texture);
   const display=new T.Vector2();
-  const run=Object.assign((playing=false,fast=false,raw=null,output8k=false,ship=null)=>{
+  const run=Object.assign((playing=false,fast=false,raw=null,output8k=false,ship=null,maximum=false)=>{
     // A device that could not keep up draws straight to the screen from here on.
     if(!run.post){renderer.setRenderTarget(null);view(run);return}
     u.nearFar.value.set(camera.near,camera.far);u.edgeFilter.value=fast;
@@ -434,6 +440,7 @@ export function finish(renderer,scene,camera,light,allocate){
     renderer.getDrawingBufferSize(display);
     const reconstruct=playing&&raw&&!box?.enabled;
     resolution.copy(reconstruct?raw:display);
+    u.footprint.value=maximum&&!box?.enabled?display.x/Math.max(1,innerWidth*devicePixelRatio):1;
     u.sceneSize.value.copy(resolution);
     if(reconstruct)u.edgeFilter.value=false;
     const area=resolution.x*resolution.y;

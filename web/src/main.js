@@ -3,7 +3,7 @@ import code from './shoal.wasm';
 import {shoal} from './shoal.js';
 import * as T from 'three';
 import './still.js';
-import {output8k} from './output.js';
+import {output8k,fixedRaster} from './output.js';
 import {governor,thinning,cadence,completion,refreshRate} from './pacing.js';
 import {movingFilter} from './filter.js';
 import {detailControl} from './detail.js';
@@ -22,7 +22,7 @@ import {ports,fleet,landfall} from './fleet.js';
 import {install} from './interface.js';
 import {finish} from './film.js';
 import {past} from './rig.js';
-import {slim,roomy,handheld,weary,thinned} from './stage.js';
+import {slim,roomy,handheld,thinned} from './stage.js';
 import {walk} from './walk.js';
 import {inspector} from './inspect.js';
 import {village} from './village.js';
@@ -85,10 +85,10 @@ async function start(){
  controls.enableDamping=true;controls.dampingFactor=.087;controls.enablePan=false;controls.rotateSpeed=.47;controls.zoomSpeed=.72;
  controls.minPolarAngle=.12;controls.maxPolarAngle=PI*.538;
  controls.enableZoom=true;
- // Shaded pixels per frame, relative to each mode's opening size. 8K
- // reconstruction shades between 30% and 67% of the output grid per axis.
+ // These governors belong to the three player-selected adaptive modes.
+ // Maximum never reads their sample history or the refresh-rate probe.
  const rate=governor({min:.587,max:2,start:1,crawl:handheld}),eightRate=governor({min:.6,max:1.34,start:.86}),fluidRate=governor({min:.66,max:2,start:1});
- const S={quality:'auto',view:'landfall',index:0,progress:.695,playing:!matchMedia('(prefers-reduced-motion: reduce)').matches,hidden:false,ultra:innerWidth>760&&!slim,busy:false,refine:false,frame:0,thin:handheld?thinned():0,half:false};
+ const S={quality:'7680',maximum:true,view:'landfall',index:0,progress:.695,playing:!matchMedia('(prefers-reduced-motion: reduce)').matches,hidden:false,ultra:innerWidth>760&&!slim,busy:false,refine:false,frame:0,thin:handheld?thinned():0,half:false};
  const thin=handheld?thinning({start:S.thin}):null;
  // A device in the hands paces itself only on Auto. Every other setting draws
  // what a desk draws.
@@ -111,13 +111,10 @@ async function start(){
  const maxSurface=Math.min(renderer.capabilities.maxTextureSize,gl.getParameter(gl.MAX_RENDERBUFFER_SIZE),...gl.getParameter(gl.MAX_VIEWPORT_DIMS));
  const inputSize=new T.Vector2();
  const capable=roomy()&&renderer.extensions.has('EXT_color_buffer_float');
- // The highest settings are the default on every device that can draw them,
- // in the hands as at a desk (see stage.js). Data Saver still opens on Auto.
- const default8k=capable&&maxSurface>=7680&&!navigator.connection?.saveData;
- if(default8k)S.quality='8k';
- S.photo8k=default8k;
+ // Data Saver limits streaming. It never switches the raster to Auto.
+ S.photo8k=capable&&maxSurface>=7680;
  if(S.photo8k)S.ultra=true;
- const eight=()=>S.game?S.quality==='8k':S.photo8k&&S.ultra;
+ const eight=()=>S.game?S.quality==='8k'||S.maximum:S.photo8k&&S.ultra;
  let temporalAA=false,lightened=false;
  let eightSeed=0;
  const size=(resample=false)=>{
@@ -126,6 +123,25 @@ async function start(){
    resetPhoto();
    camera.aspect=Math.max(1,innerWidth)/Math.max(1,innerHeight);camera.updateProjectionMatrix();
    const area=Math.max(1,innerWidth*innerHeight);
+   S.maximum=S.game?S.quality==='7680':S.photo8k&&S.ultra;
+   if(lightened&&S.quality!=='auto'){
+      lightened=false;frame.post=draw.post=capable
+   }
+   if(S.maximum){
+     temporalAA=false;
+     // Draw the scene directly into the full-sized HDR colour/depth pair.
+     // Only an allocation failure may reduce the fixed picture.
+     const {x,y}=fixedRaster(innerWidth,innerHeight,maxSurface,(w,h)=>{
+        if(canvas.width!==w||canvas.height!==h||renderer.getPixelRatio()!==1)renderer.setDrawingBufferSize(w,h,1);
+        return gl.drawingBufferWidth===w&&gl.drawingBufferHeight===h
+     });
+     inputSize.set(x,y);
+     const note=document.getElementById('renderSize');
+     note.hidden=false;
+     note.textContent=x.toLocaleString('en-US')+' × '+y.toLocaleString('en-US')+' · Fixed resolution · Full-size samples';
+     dirty=true;
+     return
+   }
    if(eight()){
      temporalAA=true;
      if(!resample)eightRate.rest();
@@ -305,7 +321,7 @@ async function start(){
      }
      lastGame=now;
      if(now>streamAfter){
-       if(S.quality==='8k')originals.upgrade(game.g);
+       if(eight()&&!navigator.connection?.saveData)originals.upgrade(game.g);
        else if(S.ultra)originals.approach(game.g)
      };
      helm(game.g,clock.value,wakes)
@@ -336,13 +352,13 @@ async function start(){
    const seaOccluded=S.game&&!water.visible&&cp.z<55&&fwdZ<.05;
    exterior.visible=!inSanctum;
    for(let si=0;si<ships.length;si++)ships[si].visible=!inSanctum&&!inHall&&!seaOccluded;
-   playShadows.value=S.game;
+   playShadows.value=S.game&&!S.maximum;
    playShadows.bias.value=eight()?Math.max(-.91,.74*Math.log2(inputSize.x/canvas.width)):0;
    water.material.uniforms.waterBias.value=playShadows.bias.value*.61;
-   selectDetail(S.game,S.quality==='8k'?Math.min(canvas.height,inputSize.y*1.21):canvas.height,paced()?S.thin:0,paced());
+   selectDetail(S.game,S.quality==='8k'?Math.min(canvas.height,inputSize.y*1.21):canvas.height,paced()?S.thin:0,paced(),S.maximum);
    light.update(S,camera,controls.target,ships,dip,clock.value);
    const activeShip=S.game&&game.sailing()?ships[game.g.ship]:null;
-   draw((S.game||eight())&&!S.busy,temporalAA||S.game&&(S.quality==='auto'||S.quality==='smooth'),temporalAA?inputSize:null,eight(),activeShip);
+   draw((S.game||eight())&&!S.busy,temporalAA||S.game&&(S.quality==='auto'||S.quality==='smooth'),temporalAA?inputSize:null,eight(),activeShip,S.maximum);
    if(S.game)game.hud();else study?.project();rendered=true;dirty=false;
  }
  const cancel=()=>{if(refining||refined)resetPhoto()};
@@ -369,7 +385,7 @@ async function start(){
         const {x,y}=output8k(innerWidth,innerHeight);
         renderer.setDrawingBufferSize(x,y,1)
       }else renderer.setDrawingBufferSize(innerWidth,innerHeight,Math.min(2.6,Math.sqrt(8294400/(innerWidth*innerHeight)),renderer.capabilities.maxTextureSize/Math.max(innerWidth,innerHeight)));
-      draw(eight(),eight(),eight()?inputSize:null,eight());freeze.hidden=true;freeze.width=freeze.height=1;label.hidden=true;
+      draw(eight(),false,null,false,null,S.maximum);freeze.hidden=true;freeze.width=freeze.height=1;label.hidden=true;
       refined=done&&!interrupted;frame.hidden=!refined;
       if(!refined){frame.width=frame.height=1;finishAfter=performance.now()+700;dirty=true}
    }
@@ -387,7 +403,7 @@ async function start(){
    }
    // 8K targets the display refresh up to 120 fps. Fluid follows any refresh.
    const topHz=Math.min(120,Math.max(60,screenRate.hz));
-   const hz=!S.game?45:S.quality==='fluid'&&!S.fluid60?Math.max(60,screenRate.hz):S.quality==='8k'?topHz:thin?.half&&S.quality==='auto'?30:60;
+   const hz=!S.game?45:S.quality==='fluid'&&!S.fluid60?Math.max(60,screenRate.hz):eight()?topHz:thin?.half&&S.quality==='auto'?30:60;
    // At the panel's own high refresh use each browser frame. Applying
    // another clock then drops short callbacks that follow a late frame.
    const nativePace=S.game&&hz>=90&&hz===screenRate.hz;
@@ -409,9 +425,9 @@ async function start(){
        if(S.quality==='fluid'&&!S.fluid60&&hz>60&&fluidRate.stuck>=3){S.fluid60=true;fluidRate.set(1);size(true)}
        // A phone that cannot hold the full picture with the least drawn and
        // the fewest samples, or cannot issue even thirty frames a second,
-       // draws straight to the screen from here on, and opens that way next time.
+       // draws straight to the screen only while this Auto session lasts.
        if(lean&&draw.post&&thin.level===3&&thin.settled(now)&&(thin.lost||rate.stuck>=4&&!thin.bound)){
-         lightened=true;frame.post=draw.post=false;weary();rate.set(1);size(true);
+         lightened=true;frame.post=draw.post=false;rate.set(1);size(true);
          game.tell('A lighter picture','This device could not hold the full one. Pause to choose again.',5.5)
        }
      }else{finished.clear();thin?.rest()}
@@ -426,7 +442,7 @@ async function start(){
        if(now>readout){
          readout=now+500;
          const end=governed?.finish||0;
-         meter.textContent=Math.round(1000/pace)+' fps  ·  slowest '+slowest.toFixed(1)+' ms  ·  '+(end?'GPU done '+(end<0?'after '+(-end).toFixed(1):'by '+end.toFixed(1))+' ms  ·  ':'')+inputSize.x+' × '+inputSize.y+' → '+canvas.width+' × '+canvas.height+(S.thin?'  ·  detail −'+S.thin:'');
+         meter.textContent=Math.round(1000/pace)+' fps  ·  slowest '+slowest.toFixed(1)+' ms  ·  '+(end?'GPU done '+(end<0?'after '+(-end).toFixed(1):'by '+end.toFixed(1))+' ms  ·  ':'')+inputSize.x+' × '+inputSize.y+' → '+canvas.width+' × '+canvas.height+(paced()&&S.thin?'  ·  detail −'+S.thin:'');
          slowest=0
        }
      }
@@ -463,9 +479,9 @@ async function start(){
    }finally{
      if(anim)anim.t+=performance.now()-start;
      S.busy=false;controls.enabled=!S.game&&!anim&&S.view!=='court';size();last=performance.now();status.hidden=true;
-     playShadows.value=S.game;
-     selectDetail(S.game,S.quality==='8k'?Math.min(canvas.height,inputSize.y*1.21):canvas.height,paced()?S.thin:0,paced());
-     draw(S.game||eight(),temporalAA,temporalAA?inputSize:null,eight(),S.game&&game.sailing()?ships[game.g.ship]:null);
+     playShadows.value=S.game&&!S.maximum;
+     selectDetail(S.game,S.quality==='8k'?Math.min(canvas.height,inputSize.y*1.21):canvas.height,paced()?S.thin:0,paced(),S.maximum);
+     draw(S.game||eight(),temporalAA,temporalAA?inputSize:null,eight(),S.game&&game.sailing()?ships[game.g.ship]:null,S.maximum);
    }
  }
  interfaceAPI=install(S,{change,scrub,ships,canvas,size,save,paint:()=>{dirty=true}});
@@ -540,7 +556,7 @@ async function start(){
  streamAfter=performance.now()+250;
  // A reduced-motion title can sleep before the first scheduled upload.
  if(S.game&&game.reduced())setTimeout(()=>{
-    if(S.game&&S.quality==='8k')originals.upgrade(game.g)
+    if(S.game&&eight()&&!navigator.connection?.saveData)originals.upgrade(game.g)
  },275);
  if(!S.game&&S.ultra&&!navigator.connection?.saveData)originals.load();
  requestAnimationFrame(tick);

@@ -79,10 +79,10 @@ export function sunlight(scene,renderer,sun,phone){
     // Keep near-shadow updates on odd frames during live play so they never
     // collide with the even-frame water reflection pass; enclosed chambers rely
     // on local lamp bounce rather than outdoor sun shadow maps.
-    const turn=!S.game||(S.frame&1)===1||clock-shipClock>.14;
+    const turn=S.maximum||!S.game||(S.frame&1)===1||clock-shipClock>.14;
     const cadence=indoors?.45:travel?.085:wide?.235:phone?.09:.078;
     let detailRan=false;
-    if((moved&&turn)||r!==oldRadius||oldView!==S.view||(turn&&(travel||wide||S.view==='foot'||S.view==='court')&&clock-shipClock>cadence)){
+    if((S.maximum&&S.game&&S.playing&&!indoors)||(moved&&turn)||r!==oldRadius||oldView!==S.view||(turn&&(travel||wide||S.view==='foot'||S.view==='court')&&clock-shipClock>cadence)){
        const shadow=detail.shadow,map=shadow.camera;
        detail.target.position.copy(focus);detail.position.copy(focus).addScaledVector(sun,155);
        Object.assign(map,{left:-r,right:r,top:r,bottom:-r});
@@ -95,7 +95,7 @@ export function sunlight(scene,renderer,sun,phone){
     }
     if(Math.abs(dip-previousDip)>.7){previousDip=dip;keyDue=true}
     // Stagger world-wide key shadow rebuilds away from detail shadow and mirror frames.
-    if(keyDue&&(!S.game||(!detailRan&&(S.frame&1)===1))){
+    if(keyDue&&(S.maximum||!S.game||(!detailRan&&(S.frame&1)===1))){
        keyDue=false;
        renderer.shadowMap.needsUpdate=key.shadow.needsUpdate=true;
     }

@@ -58,7 +58,8 @@ try{
  if(phone){hand=await hands(page);view=hand.view}
  await view.waitForSelector('body.ready',{state:'attached',timeout:60000});
  page.setDefaultTimeout(8000);
- assert.equal(await view.locator('#resolution').inputValue(),'8k');
+ assert.equal(await view.locator('#resolution').inputValue(),'7680');
+ assert.match(await view.locator('#renderSize').textContent(),/Fixed resolution/);
  await shot('Arrival');
  await act();await page.waitForTimeout(520);
  assert.equal(await view.textContent('#goal'),story[1].goal);

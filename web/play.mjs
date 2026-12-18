@@ -73,7 +73,8 @@ try{
  // The game's own window: on a phone, the picture on its side in the shell's frame.
  const [width,height]=await view.evaluate(()=>[innerWidth,innerHeight]),{x,y}=output8k(width,height);
  // The highest settings are the default on every device, a phone too.
- assert.equal(await view.locator('#resolution').inputValue(),'8k');
+ assert.equal(await view.locator('#resolution').inputValue(),'7680');
+ assert.match(await view.locator('#renderSize').textContent(),/Fixed resolution/);
  {
    const actual=await view.locator('#sea').evaluate(c=>{
      const gl=c.getContext('webgl2');return [gl.drawingBufferWidth,gl.drawingBufferHeight,gl.isContextLost()]
@@ -125,7 +126,7 @@ try{
      const ms=t.slice(1).map((at,i)=>at-t[i]).sort((a,b)=>a-b);
      resolve({sampling,p99Ms:ms[Math.ceil(count*.99)-1],...(retina||sample?{within120Hz:ms.filter(dt=>dt<=1000/120).length}:{}),...(retina?{starts,count}:{}),...(sample?{count,warmup,intervalsMs:t.slice(1).map((at,i)=>+(at-t[i]).toFixed(2))}:{}),fps:count*1000/(t[count]-t[0]),medianMs:ms[Math.floor(count/2)],p95Ms:ms[Math.ceil(count*.95)-1],sizes});
    });
-   const limit=setTimeout(()=>{obs.disconnect();reject(Error('Only '+t.length+' frames'))},count>500||sample?60000:20000);
+   const limit=setTimeout(()=>{obs.disconnect();reject(Error('Only '+t.length+' frames'))},Math.max(20000,(count+warmup)*125));
    obs.observe(document.getElementById('windNeedle'),{attributes:true,attributeFilter:['transform']});
  }),[count,warmup,sample,retina||panel]);
  const samples=[];
@@ -135,7 +136,14 @@ try{
    if(sample)samples.push({mode,...stats})
  }
  // Start both high-refresh runs at sea, independent of download speed.
- if(panel)await view.locator('body[data-textures="original"]').waitFor({state:'attached',timeout:90000});
+ if(panel||retina||pace&&!loading)await view.locator('body[data-textures="original"]').waitFor({state:'attached',timeout:90000});
+ // The historical comparison report starts with adaptive 8K. Opt into
+ // that preset explicitly after checking the untouched launch settings.
+ const compareTemporal=panel||wide||sample;
+ if(compareTemporal){
+   await view.locator('#resolution').selectOption('8k',{force:true});
+   assert.match(await view.locator('#renderSize').textContent(),/Temporal 8K/);
+ }
  if(loading){
    // Screenshot capture stalls the animation clock. Observe the game's
    // actual HUD updates from launch through a settled stretch at sea.
@@ -178,9 +186,9 @@ try{
  }
  if(retina){
     const timing=await measure(940);
-    record('Temporal 8K on a 2× display',timing);
+    record(compareTemporal?'Temporal 8K on a 2× display':'Fixed 8K on a 2× display',timing);
     assert.deepEqual(timing.sizes,[x+'×'+y]);
-    assert.ok(timing.sampling.every(t=>t.includes('Temporal 8K')));
+    assert.ok(timing.sampling.every(t=>t.includes(compareTemporal?'Temporal 8K':'Fixed resolution')));
     const version=await view.locator('script[src*="landfall-"]').getAttribute('src');
     const stats={source:local?'Local build':host,version,browser:browser.version(),viewport:page.viewportSize(),deviceScaleFactor:2,...timing};
     fs.writeFileSync('review/'+(wide?'wide':'retina')+'-'+(local?'local':'live')+'.json',JSON.stringify(stats,null,2)+'\n')
@@ -188,7 +196,8 @@ try{
  if(pace){
     const result=sample?await measure(360,20):loading?await measure(320,20):await measure(240);
     assert.deepEqual(result.sizes,[x+'×'+y]);
-    record(narrow?'Temporal 8K on a phone':'Temporal 8K',result)
+    assert.ok(result.sampling.every(t=>t.includes(compareTemporal?'Temporal 8K':'Fixed resolution')));
+    record(compareTemporal?'Temporal 8K':narrow?'Fixed 8K on a phone':'Fixed 8K',result)
  }
  await pauseGame();await ss('menu');
  const first=await view.locator('#progressText').textContent();
@@ -228,6 +237,7 @@ try{
        await click('#resume');
        const A=await view.locator('#progressText').textContent();
        const timing=sample?await measure(360,20):await measure(64,10);
+       if(size===7680)assert.ok(timing.sampling.every(t=>t.includes('Fixed resolution')));
        await ss('ultra-'+size);
        await pauseGame();
        const B=await view.locator('#progressText').textContent();

@@ -75,7 +75,7 @@ try{
  await page.goto(url+(dir?'#'+(keys[0]||'hall'):''),{waitUntil:'domcontentloaded',timeout:75000});
  if(narrow)view=(await hands(page)).view;
  await view.locator('body.ready').waitFor({state:'attached',timeout:70000});
- assert.equal(await view.locator('#resolution').inputValue(),narrow?'auto':'8k');
+ assert.equal(await view.locator('#resolution').inputValue(),'7680');
  console.log('ready',Date.now()-t);
  if(!dir){
    await page.screenshot({path:'review/interior-'+(narrow?'phone-':'')+'title.jpg',quality:90});

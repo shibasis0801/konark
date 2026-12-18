@@ -427,7 +427,9 @@ export function gameplay(S,api){
  const graphics=id('resolution');
  for(const opt of Array.from(graphics.options)){
    // Every device is offered every choice it can draw, the hands too.
-   if((opt.value==='8k'&&(!api.capable||api.maxSurface<7680))||(Number(opt.value)&&Number(opt.value)>api.maxSurface))opt.remove()
+   if(opt.value==='7680'){
+     if(api.maxSurface<7680)opt.textContent='Maximum · Fixed';
+   }else if((opt.value==='8k'&&(!api.capable||api.maxSurface<7680))||Number(opt.value)>api.maxSurface)opt.remove()
  }
  graphics.value=S.quality;
  graphics.onchange=()=>{S.quality=graphics.value;api.size()};
